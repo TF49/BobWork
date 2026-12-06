@@ -100,6 +100,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   cordisInspect: 'extensions.md',
   authorization: 'credentials.md',
   bobAccount: 'account.md',
+  bobMemory: 'account.md',
   deepseekAccount: 'account.md',
   deepseekAuth: 'account.md',
   credentials: 'credentials.md',
@@ -1210,6 +1211,12 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
+  BobMemoryId: 'memory id is owned by packages/account/bob-memory/README.md',
+  BobMemoryProject: 'project key and directory are owned by packages/account/bob-memory/README.md',
+  BobMemoryRecord: 'memory record fields are owned by packages/account/bob-memory/README.md',
+  BobMemoryDraft: 'memory draft fields are owned by packages/account/bob-memory/README.md',
+  BobMemoryEdit: 'memory edit fields are owned by packages/account/bob-memory/README.md',
+  BobMemoryListing: 'project memory list is owned by packages/account/bob-memory/README.md',
   AnyConnectorAccountView: 'generic connector account view is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountRegistration: 'Plugins page account registration is owned by packages/client/ui-connector-account/README.md',
   ConnectorAccountsView: 'registered account stream item is owned by packages/client/ui-connector-account/README.md',

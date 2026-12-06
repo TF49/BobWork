@@ -718,6 +718,51 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'bobMemory',
+    summary: 'Per-project memory files, the memory tools, the memory index of each request, background review, and the Remote list.',
+    description: 'Per-project memory files, the memory tools, the memory index of each request, background review, and the Remote list.',
+    methods: [
+      {
+        signature: 'readonly store: BobMemoryStore',
+        description: 'The memory files of every project.',
+        parameters: [],
+      },
+      {
+        signature: 'projectOf(session: Session): Promise<BobMemoryProject>',
+        description: 'The project of a Session\'s current working directory.',
+        parameters: [{ name: 'session', description: 'the Session.' }],
+        returns: 'its project.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *watch(directory: string, signal: AbortSignal): AsyncIterable<BobMemoryListing>',
+        description: 'Follow the memories of a project: the current list first, then the list after each change.',
+        parameters: [{ name: 'directory', description: 'absolute project directory, such as a Session\'s working directory.' }, { name: 'signal', description: 'subscription lifetime; service disposal also ends it.' }],
+        returns: 'the memory list after each change.',
+        throws: ['{RemoteError} `bobMemory/owner-only` for a caller that is not the owner, `bobMemory/rejected` for a relative directory.'],
+      },
+      {
+        signature: '@Remote async save(directory: string, draft: BobMemoryDraft, signal: AbortSignal): Promise<BobMemoryRecord>',
+        description: 'Save a memory the user wrote.',
+        parameters: [{ name: 'directory', description: 'absolute project directory.' }, { name: 'draft', description: 'the memory.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the saved memory, or the equal memory saved before.',
+        throws: ['{RemoteError} `bobMemory/rejected` with the store\'s reason when the memory is not accepted.'],
+      },
+      {
+        signature: '@Remote async edit(directory: string, id: BobMemoryId, edit: BobMemoryEdit, signal: AbortSignal): Promise<BobMemoryRecord>',
+        description: 'Change the title and text of a memory.',
+        parameters: [{ name: 'directory', description: 'absolute project directory.' }, { name: 'id', description: 'the memory.' }, { name: 'edit', description: 'the new title and text.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the changed memory.',
+        throws: ['{RemoteError} `bobMemory/rejected` with the store\'s reason when the change is not accepted.'],
+      },
+      {
+        signature: '@Remote async forget(directory: string, id: BobMemoryId, signal: AbortSignal): Promise<void>',
+        description: 'Move a memory to the project\'s archive.',
+        parameters: [{ name: 'directory', description: 'absolute project directory.' }, { name: 'id', description: 'the memory.' }, { name: 'signal', description: 'Client cancellation.' }],
+        throws: ['{RemoteError} `bobMemory/rejected` with reason `MEMORY_NOT_FOUND` when no active memory has the id.'],
+      },
+    ],
+  },
+  {
     key: 'browserUse',
     summary: 'Owns one optional provider registration in the shared browser-use service.',
     description: 'Owns one optional provider registration in the shared browser-use service.',
@@ -7470,6 +7515,54 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BobLoginOptions {\n    readonly status: \'ready\';\n    readonly passwordLogin: boolean;\n    readonly captcha: \'none\' | \'slide\' | \'unsupported\';\n    readonly registerUrl: string;\n    readonly resetPasswordUrl: string;\n}',
   },
   {
+    name: 'BobMemoryDraft',
+    declaration: 'export interface BobMemoryDraft {\n    readonly title: string;\n    readonly content: string;\n    readonly kind: BobMemoryKind;\n    readonly keywords: readonly string[];\n}',
+  },
+  {
+    name: 'BobMemoryEdit',
+    declaration: 'export interface BobMemoryEdit {\n    readonly title: string;\n    readonly content: string;\n}',
+  },
+  {
+    name: 'BobMemoryId',
+    declaration: 'export type BobMemoryId = Branded<\'BobMemoryId\'>;',
+  },
+  {
+    name: 'BobMemoryKind',
+    declaration: 'export type BobMemoryKind = \'preference\' | \'convention\' | \'decision\' | \'fact\';',
+  },
+  {
+    name: 'BobMemoryLimits',
+    declaration: 'export interface BobMemoryLimits {\n    readonly maxMemories: number;\n    readonly maxTitleChars: number;\n    readonly maxContentChars: number;\n    readonly maxKeywords: number;\n    readonly maxKeywordChars: number;\n}',
+  },
+  {
+    name: 'BobMemoryListing',
+    declaration: 'export interface BobMemoryListing {\n    readonly project: BobMemoryProject;\n    readonly memories: readonly BobMemoryRecord[];\n    readonly unreadable: readonly string[];\n}',
+  },
+  {
+    name: 'BobMemoryOrigin',
+    declaration: 'export type BobMemoryOrigin = \'agent\' | \'extracted\' | \'user\';',
+  },
+  {
+    name: 'BobMemoryProject',
+    declaration: 'export interface BobMemoryProject {\n    readonly key: string;\n    readonly path: string;\n}',
+  },
+  {
+    name: 'BobMemoryRecord',
+    declaration: 'export interface BobMemoryRecord {\n    readonly id: BobMemoryId;\n    readonly title: string;\n    readonly content: string;\n    readonly kind: BobMemoryKind;\n    readonly keywords: readonly string[];\n    readonly origin: BobMemoryOrigin;\n    readonly createdAt: string;\n    readonly updatedAt: string;\n    readonly sessionId?: string;\n}',
+  },
+  {
+    name: 'BobMemorySaveResult',
+    declaration: 'export interface BobMemorySaveResult {\n    readonly record: BobMemoryRecord;\n    readonly existed: boolean;\n    readonly replaced: readonly BobMemoryRecord[];\n}',
+  },
+  {
+    name: 'BobMemoryStore',
+    declaration: 'export class BobMemoryStore {\n    constructor(readonly root: string, private readonly limits: BobMemoryLimits);\n    async project(directory: string): Promise<BobMemoryProject>;\n    folderOf(project: BobMemoryProject): string;\n    onChange(listener: (project: BobMemoryProject) => void): () => void;\n    async list(project: BobMemoryProject): Promise<BobMemoryListing>;\n    async search(project: BobMemoryProject, query: string, limit: number): Promise<BobMemoryRecord[]>;\n    async save(project: BobMemoryProject, draft: BobMemoryDraft, writer: BobMemoryWriter, replaces: readonly string[] = []): Promise<BobMemorySaveResult>;\n    async edit(project: BobMemoryProject, id: string, edit: BobMemoryEdit, writer: BobMemoryWriter): Promise<BobMemoryRecord>;\n    async forget(project: BobMemoryProject, id: string): Promise<BobMemoryRecord>;\n    close(): void;\n}',
+  },
+  {
+    name: 'BobMemoryWriter',
+    declaration: 'export interface BobMemoryWriter {\n    readonly origin: BobMemoryOrigin;\n    readonly sessionId?: string;\n}',
+  },
+  {
     name: 'BobModelAccess',
     declaration: 'export interface BobModelAccess {\n    readonly status: \'signed-out\' | \'preparing\' | \'ready\' | \'needs-attention\';\n    readonly reason?: BobModelAccessReason;\n    readonly message?: string;\n    readonly keyName?: string;\n    readonly models?: number;\n    readonly keyId?: number;\n    readonly catalog?: BobModelCatalog;\n    readonly keysUrl: string;\n}',
   },
@@ -7772,10 +7865,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ComputerUseProviderName',
     declaration: 'export type ComputerUseProviderName = Branded<\'ComputerUseProviderName\'>;',
-  },
-  {
-    name: 'ConfigInput',
-    declaration: 'export type ConfigInput = StdioConfigInput | StreamableHttpConfigInput;',
   },
   {
     name: 'ConfigureCall',

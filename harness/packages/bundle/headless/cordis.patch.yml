@@ -53,6 +53,10 @@
 - id: bob-image
   disabled: true
 
+# A one-shot job keeps no memory between runs and reviews no turns in the background.
+- id: bob-memory
+  disabled: true
+
 # A one-shot job reports through its own output and keeps no local log.
 - id: local-log
   disabled: true

@@ -9,14 +9,26 @@
   en: 066f9812e4654a0e
   zh: 856d14e1884d4efe
 /tool-schema-catalog/tool-package-map:
-  en: 7c7430e261511e0d
-  zh: 3a44f58f24736219
+  en: 2c0b425bdc35507f
+  zh: a3ee8ae83a112b3d
 /tool-schema-catalog/deepseek-ai-dsh-bob-image:
   en: 6064ae91c19cae4d
   zh: 6064ae91c19cae4d
 /tool-schema-catalog/deepseek-ai-dsh-bob-image/generate-images:
-  en: a2675475e4ea53bc
-  zh: ba5a668f8e1454c2
+  en: 36888a668c644da2
+  zh: 34c443424d3b98ac
+/tool-schema-catalog/deepseek-ai-dsh-bob-memory:
+  en: 7c1512e7322c09e5
+  zh: 7c1512e7322c09e5
+/tool-schema-catalog/deepseek-ai-dsh-bob-memory/memory-forget:
+  en: 214a4d387b643795
+  zh: 214a4d387b643795
+/tool-schema-catalog/deepseek-ai-dsh-bob-memory/memory-save:
+  en: 44d4096ff189bcc6
+  zh: 44d4096ff189bcc6
+/tool-schema-catalog/deepseek-ai-dsh-bob-memory/memory-search:
+  en: e6dfa8639531daaf
+  zh: 2966427236c301de
 /tool-schema-catalog/deepseek-ai-dsh-im:
   en: 707c35f0d3451baa
   zh: 707c35f0d3451baa

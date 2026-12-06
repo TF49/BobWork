@@ -221,6 +221,64 @@ async requestModelApi(path: string, body: unknown, options: { timeoutMs: number;
 
 Source: [`packages/account/bob-account/src/index.ts`](../../packages/account/bob-account/src/index.ts)
 
+<a id="ctxbobmemory--bobmemoryservice"></a>
+
+### `ctx.bobMemory` — `BobMemoryService`
+
+Per-project memory files, the memory tools, the memory index of each request, background review, and the Remote list.
+
+```ts cordis-catalog
+/**
+ * The project of a Session's current working directory.
+ * @param session - the Session.
+ * @returns its project.
+ */
+projectOf(session: Session): Promise<BobMemoryProject>
+
+/**
+ * Follow the memories of a project: the current list first, then the list after each change.
+ * @param directory - absolute project directory, such as a Session's working directory.
+ * @param signal - subscription lifetime; service disposal also ends it.
+ * @returns the memory list after each change.
+ * @throws {RemoteError} `bobMemory/owner-only` for a caller that is not the owner, `bobMemory/rejected` for a relative directory.
+ */
+@Remote({ mode: 'stream' }) async *watch(directory: string, signal: AbortSignal): AsyncIterable<BobMemoryListing>
+
+/**
+ * Save a memory the user wrote.
+ * @param directory - absolute project directory.
+ * @param draft - the memory.
+ * @param signal - Client cancellation.
+ * @returns the saved memory, or the equal memory saved before.
+ * @throws {RemoteError} `bobMemory/rejected` with the store's reason when the memory is not accepted.
+ */
+@Remote async save(directory: string, draft: BobMemoryDraft, signal: AbortSignal): Promise<BobMemoryRecord>
+
+/**
+ * Change the title and text of a memory.
+ * @param directory - absolute project directory.
+ * @param id - the memory.
+ * @param edit - the new title and text.
+ * @param signal - Client cancellation.
+ * @returns the changed memory.
+ * @throws {RemoteError} `bobMemory/rejected` with the store's reason when the change is not accepted.
+ */
+@Remote async edit(directory: string, id: BobMemoryId, edit: BobMemoryEdit, signal: AbortSignal): Promise<BobMemoryRecord>
+
+/**
+ * Move a memory to the project's archive.
+ * @param directory - absolute project directory.
+ * @param id - the memory.
+ * @param signal - Client cancellation.
+ * @throws {RemoteError} `bobMemory/rejected` with reason `MEMORY_NOT_FOUND` when no active memory has the id.
+ */
+@Remote async forget(directory: string, id: BobMemoryId, signal: AbortSignal): Promise<void>
+```
+
+Types: [Session](session.md)
+
+Source: [`packages/account/bob-memory/src/index.ts`](../../packages/account/bob-memory/src/index.ts)
+
 <a id="ctxdeepseekaccount--deepseekaccount"></a>
 
 ### `ctx.deepseekAccount` — `DeepSeekAccount`

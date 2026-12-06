@@ -504,6 +504,8 @@
       // session-log-export lives under session-query/, so the generated aliases map only its
       // bare name; the browser half needs this explicit subpath for source-mode dynamic imports.
       "@deepseek-ai/dsh-session-log-export/client": ["./packages/session-query/session-log-export/src/client"],
+      "@deepseek-ai/dsh-bob-memory/client": ["./packages/account/bob-memory/src/client/index.ts"],
+      "@deepseek-ai/dsh-bob-memory/types": ["./packages/account/bob-memory/src/types.ts"],
       "@deepseek-ai/dsh-deepseek-chat-import/client": ["./packages/experimental/deepseek-chat-import/src/client/index.ts"],
       "@deepseek-ai/dsh-deepseek-chat-import/types": ["./packages/experimental/deepseek-chat-import/src/types.ts"],
       "@deepseek-ai/dsh-compaction-image-offload/projection": ["./packages/compaction/compaction-image-offload/src/projection.ts"],
@@ -535,6 +537,7 @@
       "@deepseek-ai/dsh-bash-sandbox": ["./packages/shell/bash-sandbox/src"],
       "@deepseek-ai/dsh-bob-account": ["./packages/account/bob-account/src"],
       "@deepseek-ai/dsh-bob-image": ["./packages/account/bob-image/src"],
+      "@deepseek-ai/dsh-bob-memory": ["./packages/account/bob-memory/src"],
       "@deepseek-ai/dsh-brand": ["./packages/util/brand/src"],
       "@deepseek-ai/dsh-chunked-list": ["./packages/util/chunked-list/src"],
       "@deepseek-ai/dsh-client-ui-read-aloud": ["./packages/experimental/client-ui-read-aloud/src"],

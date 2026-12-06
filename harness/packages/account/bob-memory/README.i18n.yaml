@@ -1,0 +1,82 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/account/bob-memory/README.md
+/:
+  en: d342f140af25764d
+  zh: ca05d013fd2b07ac
+/deepseek-ai-dsh-bob-memory:
+  en: 2ca84f1f96bd5653
+  zh: 12f92ecd518bc255
+/deepseek-ai-dsh-bob-memory/summary:
+  en: 6019c43677f67a6f
+  zh: e0516da83fef7af1
+/deepseek-ai-dsh-bob-memory/table-of-contents:
+  en: dc8a14a60fe841c0
+  zh: f485252516507c0d
+/deepseek-ai-dsh-bob-memory/use-this-package:
+  en: 59ef2984a0b2724c
+  zh: da40a8d760622536
+/deepseek-ai-dsh-bob-memory/storage:
+  en: 471192f6c0de620a
+  zh: 01497ae13eef6fdf
+/deepseek-ai-dsh-bob-memory/search:
+  en: 4c299d5c6feb3c39
+  zh: c088516b4eb2b387
+/deepseek-ai-dsh-bob-memory/the-tools:
+  en: 542b2273cb32d23e
+  zh: 70d9e76e63be6fe5
+/deepseek-ai-dsh-bob-memory/the-memory-index:
+  en: e9acb1b1ddaf22b0
+  zh: 9357e311c362f4d0
+/deepseek-ai-dsh-bob-memory/background-review:
+  en: 471ce8ea5f2a322b
+  zh: 1694c8459c49eed4
+/deepseek-ai-dsh-bob-memory/the-memory-section:
+  en: 8b0af8a2fb2063d0
+  zh: c5a756fd37bf093a
+/deepseek-ai-dsh-bob-memory/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-bob-memory/model-experience/memory-tools:
+  en: b160ca92da193ddb
+  zh: 337cb883c2dc3d7d
+/deepseek-ai-dsh-bob-memory/model-experience/memory-tools/what-the-model-sees:
+  en: 56be50d4d4a704e5
+  zh: f7f0e68be25777c4
+/deepseek-ai-dsh-bob-memory/model-experience/memory-tools/token-effect:
+  en: c4c41416ffc96fcb
+  zh: 379d6afade208555
+/deepseek-ai-dsh-bob-memory/model-experience/memory-tools/kv-cache-effect:
+  en: b6f841c82529a4a3
+  zh: 1b12d5fcefe90196
+/deepseek-ai-dsh-bob-memory/model-experience/memory-index:
+  en: ecbdbbb4af8e64f9
+  zh: 4a607c8e8cccdc88
+/deepseek-ai-dsh-bob-memory/model-experience/memory-index/what-the-model-sees:
+  en: 5eafdbb20de82883
+  zh: d615afdbd9bd6e29
+/deepseek-ai-dsh-bob-memory/model-experience/memory-index/token-effect:
+  en: 128b387ac90a036f
+  zh: 324ad5d1c5bdc90c
+/deepseek-ai-dsh-bob-memory/model-experience/memory-index/kv-cache-effect:
+  en: 31eba1c64d7cd966
+  zh: 28e7638481b23238
+/deepseek-ai-dsh-bob-memory/model-experience/background-review:
+  en: 67b23b14eb2556a7
+  zh: 312562756ea96bd8
+/deepseek-ai-dsh-bob-memory/model-experience/background-review/what-the-model-sees:
+  en: 6652c7fc219f70ae
+  zh: 9890ab3fa398381d
+/deepseek-ai-dsh-bob-memory/model-experience/background-review/token-effect:
+  en: 3dcf0e71db4e3b7d
+  zh: cbf6f43334274871
+/deepseek-ai-dsh-bob-memory/model-experience/background-review/kv-cache-effect:
+  en: 654862cb7d743f24
+  zh: b358a90e8756e587
+/deepseek-ai-dsh-bob-memory/known-limitations-and-deferred-work:
+  en: da7ffe1512370bd6
+  zh: c41f8c44a5ea6565
+/deepseek-ai-dsh-bob-memory/known-limitations-and-deferred-work/dev-note:
+  en: ef669db3127d3f18
+  zh: 9c5ee94f70c7950b

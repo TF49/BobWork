@@ -514,7 +514,7 @@ export type Config = LocalConfig
 ## `@deepseek-ai/dsh-bob-account`
 
 - `inject`: `credentials`
-- `source`: [`packages/account/bob-account/src/index.ts:117`](../packages/account/bob-account/src/index.ts)
+- `source`: [`packages/account/bob-account/src/index.ts:127`](../packages/account/bob-account/src/index.ts)
 
 ```ts config-catalog
 /** Deployment choices of the account service. */
@@ -557,7 +557,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-bob-image`
 
 - `inject`: `tools` · `skills` · `fs` · `workingDirectory` · `bobAccount`
-- `source`: [`packages/account/bob-image/src/index.ts:40`](../packages/account/bob-image/src/index.ts)
+- `source`: [`packages/account/bob-image/src/index.ts:42`](../packages/account/bob-image/src/index.ts)
 
 ```ts config-catalog
 /** Model choice, retry limits, batch limits and output location of the image tool. */
@@ -588,6 +588,55 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-image -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-memory -->
+<a id="deepseek-aidsh-bob-memory"></a>
+
+## `@deepseek-ai/dsh-bob-memory`
+
+- `inject`: `agents` · `tools` · `llm` · `workingDirectory` · `sessionProjections`
+- `source`: [`packages/account/bob-memory/src/index.ts:71`](../packages/account/bob-memory/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the memory service. */
+export interface Config {
+  /** Absolute directory that holds one memory folder per project. */
+  root: string
+  /** Most active memories of one project. */
+  maxMemories: number
+  /** Most characters of a memory title. */
+  maxTitleChars: number
+  /** Most characters of a memory's text. */
+  maxContentChars: number
+  /** Most keywords of a memory. */
+  maxKeywords: number
+  /** Most characters of one keyword. */
+  maxKeywordChars: number
+  /** Most UTF-8 bytes of the memory index added to the conversation. */
+  indexMaxBytes: number
+  /** Most memories one `memory_search` call returns. */
+  maxSearchResults: number
+  /** Whether finished turns are reviewed in the background for new memories. */
+  reviewEnabled: boolean
+  /** Milliseconds without a new turn after a completed turn before the review runs. */
+  reviewIdleMs: number
+  /** Most UTF-8 bytes of one review request's text, existing memories included. */
+  reviewMaxInputBytes: number
+  /** Most characters kept of one message in a review request. */
+  reviewMaxMessageChars: number
+  /** Most memories one review saves. */
+  reviewMaxMemories: number
+  /** Output-token cap of a review request. */
+  reviewMaxOutputTokens: number
+  /** Time limit of one review request, in milliseconds. */
+  reviewTimeoutMs: number
+  /** Provider of review requests; set together with `reviewModel`. Absent: the route of the Session's latest request. */
+  reviewProvider?: string
+  /** Model of review requests; set together with `reviewProvider`. */
+  reviewModel?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-memory -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-cli-account -->
 <a id="deepseek-aidsh-cli-account"></a>

@@ -143,6 +143,14 @@
     - id: bob-image
       name: '@deepseek-ai/dsh-bob-image'
 
+    # Long-term memory of each project directory, kept as Markdown files under `$DSH_HOME/data/bob-memory`: the
+    # `memory_search`, `memory_save` and `memory_forget` tools, the memory index in each conversation, background
+    # review of finished turns with the Session's model, and the Memory section of the Session panel.
+    - id: bob-memory
+      name: '@deepseek-ai/dsh-bob-memory'
+      config:
+        root: !!js dshPath('data', 'bob-memory')
+
     # DeepSeek model routes and web providers ask this service for the API key or the account sign-in of each request.
     - id: deepseek-auth
       name: '@deepseek-ai/dsh-deepseek-auth'

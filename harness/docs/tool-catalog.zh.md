@@ -20,6 +20,7 @@
 | 工具包 | 模型可见名称 | 依赖 | 写入／影响 | 随产品发布的别名 | 部署说明 |
 | --- | --- | --- | --- | --- | --- |
 | `@deepseek-ai/dsh-bob-image` | `generate_images` | `ctx.workingDirectory`、`ctx.tools`、`ctx.fs`、`ctx.skills`、`ctx.bobAccount` | `tool/call`、`image files under the working directory`、`tool/result` | - | 向每个 Agent 声明。带 references 的项作为对这些图片的修改发送；内置的 `image-generation` 技能提供规划方法，不启用任何工具。 |
+| `@deepseek-ai/dsh-bob-memory` | `memory_forget`、`memory_save`、`memory_search` | `ctx.tools`、`ctx.workingDirectory`、`ctx.sessionProjections`、`ctx.agents`、`ctx.llm` | `tool/call`、`memory files under the configured root`、`tool/result` | - | 向每个 Agent 声明。记忆属于 Session 的工作目录；记忆索引会加入普通 Session 和侧边对话，不加入子 Agent。 |
 | `@deepseek-ai/dsh-im` | `im_history`, `im_members`, `im_read`, `im_read_file`, `im_read_image`, `im_reply`, `im_send`, `im_send_file` | `ctx.tools`, `ctx.im`, `ctx.systemPrompt`, `ctx.fs + ctx.workingDirectory (im_send_file)` | `tool/call`, `IM send receipts for publication`, `tool/result` | - | 读取调用方可使用的聊天中的消息、历史页与媒体，显式发布 markdown 消息、回复或文件，并读取消息中的一张图片或一个文件。`tools.readOnly` 只注册读取工具。除非会话以流式方式回复，否则助手输出保持私有；结果不确定的发送绝不会自动重试。 |
 | `@deepseek-ai/dsh-tool-session-control` | `session_send_message` | `ctx.tools`、`ctx.sessionController`、`ctx.workspaceRegistry`、调用 Agent | `tool/call`、接收方的 `agent/inbox/spliced`、`tool/result` | - | dsh-web-app bundle 以禁用行挂载本包；Web Session controller 负责激活每个目标。 |
 | `@deepseek-ai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
@@ -123,6 +124,109 @@ Create images with the account's image model and save them in the working direct
 Source: [`packages/account/bob-image/src/index.ts`](../packages/account/bob-image/src/index.ts)
 
 向每个 Agent 声明。带 references 的项作为对这些图片的修改发送；内置的 `image-generation` 技能提供规划方法，不启用任何工具。
+
+<a id="deepseek-aidsh-bob-memory"></a>
+
+## `@deepseek-ai/dsh-bob-memory`
+
+### `memory_forget`
+
+Remove a memory of the current project that is wrong or no longer applies.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The memory id, such as mem_m3k2x1_9f8e7d6c."
+    }
+  },
+  "required": [
+    "id"
+  ]
+}
+```
+
+Source: [`packages/account/bob-memory/src/tools.ts`](../packages/account/bob-memory/src/tools.ts)
+
+### `memory_save`
+
+Save a lasting preference, convention, decision, or fact about the current project, so that later conversations about it know it. Save what the user states or confirms and what took effort to find out. When the user asks you to remember something, call this tool before saying it is remembered. Do not save what only matters to the current task, what the project files already record, or secrets such as keys and passwords.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "One line of at most 80 characters."
+    },
+    "content": {
+      "type": "string",
+      "description": "One to three sentences that make sense on their own, at most 600 characters, in the language the user writes in."
+    },
+    "kind": {
+      "type": "string",
+      "description": "preference: how the user wants work done. convention: a rule of the project. decision: a choice made, with its reason. fact: anything else that lasts.",
+      "enum": [
+        "preference",
+        "convention",
+        "decision",
+        "fact"
+      ]
+    },
+    "keywords": {
+      "type": "array",
+      "description": "Other words a later search might use, such as synonyms or the name in another language; at most 8.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "replaces": {
+      "type": "array",
+      "description": "Ids of memories this one corrects or covers; they are removed when it is saved.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "title",
+    "content",
+    "kind"
+  ]
+}
+```
+
+Source: [`packages/account/bob-memory/src/tools.ts`](../packages/account/bob-memory/src/tools.ts)
+
+### `memory_search`
+
+Search the long-term memory of the current project: preferences, conventions, decisions, and facts saved in earlier conversations. The newest memories are already listed in the conversation; search for older ones, or before saving to check whether something is recorded.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "Words to look for, in any language. An empty query lists the newest memories."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Most memories to return, 1 to 10; default 5."
+    }
+  },
+  "required": [
+    "query"
+  ]
+}
+```
+
+Source: [`packages/account/bob-memory/src/tools.ts`](../packages/account/bob-memory/src/tools.ts)
+
+向每个 Agent 声明。记忆属于 Session 的工作目录；记忆索引会加入普通 Session 和侧边对话，不加入子 Agent。
 
 <a id="deepseek-aidsh-im"></a>
 
