@@ -1,0 +1,64 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/account/bob-image/README.md
+/:
+  en: ab0db5c0d0abafec
+  zh: f03210e33ad74d0c
+/deepseek-ai-dsh-bob-image:
+  en: d3f6bd65950a4e4e
+  zh: 4e3eb33a06d72585
+/deepseek-ai-dsh-bob-image/summary:
+  en: 5fe0c1ac0be220d7
+  zh: f1df89891400bc48
+/deepseek-ai-dsh-bob-image/table-of-contents:
+  en: a6cf443efe2d3aec
+  zh: 7371e1baf9f1ad0a
+/deepseek-ai-dsh-bob-image/use-this-package:
+  en: 3f3eda07ba37d940
+  zh: 96dc7b284fba8444
+/deepseek-ai-dsh-bob-image/the-tool:
+  en: 1e3ac7de33d0a054
+  zh: 21eb86d8217fdf56
+/deepseek-ai-dsh-bob-image/the-skill:
+  en: 7f8e3ece51f62ef7
+  zh: e649c75a171b031d
+/deepseek-ai-dsh-bob-image/model-choice-and-retries:
+  en: 8fdd67a71519813f
+  zh: 501fc8633a55a7b2
+/deepseek-ai-dsh-bob-image/testing-against-a-local-site:
+  en: f1eef12028cf41df
+  zh: f6dfc93f2794f5d2
+/deepseek-ai-dsh-bob-image/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-bob-image/model-experience/generate-images:
+  en: 125dd62945ba7cb8
+  zh: 125dd62945ba7cb8
+/deepseek-ai-dsh-bob-image/model-experience/generate-images/what-the-model-sees:
+  en: fc35163402fdcff4
+  zh: 6a9e3c0ace31c52a
+/deepseek-ai-dsh-bob-image/model-experience/generate-images/token-effect:
+  en: f6c0a843258c4513
+  zh: bfce6eae54b5edb0
+/deepseek-ai-dsh-bob-image/model-experience/generate-images/kv-cache-effect:
+  en: 789381d45101e7dd
+  zh: ddee293e8918a075
+/deepseek-ai-dsh-bob-image/model-experience/image-generation-skill:
+  en: 32303bcf4f1250e5
+  zh: 32303bcf4f1250e5
+/deepseek-ai-dsh-bob-image/model-experience/image-generation-skill/what-the-model-sees:
+  en: 3bce226948b4e5de
+  zh: d12f24b9c9b4a6f7
+/deepseek-ai-dsh-bob-image/model-experience/image-generation-skill/token-effect:
+  en: f45e4d2ee4edc858
+  zh: aab384d35dff4e8a
+/deepseek-ai-dsh-bob-image/model-experience/image-generation-skill/kv-cache-effect:
+  en: 430a590a27d7bb69
+  zh: 3d8f31b7b0031ef8
+/deepseek-ai-dsh-bob-image/known-limitations-and-deferred-work:
+  en: 2cbfaf405215e784
+  zh: c205ee6e07627ea6
+/deepseek-ai-dsh-bob-image/known-limitations-and-deferred-work/dev-note:
+  en: f406418391aa0ff6
+  zh: 6c1834bc02fafc87

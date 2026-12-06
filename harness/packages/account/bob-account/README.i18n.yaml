@@ -1,0 +1,49 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/account/bob-account/README.md
+/:
+  en: 494944cb80b08b0e
+  zh: b0582e4b59533135
+/deepseek-ai-dsh-bob-account:
+  en: 5856974cf282d8da
+  zh: f987ccc5565698d0
+/deepseek-ai-dsh-bob-account/summary:
+  en: 57755cb3ade618da
+  zh: e9601527ddd75d03
+/deepseek-ai-dsh-bob-account/table-of-contents:
+  en: a00144c6dfe1025c
+  zh: dca0f0692a4d3ae9
+/deepseek-ai-dsh-bob-account/use-this-package:
+  en: f8c841db2aa70635
+  zh: ebbc67f49d8d92fd
+/deepseek-ai-dsh-bob-account/sign-in:
+  en: 218fada1ff922344
+  zh: 28122c549116ca0b
+/deepseek-ai-dsh-bob-account/session:
+  en: 77768012e64171a8
+  zh: fdc8d12746ce6323
+/deepseek-ai-dsh-bob-account/model-key-and-model-routes:
+  en: 5c41b7fa1bae2007
+  zh: 33fac7d6a1237ac2
+/deepseek-ai-dsh-bob-account/choosing-another-key:
+  en: 5acee66af62c30a5
+  zh: 0c9f6a391525336a
+/deepseek-ai-dsh-bob-account/local-log:
+  en: bbe6dcc4c6770213
+  zh: af70cc326a1ec794
+/deepseek-ai-dsh-bob-account/testing-against-a-local-site:
+  en: bd61cea02dd4829e
+  zh: c4671f55fcd4aea6
+/deepseek-ai-dsh-bob-account/model-experience:
+  en: 6288f5614209ed9c
+  zh: d465aefc5a6b2393
+/deepseek-ai-dsh-bob-account/model-experience/kv-cache-effect:
+  en: ca3015e252db0114
+  zh: ebca9253cf15e8e9
+/deepseek-ai-dsh-bob-account/known-limitations-and-deferred-work:
+  en: 4081c7ec20a1929e
+  zh: 6b04019b974bc566
+/deepseek-ai-dsh-bob-account/known-limitations-and-deferred-work/dev-note:
+  en: 093dbacc972b8a42
+  zh: b09185da2e66a01f

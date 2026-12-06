@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bob Work SDK Серверная часть субагента",
+    "description": "Запустите Bob Work в подпроцессе через TypeScript SDK и JSON-RPC через стандартный ввод и вывод."
+  }
+}

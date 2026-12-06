@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SQLite ストレージ",
+    "description": "Bob Work のストレージサービスに SQLite のキーと値の保存バックエンドを提供します。"
+  }
+}

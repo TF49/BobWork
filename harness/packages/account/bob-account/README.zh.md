@@ -1,0 +1,163 @@
+---
+description: "用用户名和密码登录 Bob API，保持会话，绑定账号的一个模型 Key，并把账号可用的模型发布为模型路由。"
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-bob-account
+
+[English](README.md) | 中文
+
+## 概述
+
+用用户名和密码登录 Bob API 站点（默认 `https://bob-api.com`），跨重启保持会话，绑定账号的一个模型 Key，并把该 Key 可调用的模型发布为模型路由。用户不需要配置地址，也不需要配置 Key。
+
+本服务拥有桌面欢迎窗口和主窗口读取的 `account` Remote 命名空间，因此在 base bundle 中替换 [`deepseek-account`](../deepseek-account/README.zh.md)；一个 Host 程序中只能有一个服务拥有该命名空间。
+
+## 目录
+
+- [使用此包](#use-this-package)
+- [登录](#sign-in)
+- [会话](#session)
+- [模型 Key 与模型路由](#model-key-and-model-routes)
+- [选择其他 Key](#choosing-another-key)
+- [本地日志](#local-log)
+- [对接本地站点测试](#testing-against-a-local-site)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用此包
+
+base bundle 以 `bob-account` 挂载本服务，并读取两个环境变量：
+
+```yaml
+- id: bob-account
+  name: '@deepseek-ai/dsh-bob-account'
+  config:
+    siteOrigin: !!js "process.env.BOB_WORK_SITE_ORIGIN ?? 'https://bob-api.com'"
+    allowLoopbackHttp: !!js "process.env.BOB_WORK_ALLOW_LOOPBACK_HTTP === '1'"
+```
+
+| 配置字段 | 默认值 | 含义 |
+|---|---|---|
+| `siteOrigin` | `https://bob-api.com` | 唯一会收到密码、会话 cookie 和模型 Key 的 origin。必须是 HTTPS。 |
+| `allowLoopbackHttp` | `false` | 允许 `http://127.0.0.1`、`http://localhost` 和 `http://[::1]` 作为 `siteOrigin`，用于测试。 |
+| `requestTimeoutMs` | `30000` | 单次站点请求的超时。 |
+| `refreshTimeoutMs` | `10000` | 单次会话续期的超时。 |
+| `keyNamePrefix` | `BobWork` | 本安装在站点上的 Key 的名称前缀。 |
+| `keyGroup` | `auto` | 默认使用的 Key 所在的分组。账号已有该分组的可用 Key 时原样使用；没有时本安装在该分组中创建自己的 Key，并为没有分组的本安装 Key 设置该分组。站点按分组开放模型，没有分组的 Key 列不出模型。留空则只使用本安装的 Key，并保持站点创建时的状态。 |
+| `apiKeyEnv` | `BOB_API_KEY` | 模型路由读取 Key 所用的凭证引用。 |
+| `clientName`、`clientVersion` | `BobWork-Desktop`、`0.1.0` | 在站点请求的 `User-Agent` 中上报。 |
+| `captchaProofMaxBits` | `26` | 本客户端愿意计算的拼图工作量证明的最多前导零位数。每多一位，处理器时间翻倍；拼图要求更多时以 `unsupported` 失败。 |
+
+客户端通过 `ctx.remote.account` 调用本服务。跨越 Remote 命名空间的每个值都在 `/types` 入口中声明；密码、cookie、登录 token 和模型 Key 不会出现在其中。
+
+Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回当前 Key 列出的全部模型 ID，包括图片模型等没有对话路由的模型。`requestModelApi(path, body, { timeoutMs, signal })` 用该 Key 向站点发送一个 `/v1/` 下的请求，`FormData` 请求体以 `multipart/form-data` 发送，其他请求体以 JSON 发送；返回响应、`no-answer` 或 `unavailable`；Key 本身不会返回。[`bob-image`](../bob-image/README.zh.md) 通过这两个方法创建和修改图片。
+
+<a id="sign-in"></a>
+## 登录
+
+欢迎窗口按顺序驱动以下操作：
+
+1. `getLoginOptions()` 读取 `GET /api/status`，报告是否开启密码登录，以及站点要求哪种人机验证：`none`、`slide` 或 `unsupported`（本客户端无法展示的验证，例如 Turnstile）。
+2. `createCaptcha()` 读取 `GET /api/captcha/generate?action=login`。拼图图片以 `data:` URL 跨越 Remote 命名空间。响应带有 `pow_salt` 和 `pow_bits` 时，服务在用户拖动期间开始计算工作量证明（`src/pow.ts`）：使 `<拼图 ID>:<salt>:<计数器>` 的 SHA-256 以相应数量的零位开头的最小计数器。
+3. `verifyCaptcha(answer)` 把滑块位置、记录的移动轨迹、滑块的移动方式和工作量证明（`pow_nonce`）提交到 `POST /api/captcha/verify`。用键盘移动滑块时，证明要多 4 位。站点对每个拼图只接受一次回答，其证明 cookie 有效期为 90 秒。拼图、证明 cookie 和登录请求共用一个 cookie 容器，因为站点靠 cookie 把它们关联起来。
+4. `signInWithPassword(username, password)` 提交 `POST /api/user/login`。站点报告 `password_login_encryption_enabled` 时，密码用 `GET /api/user/login/encryption-key` 返回的公钥加密（RSA-OAEP，SHA-256）；否则按站点自己的页面那样通过 HTTPS 发送。
+5. 第 4 步的响应要求二次验证时，`submitTwoFactor(code)` 提交 `POST /api/user/login/2fa`。
+
+每个操作返回其结果，或返回一个 `BobFailure`，其 `code` 为 `network`、`rate-limited`、`rejected`、`protocol`、`storage`、`busy`、`expired`、`unsupported` 之一。`rejected` 带有站点自己的消息。`abandonSignIn()` 丢弃拼图证明和待完成的二次验证。
+
+如果站点已经签发会话 cookie 而登录请求的响应丢失，服务会续期一次以找回会话，而不是再次索要密码。
+
+<a id="session"></a>
+## 会话
+
+会话保存在 `bob-account/session` 凭证记录中：access token、其过期时间、会话 ID 和站点的 cookie。access token 在过期前 60 秒以及启动时通过 `POST /api/user/auth/refresh` 续期。续期是单飞的；续期 cookie 每次使用都会轮换，因此响应丢失的续期会重试 20 秒，之后会话才算过期。续期接口返回 HTTP 401 时在本地退出账号并发出 `deepseek-account/session-expired`，桌面应用随之回到欢迎窗口。
+
+`signOut()` 先通知站点（`POST /api/user/auth/logout`，超时 5 秒），然后无论站点是否应答，都移除本地会话、保存的 Key 和模型路由。它发布 `deepseek-account/signed-out`，并取消正在使用 Bob 路由的 Agent。Key 保留在站点上，本安装下次登录时复用。
+
+<a id="model-key-and-model-routes"></a>
+## 模型 Key 与模型路由
+
+登录之后，以及每次带着已保存会话启动时，服务准备模型访问：
+
+1. 用户选择的 Key 按保存的 ID 读取（`GET /api/token/:id`）并就此使用。默认采用的账号已有 Key 同样按 ID 读取，只在仍然可用且仍属于 `keyGroup` 分组时继续使用。
+2. 用户没有选择、也没有可继续使用的已采用 Key，且 `keyGroup` 非空时，读取账号的 Key 列表（`GET /api/token/`，最多 10 页），采用其中属于 `keyGroup` 分组、已启用、未过期且有额度的 Key：站点顺序中第一个不是本安装创建的 Key 优先，没有时才用本安装自己的 Key。`src/keys.ts` 中的 `defaultKey()` 实现这条规则。采用的 Key 原样使用，不改名，不设置分组。
+3. 账号没有其他这样的 Key 时使用本安装的 Key：已保存 ID 时按 ID 读取，否则按精确名称 `<keyNamePrefix>-<mac|win|linux>-<32 位十六进制>` 查找本安装的 Key（`GET /api/token/search`），不存在则在 `keyGroup` 分组中创建（`POST /api/token/`）。这 32 位来自 `bob-account/device` 记录，因此每个安装有自己的 Key 名称。请求前写入的标记可防止响应丢失时重复创建；此时状态为 `needs-attention`，原因为 `key-creation-pending`。本安装对每个账号只发出一次创建请求。
+4. 本安装的 Key 没有分组且 `keyGroup` 非空时，用 `PATCH /api/token/:id/group` 设置分组。没有该接口的站点返回 404 或 405；服务随后通过 `PUT /api/token/` 回写整个 Key，只改分组。
+5. 读取 Key（`POST /api/token/:id/key`），并保存在 `apiKeyEnv` 凭证引用下。
+6. 列出该 Key 的模型（`GET /v1/models`），并向 `ctx.piAiProviders` 注册最多三个路由：
+
+| 路由键 | 显示名称 | 协议 | Base URL |
+|---|---|---|---|
+| `bob-claude` | Bob API · Claude | Anthropic Messages | `<siteOrigin>` |
+| `bob-gpt` | Bob API · GPT | OpenAI Responses | `<siteOrigin>/v1` |
+| `bob` | Bob API | OpenAI Chat Completions | `<siteOrigin>/v1` |
+
+`src/models.ts` 中的 `routeOf()` 根据站点的 `supported_endpoint_types` 和模型系列为每个模型选择路由。图片、音频、视频、embedding 和 rerank 模型不列入。上下文窗口取站点为该模型列出的 `context_length`，没有时取已安装的 pi-ai 中同 ID 的模型条目，再没有时取路由默认值：Claude 为 200,000 token，其他为 128,000。Claude 模型请求的回答长度取站点的 `max_output_tokens`，没有时取 pi-ai 条目的值，再没有时按 Claude 的代际取上限；其他路由请求 16,384 token，站点的 `max_output_tokens` 更小时取它。输入模态和推理档位取自 pi-ai 条目（如果存在）。Bob API 服务端从 models.dev 目录取这两个上限，目录中没有的模型不带这两个字段。
+
+保存的默认模型不在列出的模型中时，`preferredModel()` 选择最新的 Claude Sonnet，其后按固定顺序选择其他系列。
+
+`getModelAccess()` 报告 `signed-out`、`preparing`、`ready`，或带有 `BobModelAccessReason` 原因的 `needs-attention`。就绪时还带有 Key 的 ID 和每个路由的模型 ID（`catalog`）。`retryModelAccess()` 重新执行准备。网络失败在 30 秒后重试，间隔翻倍直到 10 分钟。最近一次的模型列表缓存在 `bob-account/keys` 记录中，下次启动时路由立即可用。
+
+<a id="choosing-another-key"></a>
+## 选择其他 Key
+
+设置中的“模型”页（[`ui-settings-account`](../../client/ui-settings-account/README.zh.md)）让用户使用账号下的任意 Key，而不是默认的 Key。
+
+- `listKeys()` 读取 `GET /api/token/?p=<页码>&page_size=100`，最多 10 页，返回每个 Key 的 ID、名称、分组、站点是否报告其为启用、是否为当前使用的 Key，以及是否为本安装自己的 Key。不读取 Key 的值。
+- `selectKey(id)` 读取该 Key 的名称（`GET /api/token/:id`），把选择保存到 `bob-account/keys` 记录，并用该 Key 准备模型访问。路由和默认模型随所选 Key 的模型变化。
+
+用户选择的 Key 始终按 ID 读取，绝不会被创建、重命名或设置分组，也不会被默认 Key 取代。因此所选 Key 没有分组时报告 `no-models`。
+
+<a id="local-log"></a>
+## 本地日志
+
+服务通过 `ctx.logger('bob-account')` 把登录、会话、Key 和模型访问的各个步骤写入 Host 日志；[`local-log`](../../host/local-log/README.zh.md) 将其保存在 `$DSH_HOME/state/local-log/host.log`。站点请求以 debug 级别记录方法、路径、HTTP 状态码和耗时。密码、cookie、token、Key 的值和拼图图片绝不写入日志。
+
+<a id="testing-against-a-local-site"></a>
+## 对接本地站点测试
+
+`tests/fixtures/mock-bob-site.mjs` 是站点的本机回环替身：登录设置、带站点轨迹规则和工作量证明的滑块拼图、密码加密、二次验证、带 cookie 轮换的续期、带分组的 Key 管理、每个分组的模型列表（其中三个模型带上下文窗口和回答上限）、三种模型协议的流式响应，以及图片生成与修改。最新一条用户文本要求作图的 chat-completions 请求会得到一段按脚本进行的对话：调用 `generate_images`，然后把保存的文件显示为 Markdown 图片。包含“生图”的文本请求一张图片，包含“批量”或“3张”这类数量的文本请求最多四张的一批，包含“改图”“修改”或“换成”的文本请求修改该消息附上的图片，没有附图时修改对话中最近保存的一张图片。
+
+```sh
+node packages/account/bob-account/tests/fixtures/mock-bob-site.mjs 8799
+BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm run start:desktop
+```
+
+测试账号及其密码是该文件顶部的常量。请使用单独的 `DSH_HOME` 和 `DSH_DESKTOP_USER_DATA_DIR`，避免运行时触及真实状态。
+
+| 变量 | 作用 |
+|---|---|
+| `MOCK_POW_BITS` | 拼图要求的工作量证明零位数。 |
+| `MOCK_UNGROUPED_KEYS=1` | 新 Key 创建时没有分组，与生产站点一致。 |
+| `MOCK_NO_GROUP_ROUTE=1` | `PATCH /api/token/:id/group` 返回 404，与生产站点一致。 |
+| `MOCK_SEED_KEYS=1` | 第一个测试账号起始就有若干不同分组的 Key、一个没有分组的 Key 和一个已停用的 Key。 |
+| `MOCK_SEED_AUTO_KEY=1` | 第一个测试账号起始就有一个 `auto` 分组的可用 Key，默认 Key 的选择会采用它。 |
+| `MOCK_IMAGE_FAILS=<n>` | 前 `n` 个图片生成请求返回 HTTP 503。 |
+
+<a id="model-experience"></a>
+## 模型体验
+
+无，因为账号会话和 Key 只影响 HTTP 认证，不进入模型提示、Session 日志或工具结果；本包只决定提供哪些模型，以及每个请求使用哪种协议。
+
+#### KV Cache effect
+
+不改变模型请求前缀。
+
+## 已知限制与后续工作
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- 会话和模型 Key 保存在 Harness 凭证文件（`$DSH_HOME/.credentials.yaml`）中，而不是操作系统的钥匙串。
+- 站点请求不发送 `Accept-Language`，因此 `rejected` 消息以站点的默认语言返回。
+- `getBalance()` 从 `GET /api/user/self` 报告账号额度；尚未读取每日用量和请求日志。
+- `getNotifications()` 始终返回 null；Bob API 不发布账号通知。
+- 本包没有针对服务本身的单元测试；`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过。
+- `listKeys()` 读到 1000 个 Key 后停止，并报告 `truncated`。
+
+<a id="dev-note"></a>
+### 开发备注
+
+生产站点运行的服务端比其公开源码新：它要求工作量证明，创建的 Key 没有分组，也没有 `PATCH /api/token/:id/group`。模拟站点通过上面的变量分别复现这些行为；修改登录或 Key 处理时请在两种设置下都检查。

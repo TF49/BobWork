@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bob Work 開発コンテキスト",
+    "description": "Bob Work のソースディレクトリと Web URL をモデルに伝えます。それらを理由にシステムプロンプトを変更しません。"
+  }
+}

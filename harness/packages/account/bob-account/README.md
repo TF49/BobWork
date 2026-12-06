@@ -1,0 +1,163 @@
+---
+description: "Sign in to Bob API with a username and password, keep the session, bind one of the account's model keys, and publish the account's models as model routes."
+kind: "package-reference"
+---
+
+# @deepseek-ai/dsh-bob-account
+
+English | [中文](README.zh.md)
+
+## Summary
+
+Sign in to a Bob API site (`https://bob-api.com` by default) with a username and password, keep the session across restarts, bind one of the account's model keys, and publish the models that key may call as model routes. The user configures no address and no key.
+
+The service owns the `account` Remote namespace that the desktop welcome window and the main window read, so it replaces [`deepseek-account`](../deepseek-account/README.md) in the base bundle; only one service may own that namespace in a Host program.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Sign-in](#sign-in)
+- [Session](#session)
+- [Model key and model routes](#model-key-and-model-routes)
+- [Choosing another key](#choosing-another-key)
+- [Local log](#local-log)
+- [Testing against a local site](#testing-against-a-local-site)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+<a id="use-this-package"></a>
+## Use this package
+
+The base bundle mounts the service as `bob-account` and reads two environment variables:
+
+```yaml
+- id: bob-account
+  name: '@deepseek-ai/dsh-bob-account'
+  config:
+    siteOrigin: !!js "process.env.BOB_WORK_SITE_ORIGIN ?? 'https://bob-api.com'"
+    allowLoopbackHttp: !!js "process.env.BOB_WORK_ALLOW_LOOPBACK_HTTP === '1'"
+```
+
+| Config field | Default | Meaning |
+|---|---|---|
+| `siteOrigin` | `https://bob-api.com` | The only origin that receives the password, the session cookies, and the model key. HTTPS is required. |
+| `allowLoopbackHttp` | `false` | Accept `http://127.0.0.1`, `http://localhost`, and `http://[::1]` as `siteOrigin`, for tests. |
+| `requestTimeoutMs` | `30000` | Timeout of one site request. |
+| `refreshTimeoutMs` | `10000` | Timeout of one session refresh. |
+| `keyNamePrefix` | `BobWork` | Prefix of the name of this installation's key on the site. |
+| `keyGroup` | `auto` | Group of the key used by default. A usable key the account already has in this group is used as it is; without one, this installation creates its own key in the group, and gives the group to a key of this installation that has none. The site opens models per group, so a key without a group lists no models. An empty value uses only this installation's key and leaves it as the site created it. |
+| `apiKeyEnv` | `BOB_API_KEY` | Credential reference the model routes read the key from. |
+| `clientName`, `clientVersion` | `BobWork-Desktop`, `0.1.0` | Reported in the `User-Agent` of site requests. |
+| `captchaProofMaxBits` | `26` | Most zero bits of a puzzle's proof of work this client computes. Each bit doubles the processor time; a puzzle that asks for more fails with `unsupported`. |
+
+Clients call the service through `ctx.remote.account`. Every value that crosses the Remote namespace is declared in the `/types` entry; passwords, cookies, login tokens, and model keys never appear in them.
+
+Host plugins reach the service as `ctx.bobAccount`. `listedModelIds()` returns every model ID the key in use listed, including the image and other models no chat route serves. `requestModelApi(path, body, { timeoutMs, signal })` sends one request below `/v1/` to the site under that key, a `FormData` body as `multipart/form-data` and any other body as JSON, and returns the answer, `no-answer`, or `unavailable`; the key itself is never returned. [`bob-image`](../bob-image/README.md) creates and edits images through these two methods.
+
+<a id="sign-in"></a>
+## Sign-in
+
+The welcome window drives these operations in order:
+
+1. `getLoginOptions()` reads `GET /api/status` and reports whether password sign-in is enabled and which human check the site requires: `none`, `slide`, or `unsupported` (a check this client cannot show, such as Turnstile).
+2. `createCaptcha()` reads `GET /api/captcha/generate?action=login`. The puzzle images cross the Remote namespace as `data:` URLs. When the answer carries `pow_salt` and `pow_bits`, the service starts computing the proof of work (`src/pow.ts`) while the person drags: the smallest counter whose SHA-256 of `<puzzle id>:<salt>:<counter>` begins with that many zero bits.
+3. `verifyCaptcha(answer)` posts the tile position, the recorded movement, how the slider was moved, and the proof of work (`pow_nonce`) to `POST /api/captcha/verify`. A slider moved with the keyboard needs a proof 4 bits harder. The site accepts one answer per puzzle, and its proof cookie is valid for 90 seconds. The puzzle, its proof cookie, and the sign-in request share one cookie jar, because the site ties them together by cookie.
+4. `signInWithPassword(username, password)` posts `POST /api/user/login`. When the site reports `password_login_encryption_enabled`, the password is encrypted with the key from `GET /api/user/login/encryption-key` (RSA-OAEP, SHA-256); otherwise it is sent as the site's own page sends it, over HTTPS.
+5. `submitTwoFactor(code)` posts `POST /api/user/login/2fa` when the answer to step 4 asks for a second step.
+
+Each operation returns either its result or a `BobFailure` whose `code` is one of `network`, `rate-limited`, `rejected`, `protocol`, `storage`, `busy`, `expired`, and `unsupported`. `rejected` carries the site's own message. `abandonSignIn()` discards the puzzle proof and a pending second step.
+
+If the answer to a sign-in request is lost after the site has already issued the session cookie, the service refreshes once to recover the session instead of asking for the password again.
+
+<a id="session"></a>
+## Session
+
+The session is stored in the `bob-account/session` credential record: the access token, its expiry, the session ID, and the site's cookies. The access token is refreshed through `POST /api/user/auth/refresh` 60 seconds before it expires, and on start. Refreshes are single-flight; the refresh cookie rotates on every use, so a refresh whose answer was lost is retried for 20 seconds before the session counts as expired. HTTP 401 from the refresh endpoint signs the account out locally and emits `deepseek-account/session-expired`, which returns the desktop app to the welcome window.
+
+`signOut()` tells the site (`POST /api/user/auth/logout`, 5 second timeout), then removes the local session, the stored key, and the model routes whether or not the site answered. It publishes `deepseek-account/signed-out` and cancels Agents running on a Bob route. The key stays on the site and the next sign-in on this installation reuses it.
+
+<a id="model-key-and-model-routes"></a>
+## Model key and model routes
+
+After a sign-in, and on every start with a stored session, the service prepares model access:
+
+1. A key the person chose is read by its saved ID (`GET /api/token/:id`) and used from here. A key of the account that was adopted by default is read the same way and stays in use only while it is usable and still in the `keyGroup` group.
+2. Without the person's choice or an adopted key to keep, and with a non-empty `keyGroup`, it reads the account's keys (`GET /api/token/`, up to 10 pages) and adopts one that is in the `keyGroup` group, enabled, not expired, and has quota: the first in the site's order that this installation did not create, and this installation's own key only when there is no other. `defaultKey()` in `src/keys.ts` implements this rule. An adopted key is used as it is, never renamed or given a group.
+3. If the account has no other such key, it uses this installation's key: read by its saved ID, or otherwise looked up by its exact name `<keyNamePrefix>-<mac|win|linux>-<32 hex digits>` (`GET /api/token/search`) and created in the `keyGroup` group when it is missing (`POST /api/token/`). The 32 digits come from the `bob-account/device` record, so each installation has its own key name. A marker written before the request prevents a second creation when the answer is lost; the state is then `needs-attention` with reason `key-creation-pending`. This installation sends one creation request per account.
+4. When this installation's key has no group and `keyGroup` is not empty, it sets the group with `PATCH /api/token/:id/group`. A site without that endpoint answers 404 or 405; the service then sends the whole key back through `PUT /api/token/` with only the group changed.
+5. It reads the key (`POST /api/token/:id/key`) and stores it under the `apiKeyEnv` credential reference.
+6. It lists the key's models (`GET /v1/models`) and registers up to three routes with `ctx.piAiProviders`:
+
+| Route key | Display name | Protocol | Base URL |
+|---|---|---|---|
+| `bob-claude` | Bob API · Claude | Anthropic Messages | `<siteOrigin>` |
+| `bob-gpt` | Bob API · GPT | OpenAI Responses | `<siteOrigin>/v1` |
+| `bob` | Bob API | OpenAI Chat Completions | `<siteOrigin>/v1` |
+
+`routeOf()` in `src/models.ts` chooses the route of one model from the site's `supported_endpoint_types` and the model's family. Image, audio, video, embedding, and rerank models are left out. The context window is the `context_length` the site lists for the model, otherwise the installed pi-ai entry of the same model ID, otherwise the route default: 200,000 tokens for Claude and 128,000 for the others. The answer length a Claude model is asked for is the site's `max_output_tokens`, otherwise that of the pi-ai entry, otherwise a limit by Claude generation; the other routes ask for 16,384 tokens, or the site's `max_output_tokens` when it is lower. Input modalities and reasoning levels come from the pi-ai entry when one exists. The Bob API server takes both limits from the models.dev catalog and leaves them out for a model the catalog does not describe.
+
+When the saved default model is not among the listed models, `preferredModel()` chooses the newest Claude Sonnet, then other families in a fixed order.
+
+`getModelAccess()` reports `signed-out`, `preparing`, `ready`, or `needs-attention` with a reason from `BobModelAccessReason`. When ready it also carries the key's ID and the model IDs of each route (`catalog`). `retryModelAccess()` runs the preparation again. A network failure is retried after 30 seconds, doubling to 10 minutes. The last model list is cached in the `bob-account/keys` record so the routes exist immediately on the next start.
+
+<a id="choosing-another-key"></a>
+## Choosing another key
+
+The Models page of the settings ([`ui-settings-account`](../../client/ui-settings-account/README.md)) lets the person use any key of the account instead of the default key.
+
+- `listKeys()` reads `GET /api/token/?p=<page>&page_size=100`, up to 10 pages, and returns each key's ID, name, group, whether the site reports it as enabled, whether it is the key in use, and whether it is this installation's own key. Key values are not read.
+- `selectKey(id)` reads the key's name (`GET /api/token/:id`), saves the choice in the `bob-account/keys` record, and prepares model access with that key. The routes and the default model follow the chosen key's models.
+
+A chosen key is always read by its ID, is never created, renamed, or given a group, and is never replaced by the default key. A chosen key without a group therefore reports `no-models`.
+
+<a id="local-log"></a>
+## Local log
+
+The service writes sign-in, session, key, and model-access steps to the Host log through `ctx.logger('bob-account')`; [`local-log`](../../host/local-log/README.md) stores it in `$DSH_HOME/state/local-log/host.log`. Site requests are logged at debug level as method, path, HTTP status, and duration. Passwords, cookies, tokens, key values, and puzzle images are never logged.
+
+<a id="testing-against-a-local-site"></a>
+## Testing against a local site
+
+`tests/fixtures/mock-bob-site.mjs` is a loopback stand-in for the site: sign-in settings, the slider puzzle with the site's movement rules and proof of work, password encryption, the second step, refresh with cookie rotation, key management with groups, the model list of each group with the context window and answer limit of three models, streaming answers on all three model protocols, and image generation and editing. A chat-completions request whose latest user text asks for images is answered with a scripted conversation: a call of `generate_images`, then the saved files shown as Markdown images. Text with “生图” asks for one image, text with “批量” or a count such as “3张” for a batch of up to four, and text with “改图”, “修改”, or “换成” for an edit of the image attached to that message, or else of the latest saved image of the conversation.
+
+```sh
+node packages/account/bob-account/tests/fixtures/mock-bob-site.mjs 8799
+BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm run start:desktop
+```
+
+Its test accounts and their password are constants at the top of the file. Use a separate `DSH_HOME` and `DSH_DESKTOP_USER_DATA_DIR` so the run does not touch real state.
+
+| Variable | Effect |
+|---|---|
+| `MOCK_POW_BITS` | Zero bits of the proof of work the puzzle asks for. |
+| `MOCK_UNGROUPED_KEYS=1` | New keys are created without a group, as the production site does. |
+| `MOCK_NO_GROUP_ROUTE=1` | `PATCH /api/token/:id/group` answers 404, as the production site does. |
+| `MOCK_SEED_KEYS=1` | The first test account starts with keys in several groups, one without a group, and one disabled. |
+| `MOCK_SEED_AUTO_KEY=1` | The first test account starts with a usable key in the `auto` group, which the default key choice adopts. |
+| `MOCK_IMAGE_FAILS=<n>` | The first `n` image generation requests answer HTTP 503. |
+
+<a id="model-experience"></a>
+## Model Experience
+
+None, as the account session and the key affect HTTP authentication and never enter model prompts, Session logs, or tool results; the package only decides which models are offered and which protocol each request uses.
+
+#### KV Cache effect
+
+No model request prefix changes.
+
+## Known Limitations and Deferred Work
+
+<a id="known-limitations-and-deferred-work"></a>
+
+- The session and the model key are stored in the Harness credential file (`$DSH_HOME/.credentials.yaml`), not in the operating system's keychain.
+- Site requests send no `Accept-Language`, so a `rejected` message arrives in the site's default language.
+- `getBalance()` reports the account quota from `GET /api/user/self`; daily usage and the request log are not read yet.
+- `getNotifications()` always returns null; Bob API publishes no account notifications.
+- The package has no unit tests of the service itself; `tests/models.spec.ts` covers route selection and `tests/pow.spec.ts` the proof of work. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site.
+- `listKeys()` stops after 1000 keys and reports `truncated`.
+
+<a id="dev-note"></a>
+### Dev Note
+
+The production site runs a newer server than its published source: it requires the proof of work, creates keys without a group, and has no `PATCH /api/token/:id/group`. The mock site reproduces each of these behind the variables above; check a change to sign-in or key handling against both settings.

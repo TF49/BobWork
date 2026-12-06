@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Herramientas de desarrollador",
+    "description": "Para solucionar problemas: vea en «Registro de sesión» lo que Bob Work registró de una sesión, consulte el contexto, los tiempos, la caché y el coste de herramientas por turno y paso en la pestaña «Estadísticas», y depure el backend de Bob Work en Chrome DevTools.",
+    "detail": "docs/DETAIL.md"
+  }
+}

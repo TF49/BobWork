@@ -1,0 +1,32 @@
+<svg width="1104" height="1104" viewBox="0 0 1104 1104" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g filter="url(#bw-tile-shadow)">
+<rect x="40" y="32" width="1024" height="1024" fill="url(#bw-tile)"/>
+<rect x="40" y="32" width="1024" height="1024" fill="url(#bw-glow)"/>
+</g>
+<g filter="url(#bw-glyph-shadow)">
+<g transform="translate(552 544) scale(32.3) translate(-11.75 -12)">
+<path fill-rule="evenodd" clip-rule="evenodd" fill="url(#bw-glyph)" d="M6.5 3H13.25A4.5 4.5 0 0 1 15.68 11.29A5 5 0 0 1 14 21H6.5A2 2 0 0 1 4.5 19V5A2 2 0 0 1 6.5 3ZM8 5.1H10.9L14 7.5L10.9 9.9H8L11.1 7.5ZM8.45 15H14.75A.45 .45 0 0 1 15.2 15.45V16.55A.45 .45 0 0 1 14.75 17H8.45A.45 .45 0 0 1 8 16.55V15.45A.45 .45 0 0 1 8.45 15Z"/>
+<path fill="url(#bw-cursor)" d="M8.45 15H14.75A.45 .45 0 0 1 15.2 15.45V16.55A.45 .45 0 0 1 14.75 17H8.45A.45 .45 0 0 1 8 16.55V15.45A.45 .45 0 0 1 8.45 15Z"/>
+</g>
+</g>
+<defs>
+<linearGradient id="bw-tile" x1="40" y1="32" x2="1064" y2="1056" gradientUnits="userSpaceOnUse">
+<stop stop-color="#4FA0FF"/><stop offset="0.5" stop-color="#1D63F0"/><stop offset="1" stop-color="#0B34B4"/>
+</linearGradient>
+<radialGradient id="bw-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(265 155) scale(870)">
+<stop stop-color="#FFFFFF" stop-opacity="0.32"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+</radialGradient>
+<linearGradient id="bw-glyph" x1="0" y1="3" x2="0" y2="21" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#E3ECFF"/>
+</linearGradient>
+<linearGradient id="bw-cursor" x1="8" y1="0" x2="15.2" y2="0" gradientUnits="userSpaceOnUse">
+<stop stop-color="#63E6FF"/><stop offset="1" stop-color="#34C4FF"/>
+</linearGradient>
+<filter id="bw-tile-shadow" x="0" y="0" width="1104" height="1104" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#06164A" flood-opacity="0.32"/>
+</filter>
+<filter id="bw-glyph-shadow" x="0" y="0" width="1104" height="1104" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#052070" flood-opacity="0.35"/>
+</filter>
+</defs>
+</svg>

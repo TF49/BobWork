@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bob Work SDK サブエージェントバックエンド",
+    "description": "TypeScript SDK と標準入出力の JSON-RPC で、子プロセス内の Bob Work を操作します。"
+  }
+}

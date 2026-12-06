@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Bob Work",
+        "decorations": false,
+        "shadow": true,
+        "visible": true,
+        "width": 1040,
+        "height": 680,
+        "minWidth": 900,
+        "minHeight": 600,
+        "maximized": false
+      }
+    ]
+  }
+}

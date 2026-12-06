@@ -1,0 +1,9 @@
+Bob Work
+Bob Work
+Sign in to Bob API
+Use your bob-api.com account. Your models load automatically.
+Username or email [text]
+Password [password]
+Sign in
+Create account
+Forgot password?

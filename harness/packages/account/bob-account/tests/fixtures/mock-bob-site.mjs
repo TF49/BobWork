@@ -1,0 +1,530 @@
+/**
+ * A local stand-in for the Bob API site, for developing and testing the account plugin without a real account.
+ * It implements the desktop sign-in contract (status, slider puzzle, encrypted password login, second step,
+ * session renewal and sign-out), key management, the model listing, three model protocols that answer with
+ * a fixed sentence, and image generation with a scripted conversation that calls it.
+ *
+ * Usage: node mock-bob-site.mjs [port]            (default 8799, loopback only)
+ * Point a development build at it with
+ *   BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1
+ *
+ * Test accounts (they exist only in this process):
+ *   demo / bob-work-test          signs in directly
+ *   demo2fa / bob-work-test       asks for the second step; the code is 246810
+ */
+import { createServer } from 'node:http'
+import { constants, createHash, generateKeyPairSync, privateDecrypt, randomBytes, randomInt } from 'node:crypto'
+import { crc32, deflateSync } from 'node:zlib'
+
+const port = Number(process.argv[2] ?? 8799)
+const origin = `http://127.0.0.1:${port}`
+const PASSWORD = 'bob-work-test'
+const SECOND_STEP_CODE = '246810'
+const USERS = { demo: { id: 101, twoFactor: false }, demo2fa: { id: 102, twoFactor: true } }
+const MODELS = [
+  { id: 'claude-sonnet-4-5', owned_by: 'anthropic', supported_endpoint_types: ['anthropic', 'openai'], context_length: 1_000_000, max_output_tokens: 64_000 },
+  { id: 'claude-opus-4-1', owned_by: 'anthropic', supported_endpoint_types: ['anthropic', 'openai'] },
+  { id: 'gpt-5', owned_by: 'openai', supported_endpoint_types: ['openai', 'openai-response'] },
+  { id: 'deepseek-chat', owned_by: 'deepseek', supported_endpoint_types: ['openai'], context_length: 131_072, max_output_tokens: 8_192 },
+  { id: 'glm-4.6', owned_by: 'zhipu', supported_endpoint_types: ['openai'], context_length: 204_800, max_output_tokens: 131_072 },
+  { id: 'text-embedding-3-small', owned_by: 'openai', supported_endpoint_types: ['embeddings'] },
+  { id: 'gpt-image-1', owned_by: 'openai', supported_endpoint_types: ['image-generation'] },
+  { id: 'gpt-image-2', owned_by: 'openai', supported_endpoint_types: ['image-generation'] },
+  { id: 'gpt-image-2.5-flare', owned_by: 'openai', supported_endpoint_types: ['image-generation'] },
+]
+/** Generation requests still to fail with HTTP 503; MOCK_IMAGE_FAILS sets how many of the first ones do. */
+let imageFailures = Number(process.env.MOCK_IMAGE_FAILS ?? 0)
+const MASTER = { width: 300, height: 180 }
+const TILE = { width: 50, height: 50 }
+/** Zero bits required of a dragged answer's proof of work; a keyboard answer needs four more. MOCK_POW_BITS overrides it. */
+const POW_BITS = Number(process.env.MOCK_POW_BITS ?? 18)
+
+const keys = generateKeyPairSync('rsa', { modulusLength: 2048 })
+const publicKey = keys.publicKey.export({ type: 'spki', format: 'pem' })
+const puzzles = new Map() // captcha id -> { x, y, session, createdAt, salt }
+const proofs = new Set()
+const flows = new Map() // flow token -> username
+const sessions = new Map() // refresh cookie -> { sid, username }
+const accessTokens = new Map() // access token -> username
+const apiKeys = [] // { id, user, name, key, status, expired_time, unlimited_quota, remain_quota, group }
+/** The model IDs each group offers; a key in the empty group lists no model. */
+const GROUP_MODELS = {
+  '': [],
+  auto: MODELS.map(model => model.id),
+  default: MODELS.map(model => model.id),
+  claude: ['claude-sonnet-4-5', 'claude-opus-4-1'],
+  gpt: ['gpt-5', 'gpt-image-1'],
+  domestic: ['deepseek-chat', 'glm-4.6'],
+}
+const GROUPS = Object.keys(GROUP_MODELS)
+let nextKeyId = 1
+// MOCK_SEED_KEYS=1 gives the first account keys it made on the site itself, each in another group.
+if (process.env.MOCK_SEED_KEYS === '1') {
+  const seeded = [['Claude 专用', 'claude', 1], ['GPT 专用', 'gpt', 1], ['国产模型', 'domestic', 1], ['未分组', '', 1], ['已停用', 'auto', 2]]
+  for (const [name, group, status] of seeded) {
+    apiKeys.push({ id: nextKeyId++, user: 'demo', name, key: randomBytes(24).toString('hex'), status, expired_time: -1, unlimited_quota: true, remain_quota: 0, group })
+  }
+}
+// MOCK_SEED_AUTO_KEY=1 gives the first account a usable key in the auto group that it made on the site itself.
+if (process.env.MOCK_SEED_AUTO_KEY === '1') {
+  apiKeys.push({ id: nextKeyId++, user: 'demo', name: '我的默认 Key', key: randomBytes(24).toString('hex'), status: 1, expired_time: -1, unlimited_quota: true, remain_quota: 0, group: 'auto' })
+}
+
+const random = (bytes = 24) => randomBytes(bytes).toString('hex')
+const now = () => Math.floor(Date.now() / 1000)
+
+function cookies(request) {
+  const jar = {}
+  for (const pair of (request.headers.cookie ?? '').split(';')) {
+    const index = pair.indexOf('=')
+    if (index > 0) jar[pair.slice(0, index).trim()] = pair.slice(index + 1).trim()
+  }
+  return jar
+}
+
+function send(response, status, body, headers = {}) {
+  response.writeHead(status, { 'content-type': 'application/json', ...headers })
+  response.end(JSON.stringify(body))
+}
+
+async function readJson(request) {
+  const chunks = []
+  for await (const chunk of request) chunks.push(chunk)
+  const raw = Buffer.concat(chunks)
+  const type = String(request.headers['content-type'] ?? '')
+  if (type.startsWith('multipart/form-data')) {
+    // An image edit: the text fields, and the media type and size of each `image[]` part.
+    const form = await new Response(raw, { headers: { 'content-type': type } }).formData()
+    const fields = Object.fromEntries([...form.entries()].filter(([, value]) => typeof value === 'string'))
+    return { ...fields, images: form.getAll('image[]').filter(value => typeof value !== 'string').map(part => ({ type: part.type, size: part.size })) }
+  }
+  const text = raw.toString('utf8')
+  if (text === '') return {}
+  try { return JSON.parse(text) } catch { return {} }
+}
+
+function svg(markup, width, height) {
+  const text = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${markup}</svg>`
+  return `data:image/svg+xml;base64,${Buffer.from(text).toString('base64')}`
+}
+
+function grant(username, response, extraHeaders = {}) {
+  const user = USERS[username]
+  const refresh = random()
+  const sid = random(8)
+  const access = random()
+  sessions.set(refresh, { sid, username })
+  accessTokens.set(access, username)
+  send(response, 200, {
+    success: true, message: '',
+    data: {
+      access_token: access, token_type: 'Bearer', access_expires_at: now() + 900,
+      user: { id: user.id, username, display_name: username === 'demo' ? 'Demo User' : 'Demo 2FA' },
+      session: { sid, expires_at: now() + 30 * 86400 },
+    },
+  }, { 'set-cookie': `new_api_refresh=${refresh}; Path=/api/user/auth; Max-Age=2592000; HttpOnly; SameSite=Strict`, ...extraHeaders })
+}
+
+function bearerUser(request) {
+  const header = request.headers.authorization ?? ''
+  return header.startsWith('Bearer ') ? accessTokens.get(header.slice(7)) : undefined
+}
+
+function modelKey(request) {
+  const header = request.headers.authorization ?? request.headers['x-api-key'] ?? ''
+  const value = header.startsWith('Bearer ') ? header.slice(7) : header
+  return apiKeys.find(key => `sk-${key.key}` === value && key.status === 1)
+}
+
+/** The server's trace rules for the stricter slider policy. */
+function traceValid(body, puzzle) {
+  const trace = body.trace
+  if ((body.interaction !== 'pointer' && body.interaction !== 'keyboard') || !Array.isArray(trace) || trace.length < 2 || trace.length > 256) return false
+  const first = trace[0]
+  const last = trace.at(-1)
+  const elapsed = Date.now() - puzzle.createdAt
+  if (first.x !== 0 || first.y !== 0 || first.t !== 0 || last.x !== body.x || last.t < 100 || last.t > 30000 || elapsed < 100 || last.t > elapsed + 100) return false
+  let previous = -1
+  for (const point of trace) {
+    if (!Number.isInteger(point.x) || !Number.isInteger(point.y) || !Number.isInteger(point.t)) return false
+    if (point.x < 0 || point.x > MASTER.width - TILE.width || point.y < -2 * MASTER.height || point.y > 2 * MASTER.height
+      || point.t <= previous || (body.interaction === 'keyboard' && point.y !== 0)) return false
+    previous = point.t
+  }
+  return true
+}
+
+/** The site's proof-of-work rule: SHA-256 of `<id>:<salt>:<nonce>` begins with enough zero bits; the nonce is decimal text. */
+function proofValid(body, puzzle) {
+  const bits = POW_BITS + (body.interaction === 'keyboard' ? 4 : 0)
+  if (bits <= 0) return true
+  if (typeof body.pow_nonce !== 'string' || !/^(?:0|[1-9][0-9]{0,15})$/u.test(body.pow_nonce)) return false
+  let zeros = 0
+  for (const byte of createHash('sha256').update(`${body.captcha_id}:${puzzle.salt}:${body.pow_nonce}`).digest()) {
+    if (byte === 0) { zeros += 8; continue }
+    zeros += Math.clz32(byte) - 24
+    break
+  }
+  return zeros >= bits
+}
+
+/** The site also asks how the slider was moved and refuses a window that reports automation. */
+function clientValid(body) {
+  const pointers = body.interaction === 'keyboard' ? [''] : ['mouse', 'touch', 'pen']
+  return pointers.includes(body.pointer_type) && body.automation === false && Array.isArray(body.trace) && body.trace.length <= 128
+}
+
+/** The text of one message's content, whether it is a string or a list of parts. */
+function messageText(content) {
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) return content.map(part => part.text ?? '').join(' ')
+  return ''
+}
+
+function lastUserText(messages) {
+  const message = [...(messages ?? [])].reverse().find(item => item.role === 'user')
+  const content = message?.content
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) return content.map(part => part.text ?? '').join(' ')
+  return ''
+}
+
+/** A PNG of the given size: a diagonal color gradient with a darker frame, so a rendered copy is recognizable. */
+function gradientPng(width, height, edited = false) {
+  const rows = Buffer.alloc((width * 3 + 1) * height)
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * 3 + 1)
+    for (let x = 0; x < width; x++) {
+      const frame = x < 8 || y < 8 || x >= width - 8 || y >= height - 8
+      const at = row + 1 + x * 3
+      rows[at] = frame ? 40 : edited ? 230 : Math.round(255 * x / width)
+      rows[at + 1] = frame ? 40 : edited ? Math.round(160 * y / height) + 60 : Math.round(255 * y / height)
+      rows[at + 2] = frame ? 60 : edited ? Math.round(120 * x / width) : 200
+    }
+  }
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data])
+    const frame = Buffer.alloc(8)
+    frame.writeUInt32BE(data.length, 0)
+    frame.writeUInt32BE(crc32(body), 4)
+    return Buffer.concat([frame.subarray(0, 4), body, frame.subarray(4)])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 2, 0, 0, 0], 8)
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
+}
+
+const COUNTS = { 两: 2, 二: 2, 三: 3, 四: 4, 几: 3, 多: 3 }
+
+/**
+ * The next step of the scripted image conversation, for a chat request whose latest request from the person asks for
+ * images: call `generate_images` with one image, a batch, or an edit of the image the person attached or else of the
+ * latest saved image, then show the saved files. Undefined for every other request.
+ */
+function imageStep(body) {
+  const messages = Array.isArray(body.messages) ? body.messages : []
+  // An Agent request carries reminders as further user text, so the person's request is the latest user text outside them.
+  const said = item => messageText(item.content).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/gu, ' ').trim()
+  const at = messages.findLastIndex(item => item.role === 'user' && said(item) !== '')
+  if (at < 0) return undefined
+  const asked = said(messages[at])
+  const editing = /改图|修改|编辑|改成|换成|edit/iu.test(asked)
+  const batch = /批量|(\d+|[两二三四几多])张|batch/iu.exec(asked)
+  if (!editing && batch === null && !/生图|画一|generate an image/iu.test(asked)) return undefined
+  const offered = new Set((Array.isArray(body.tools) ? body.tools : []).map(tool => tool?.function?.name))
+  // A request that offers no tool, such as the one that names the conversation, gets the plain reply.
+  if (offered.size === 0) return undefined
+  if (!offered.has('generate_images')) return { text: '这个会话没有可用的生图工具。' }
+  const results = item => item.role === 'tool' ? messageText(item.content) : ''
+  const since = messages.slice(at + 1)
+  if (since.some(item => item.role === 'assistant' && Array.isArray(item.tool_calls) && item.tool_calls.some(call => call.function?.name === 'generate_images'))) {
+    const result = since.map(results).filter(Boolean).at(-1) ?? ''
+    const saved = [...result.matchAll(/Image saved to (.+?) \(image\//gu)].map(match => match[1])
+    const missing = [...result.matchAll(/Not created: (.+)/gu)].map(match => match[1])
+    if (saved.length === 0) return { text: `生成失败：${result}` }
+    return {
+      text: [`已生成 ${String(saved.length)} 张图片：`, ...saved.map((path, index) => `![图片 ${String(index + 1)}](<${path}>)`),
+        ...missing.map(reason => `未生成：${reason}`)].join('\n\n'),
+    }
+  }
+  if (editing) {
+    // An image the person attached comes with the path of its read-only copy; otherwise the latest saved image is edited.
+    const attached = /Normalized copy \(read-only[^)]*\): "([^"]+)"/u.exec(messageText(messages[at].content))?.[1]
+    const earlier = messages.slice(0, at).map(results).join('\n')
+    const source = attached ?? [...earlier.matchAll(/Image saved to (.+?) \(image\//gu)].at(-1)?.[1]
+    if (source === undefined) return { text: '这个会话里还没有可以修改的图片。' }
+    return { call: { name: 'generate_images', arguments: { images: [{ prompt: asked, references: [source], file_name: 'mock-edit' }] } } }
+  }
+  const count = batch === null ? 1 : Math.min(4, Math.max(2, Number(batch[1]) || COUNTS[batch[1]] || 3))
+  const images = Array.from({ length: count }, (_, index) => ({ prompt: count === 1 ? asked : `${asked}（第 ${String(index + 1)} 张）`, size: '1024x1024', file_name: count === 1 ? 'mock-image' : `mock-batch-${String(index + 1)}` }))
+  return { call: { name: 'generate_images', arguments: { images } } }
+}
+
+function replyText(model, prompt) {
+  return `Mock Bob API reply from ${model}. You said: ${String(prompt).slice(0, 80)}`
+}
+
+function sse(response) {
+  response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
+  return (event, data) => { response.write(`${event === undefined ? '' : `event: ${event}\n`}data: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`) }
+}
+
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url, origin)
+  const path = url.pathname
+  const jar = cookies(request)
+  response.on('finish', () => { console.log(`${request.method} ${path} -> ${response.statusCode}`) })
+  try {
+    if (request.method === 'GET' && path === '/api/status') {
+      return send(response, 200, {
+        success: true, message: '',
+        data: {
+          system_name: 'Mock Bob API', password_login_enabled: true, password_login_encryption_enabled: true,
+          captcha_enabled: true, captcha_type: 'slide', slide_captcha_check: true, turnstile_check: false,
+          quota_per_unit: 500000, quota_display_type: 'USD', usd_exchange_rate: 7.3,
+        },
+      })
+    }
+    if (request.method === 'GET' && path === '/api/captcha/generate') {
+      if (url.searchParams.get('action') !== 'login') return send(response, 200, { success: false, message: 'missing action' })
+      const session = jar.new_api_slide_session ?? random(12)
+      const id = random(12)
+      const x = randomInt(110, MASTER.width - TILE.width - 10)
+      const y = randomInt(30, MASTER.height - TILE.height - 30)
+      const salt = random(16)
+      puzzles.set(id, { x, y, session, createdAt: Date.now(), salt })
+      const master = svg(
+        `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ec5fc"/><stop offset="1" stop-color="#e0c3fc"/></linearGradient></defs>`
+        + `<rect width="100%" height="100%" fill="url(#g)"/><circle cx="60" cy="50" r="26" fill="#ffffff66"/><circle cx="230" cy="130" r="34" fill="#ffffff55"/>`
+        + `<rect x="${x}" y="${y}" width="${TILE.width}" height="${TILE.height}" rx="6" fill="#00000066" stroke="#ffffff" stroke-width="2"/>`,
+        MASTER.width, MASTER.height)
+      const tile = svg(`<rect x="1" y="1" width="${TILE.width - 2}" height="${TILE.height - 2}" rx="6" fill="#4f7df5" stroke="#ffffff" stroke-width="2"/>`, TILE.width, TILE.height)
+      return send(response, 200, {
+        success: true, message: '',
+        data: {
+          captcha_id: id, master_image: master, tile_image: tile, master_width: MASTER.width, master_height: MASTER.height,
+          tile_width: TILE.width, tile_height: TILE.height, thumb_display_x: 0, thumb_display_y: y, policy: 'strict', expires_in: 120,
+          ...POW_BITS > 0 ? { pow_salt: salt, pow_bits: POW_BITS } : {},
+        },
+      }, { 'set-cookie': `new_api_slide_session=${session}; Path=/api; Max-Age=600; HttpOnly` })
+    }
+    if (request.method === 'POST' && path === '/api/captcha/verify') {
+      const body = await readJson(request)
+      const puzzle = puzzles.get(body.captcha_id)
+      puzzles.delete(body.captcha_id)
+      const good = puzzle !== undefined && puzzle.session === jar.new_api_slide_session && body.action === 'login'
+        && Math.abs(body.x - puzzle.x) <= 5 && body.y === puzzle.y && traceValid(body, puzzle) && clientValid(body) && proofValid(body, puzzle)
+      if (!good) return send(response, 200, { success: false, message: '验证失败，请重试' })
+      const proof = random(12)
+      proofs.add(proof)
+      return send(response, 200, { success: true, message: '', expires_in: 90 }, { 'set-cookie': `new_api_slide_captcha_login=${proof}; Path=/api; Max-Age=90; HttpOnly` })
+    }
+    if (request.method === 'GET' && path === '/api/user/login/encryption-key') {
+      return send(response, 200, { success: true, message: '', data: { enabled: true, kid: 'mock-key-1', public_key: publicKey } })
+    }
+    if (request.method === 'POST' && path === '/api/user/login') {
+      const body = await readJson(request)
+      const proof = jar.new_api_slide_captcha_login
+      const proven = proof !== undefined && proofs.delete(proof) && jar.new_api_slide_session !== undefined
+      if (!proven) return send(response, 200, { success: false, message: '请先完成滑块验证' })
+      let password
+      try {
+        password = privateDecrypt({ key: keys.privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, Buffer.from(String(body.password_encrypted), 'base64')).toString('utf8')
+      } catch { return send(response, 200, { success: false, message: '密码解密失败' }) }
+      const user = USERS[body.username]
+      if (body.encryption_key_id !== 'mock-key-1' || user === undefined || password !== PASSWORD) return send(response, 200, { success: false, message: '用户名或密码错误' })
+      if (user.twoFactor) {
+        const flow = random()
+        flows.set(flow, body.username)
+        return send(response, 200, { success: true, message: '', data: { require_2fa: true, flow_token: flow, expires_at: now() + 300 } })
+      }
+      return grant(body.username, response)
+    }
+    if (request.method === 'POST' && path === '/api/user/login/2fa') {
+      const body = await readJson(request)
+      const username = flows.get(body.flow_token)
+      if (username === undefined) return send(response, 200, { success: false, message: '验证已过期，请重新登录' })
+      if (body.code !== SECOND_STEP_CODE) return send(response, 200, { success: false, message: '验证码错误' })
+      flows.delete(body.flow_token)
+      return grant(username, response)
+    }
+    if (request.method === 'POST' && path === '/api/user/auth/refresh') {
+      if (request.headers.origin !== origin) return send(response, 403, { success: false, code: 'AUTH_ORIGIN_FORBIDDEN', message: 'origin' })
+      const session = sessions.get(jar.new_api_refresh)
+      if (session === undefined) return send(response, 401, { success: false, code: 'AUTH_UNAUTHORIZED', message: 'signed out' })
+      const sid = request.headers['x-auth-session']
+      if (sid !== undefined && sid !== session.sid) return send(response, 409, { success: false, code: 'AUTH_SESSION_MISMATCH', message: 'session' })
+      sessions.delete(jar.new_api_refresh)
+      return grant(session.username, response)
+    }
+    if (request.method === 'POST' && path === '/api/user/auth/logout') {
+      sessions.delete(jar.new_api_refresh)
+      return send(response, 200, { success: true, message: '' }, { 'set-cookie': 'new_api_refresh=; Path=/api/user/auth; Max-Age=0' })
+    }
+    if (path.startsWith('/api/user/') || path.startsWith('/api/token/')) {
+      const username = bearerUser(request)
+      if (username === undefined) return send(response, 401, { success: false, message: 'unauthorized' })
+      const user = USERS[username]
+      if (request.method === 'GET' && path === '/api/user/self') {
+        return send(response, 200, { success: true, message: '', data: { id: user.id, username, display_name: username === 'demo' ? 'Demo User' : 'Demo 2FA', email: '', quota: 6_250_000, used_quota: 1_250_000, group: 'default' } })
+      }
+      if (request.method === 'GET' && path === '/api/token/search') {
+        const keyword = url.searchParams.get('keyword') ?? ''
+        const items = apiKeys.filter(key => key.user === username && key.name.includes(keyword)).map(({ key: _secret, user: _owner, ...rest }) => rest)
+        return send(response, 200, { success: true, message: '', data: { items, total: items.length, page: 1, page_size: 100 } })
+      }
+      if (request.method === 'GET' && path === '/api/token/') {
+        const page = Math.max(1, Number(url.searchParams.get('p') ?? 1))
+        const size = Math.max(1, Number(url.searchParams.get('page_size') ?? 10))
+        const own = apiKeys.filter(key => key.user === username)
+        // Like the site, a listing shows a masked key only.
+        const items = own.slice((page - 1) * size, page * size).map(({ key: secret, user: _owner, ...rest }) => ({ ...rest, key: `${secret.slice(0, 4)}**********${secret.slice(-4)}` }))
+        return send(response, 200, { success: true, message: '', data: { items, total: own.length, page, page_size: size } })
+      }
+      if (request.method === 'POST' && path === '/api/token/') {
+        const body = await readJson(request)
+        // MOCK_UNGROUPED_KEYS=1 creates keys without a group, like keys made before the client asked for one.
+        const group = process.env.MOCK_UNGROUPED_KEYS === '1' ? '' : typeof body.group === 'string' ? body.group : ''
+        if (!GROUPS.includes(group)) return send(response, 200, { success: false, message: `分组 ${group} 不可用` })
+        apiKeys.push({ id: nextKeyId++, user: username, name: String(body.name), key: random(24), status: 1, expired_time: -1, unlimited_quota: true, remain_quota: 0, group })
+        return send(response, 200, { success: true, message: '' })
+      }
+      if (request.method === 'PUT' && path === '/api/token/') {
+        const body = await readJson(request)
+        const key = apiKeys.find(item => item.id === body.id && item.user === username)
+        if (key === undefined) return send(response, 200, { success: false, message: '令牌不存在' })
+        if (typeof body.group !== 'string' || !GROUPS.includes(body.group)) return send(response, 200, { success: false, message: '您的账号无权使用该分组' })
+        // Like the site, a whole-key update replaces every setting with the value sent, missing ones included.
+        Object.assign(key, { name: String(body.name ?? ''), expired_time: body.expired_time ?? 0, unlimited_quota: body.unlimited_quota === true, remain_quota: body.remain_quota ?? 0, group: body.group })
+        return send(response, 200, { success: true, message: '' })
+      }
+      const match = /^\/api\/token\/(\d+)(\/key|\/group)?$/u.exec(path)
+      if (match !== null) {
+        const key = apiKeys.find(item => item.id === Number(match[1]) && item.user === username)
+        if (key === undefined) return send(response, 200, { success: false, message: '令牌不存在' })
+        if (match[2] === '/group') {
+          // MOCK_NO_GROUP_ROUTE=1 mimics a site without the group-only operation.
+          if (request.method !== 'PATCH' || process.env.MOCK_NO_GROUP_ROUTE === '1') return send(response, 404, { success: false, message: 'not found' })
+          const body = await readJson(request)
+          if (typeof body.group !== 'string' || body.group === '' || !GROUPS.includes(body.group)) return send(response, 200, { success: false, message: '您的账号无权使用该分组' })
+          key.group = body.group
+          return send(response, 200, { success: true, message: '' })
+        }
+        if (match[2] === undefined && request.method === 'GET') {
+          const { key: _secret, user: _owner, ...rest } = key
+          return send(response, 200, { success: true, message: '', data: rest })
+        }
+        if (match[2] === '/key' && request.method === 'POST') return send(response, 200, { success: true, message: '', data: { key: key.key } })
+      }
+    }
+    if (path.startsWith('/v1/')) {
+      const used = modelKey(request)
+      if (used === undefined) return send(response, 401, { error: { message: 'invalid api key', type: 'authentication_error' } })
+      if (request.method === 'GET' && path === '/v1/models') {
+        // The account's own group offers no model; a key lists the models of the group it carries.
+        const offered = MODELS.filter(model => GROUP_MODELS[used.group].includes(model.id))
+        return send(response, 200, { object: 'list', success: true, data: offered.map(model => ({ ...model, object: 'model', created: 1 })) })
+      }
+      const body = await readJson(request)
+      const edit = path === '/v1/images/edits'
+      if (request.method === 'POST' && (path === '/v1/images/generations' || edit)) {
+        const what = edit ? `image edit with ${String(body.images?.length ?? 0)} reference(s)` : 'image request'
+        const refuse = (status, message) => {
+          console.log(`[mock-bob-site] ${what} for ${String(body.model)} -> HTTP ${String(status)}`)
+          return send(response, status, { error: { message, type: 'new_api_error' } })
+        }
+        if (!GROUP_MODELS[used.group].includes(body.model) || !/^gpt-image/u.test(String(body.model))) return refuse(503, `分组 ${used.group} 下模型 ${String(body.model)} 无可用渠道`)
+        if (typeof body.prompt !== 'string' || body.prompt === '') return refuse(400, 'prompt is required')
+        if (edit && (body.images?.length ?? 0) === 0) return refuse(400, 'image is required')
+        if (edit && body.images.some(part => !/^image\/(?:png|jpeg|webp)$/u.test(part.type))) return refuse(400, 'unsupported image type')
+        if (imageFailures > 0) {
+          imageFailures--
+          return refuse(503, 'upstream image channel is busy')
+        }
+        const [width, height] = /^(\d+)x(\d+)$/u.exec(String(body.size))?.slice(1).map(Number) ?? [512, 512]
+        console.log(`[mock-bob-site] ${what} for ${String(body.model)} -> HTTP 200`)
+        return send(response, 200, { created: now(), data: [{ b64_json: gradientPng(Math.min(width, 1536) / 4, Math.min(height, 1536) / 4, edit).toString('base64') }] })
+      }
+      if (request.method === 'POST' && path === '/v1/chat/completions') {
+        const step = imageStep(body)
+        const text = step?.text ?? replyText(body.model, lastUserText(body.messages))
+        if (step?.call !== undefined) {
+          const call = { id: `call_${random(6)}`, type: 'function', function: { name: step.call.name, arguments: JSON.stringify(step.call.arguments) } }
+          if (body.stream !== true) {
+            return send(response, 200, {
+              id: 'chatcmpl-mock', object: 'chat.completion', created: now(), model: body.model,
+              choices: [{ index: 0, message: { role: 'assistant', content: null, tool_calls: [call] }, finish_reason: 'tool_calls' }],
+              usage: { prompt_tokens: 12, completion_tokens: 9, total_tokens: 21 },
+            })
+          }
+          const emit = sse(response)
+          const chunk = (delta, finish = null) => ({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', created: now(), model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })
+          emit(undefined, chunk({ role: 'assistant', content: null, tool_calls: [{ index: 0, ...call }] }))
+          emit(undefined, chunk({}, 'tool_calls'))
+          emit(undefined, { id: 'chatcmpl-mock', object: 'chat.completion.chunk', created: now(), model: body.model, choices: [], usage: { prompt_tokens: 12, completion_tokens: 9, total_tokens: 21 } })
+          emit(undefined, '[DONE]')
+          return response.end()
+        }
+        if (body.stream !== true) {
+          return send(response, 200, {
+            id: 'chatcmpl-mock', object: 'chat.completion', created: now(), model: body.model,
+            choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 12, completion_tokens: 9, total_tokens: 21 },
+          })
+        }
+        const emit = sse(response)
+        const chunk = (delta, finish = null) => ({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', created: now(), model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })
+        emit(undefined, chunk({ role: 'assistant', content: '' }))
+        for (const word of text.split(' ')) emit(undefined, chunk({ content: `${word} ` }))
+        emit(undefined, chunk({}, 'stop'))
+        emit(undefined, { id: 'chatcmpl-mock', object: 'chat.completion.chunk', created: now(), model: body.model, choices: [], usage: { prompt_tokens: 12, completion_tokens: 9, total_tokens: 21 } })
+        emit(undefined, '[DONE]')
+        return response.end()
+      }
+      if (request.method === 'POST' && path === '/v1/messages') {
+        const text = replyText(body.model, lastUserText(body.messages))
+        const message = { id: 'msg_mock', type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 12, output_tokens: 1 } }
+        if (body.stream !== true) {
+          return send(response, 200, { ...message, content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { input_tokens: 12, output_tokens: 9 } })
+        }
+        const emit = sse(response)
+        emit('message_start', { type: 'message_start', message })
+        emit('content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
+        for (const word of text.split(' ')) emit('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: `${word} ` } })
+        emit('content_block_stop', { type: 'content_block_stop', index: 0 })
+        emit('message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 9 } })
+        emit('message_stop', { type: 'message_stop' })
+        return response.end()
+      }
+      if (request.method === 'POST' && path === '/v1/responses') {
+        const input = Array.isArray(body.input) ? body.input : [{ role: 'user', content: body.input }]
+        const text = replyText(body.model, lastUserText(input.map(item => ({ role: item.role, content: Array.isArray(item.content) ? item.content : item.content }))))
+        const item = { id: 'msg_mock', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] }
+        const base = { id: 'resp_mock', object: 'response', created_at: now(), model: body.model, status: 'in_progress', output: [] }
+        const done = { ...base, status: 'completed', output: [item], usage: { input_tokens: 12, output_tokens: 9, total_tokens: 21, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 } } }
+        if (body.stream !== true) return send(response, 200, done)
+        const emit = sse(response)
+        let sequence = 0
+        const event = (type, data) => { emit(type, { type, sequence_number: sequence++, ...data }) }
+        event('response.created', { response: base })
+        event('response.in_progress', { response: base })
+        event('response.output_item.added', { output_index: 0, item: { ...item, status: 'in_progress', content: [] } })
+        event('response.content_part.added', { item_id: item.id, output_index: 0, content_index: 0, part: { type: 'output_text', text: '', annotations: [] } })
+        for (const word of text.split(' ')) event('response.output_text.delta', { item_id: item.id, output_index: 0, content_index: 0, delta: `${word} ` })
+        event('response.output_text.done', { item_id: item.id, output_index: 0, content_index: 0, text })
+        event('response.content_part.done', { item_id: item.id, output_index: 0, content_index: 0, part: item.content[0] })
+        event('response.output_item.done', { output_index: 0, item })
+        event('response.completed', { response: done })
+        return response.end()
+      }
+    }
+    return send(response, 404, { success: false, message: `no route for ${request.method} ${path}` })
+  } catch (error) {
+    console.error('mock site error', error)
+    return send(response, 500, { success: false, message: 'mock site error' })
+  }
+})
+
+server.listen(port, '127.0.0.1', () => { console.log(`mock Bob API site listening on ${origin}`) })

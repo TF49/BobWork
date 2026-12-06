@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bob Work development context",
+    "description": "Give the model the Bob Work source directory and Web URL without changing its system prompt."
+  }
+}

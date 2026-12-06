@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bob Work SDK backend del subagente",
+    "description": "Ejecute Bob Work en un subproceso a través de TypeScript SDK y JSON-RPC a través de entrada y salida estándar."
+  }
+}

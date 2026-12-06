@@ -1,0 +1,54 @@
+{
+  "darwin:en-US": {
+    "menu": [
+      { "label": "About Bob Work", "role": "about" },
+      { "type": "separator" }
+    ],
+    "options": {
+      "applicationName": "Bob Work",
+      "applicationVersion": "1.0.0",
+      "version": "",
+      "copyright": "",
+      "iconPath": "<app icon>"
+    }
+  },
+  "darwin:zh-CN": {
+    "menu": [
+      { "label": "关于 Bob Work", "role": "about" },
+      { "type": "separator" }
+    ],
+    "options": {
+      "applicationName": "Bob Work",
+      "applicationVersion": "1.0.0",
+      "version": "",
+      "copyright": "",
+      "iconPath": "<app icon>"
+    }
+  },
+  "win32:zh-CN": {
+    "menu": [
+      { "label": "关于 Bob Work" },
+      { "type": "separator" }
+    ],
+    "options": {
+      "applicationName": "Bob Work",
+      "applicationVersion": "1.0.0",
+      "version": "",
+      "copyright": "",
+      "iconPath": "<app icon>"
+    }
+  },
+  "win32:en-US": {
+    "menu": [
+      { "label": "About Bob Work" },
+      { "type": "separator" }
+    ],
+    "options": {
+      "applicationName": "Bob Work",
+      "applicationVersion": "1.0.0",
+      "version": "",
+      "copyright": "",
+      "iconPath": "<app icon>"
+    }
+  }
+}
