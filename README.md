@@ -1,48 +1,91 @@
-<img src="./harness/apps/desktop/renderer/assets/bob-work-logo.svg" width="72" height="72" alt="BobWork">
+<div align="center">
 
-# BobWork
+<img src="./harness/apps/desktop/renderer/assets/bob-work-logo.svg" width="88" height="88" alt="Bob Work">
 
-[English](./README.en.md) · [问题反馈](https://github.com/d100000/BobWork/issues) · [版本发布](https://github.com/d100000/BobWork/releases)
+<h1>Bob Work</h1>
 
-BobWork 是连接 Bob API 的桌面智能体。选一个本地项目目录、一枚令牌和一个模型，就可以让它读代码、梳理文档或协助修改文件。对话里能看到它调用了什么工具，也能在它请求权限时决定是否继续。工具在本机运行，模型请求发往 Bob API。
+<p><strong>一个连接 Bob API、能在本地项目里读代码和写文件的桌面智能体。</strong></p>
 
-第一次打开一个陌生的仓库时，可以这样问。
+<p>
+  <a href="./package.json"><img src="https://img.shields.io/badge/source-v0.1.0-2563eb?style=flat-square" alt="源码版本 0.1.0"></a>
+  <a href="./src-tauri/tauri.conf.json"><img src="https://img.shields.io/badge/desktop-Tauri_2-087e8b?style=flat-square" alt="Tauri 2"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-3d8154?style=flat-square" alt="MIT license"></a>
+</p>
 
-> 帮我找到这个项目的启动入口，沿着一次用户请求列出经过的文件。先把路径和判断依据给我，暂时别修改代码。
+<p><a href="#use-cases">能做什么</a> · <a href="#first-task">第一次对话</a> · <a href="#from-source">从源码运行</a> · <a href="./README.en.md">English</a></p>
 
-## 在桌面应用里工作
+</div>
 
-| 入口 | 可以做什么 |
-| --- | --- |
-| 对话 | 登录 Bob API，选择令牌和可用模型，填写工作目录。留空时使用 `~/BobWork`。回答会逐步显示。遇到工具权限请求时，可以选择「允许这一次」或「拒绝」。 |
-| 接入与设备管理 | 查看本机开发工具与客户端的状态，为 Cursor、Claude Code、Codex 等客户端配置 Bob API 的连接。 |
-| 技能广场 | 为 BobWork 或兼容客户端安装代码审查、提交说明、会议纪要和周报四种技能。 |
+## 项目介绍
 
-仓库还包含定制的 **Harness 桌面工作区**。它有独立的 Electron 入口和 Bob API 登录流程。账号下有可用的图像模型时，可以在会话中根据文字生成图片，也可以给出参考图进行编辑。结果默认写到会话工作目录里的 `generated-images/`。[账号接入](./harness/packages/account/bob-account/README.zh.md) · [图像生成与编辑](./harness/packages/account/bob-image/README.zh.md)
+Bob Work 的工作起点是一个文件夹。做代码审查时，可以直接选本地仓库，让它读取实际改动和相关调用方。做项目交接时，可以把会议记录交给它，让它把纪要写回同一个目录。模型请求发往 Bob API，工具在本机运行。你可以在对话中查看工具调用的参数和结果，遇到权限请求时选择「允许这一次」或「拒绝」。
+
+仓库提供两个桌面入口。**Bob Work 桌面应用**把项目对话、技能和编程客户端配置放在一起。**Harness 桌面工作区**使用 Electron，有独立的 Bob API 登录流程，并提供文字生图和参考图编辑。
+
+<a name="use-cases"></a>
+
+## Bob Work 能做什么
+
+| 想完成的事 | 可以这样交代 | 可以得到什么 |
+| --- | --- | --- |
+| 接手一个代码库 | “从应用入口追踪一次请求，列出经过的文件。” | 一条带文件路径的调用链，可以对照源码逐步阅读。 |
+| 审查改动、准备提交 | “检查当前 diff 的风险，再按最近的提交风格拟一条提交说明。” | 代码审查技能按严重程度给出位置和建议。提交说明技能读取暂存改动与 Git 历史，产出待确认的文案。 |
+| 整理会议与周报 | “把这段会议转写整理成决策、待办和负责人。” | 用会议纪要或周报技能，把已有文字整理成可交接的文档。 |
+| 接入已有编程工具 | 在「设备管理」查看本机工具，在「接入」里选择 Cursor、Claude Code 或 Codex。 | 检查客户端状态，为选中的客户端配置 Bob API 连接。 |
+| 生成或编辑图片 | 在 **Harness 工作区**里说：“用这张参考图做一张深色背景的封面。” | 使用有图像模型权限的账号，默认把结果保存到会话目录的 `generated-images/`。 |
+
+四种内置技能可在「技能广场」选择，添加到 Bob Work 或兼容客户端后，在目标应用新开对话即可使用。[查看技能指令](./src-tauri/skills) · [查看图像工具支持的输入](./harness/packages/account/bob-image/README.zh.md)
+
+<a name="first-task"></a>
+
+## 第一次对话：把交接事项写成文件
+
+1. 启动下方的 Bob Work 桌面应用并准备好运行时。在「对话」里登录 Bob API，选择一枚可用令牌和一个模型。
+2. 填入已有项目目录，或留空使用默认的 `~/BobWork`。发送下面的任务。
+3. 在对话里查看文件写入操作。完成后打开工作目录下的 `handoff.md`，核对负责人和待确认事项。
+
+> 请把以下交接记录整理成 handoff.md，保存到当前目录。周四完成中文文案，周五由小林核对，预算还没确认。把已有安排和待确认事项分开。
+
+<a name="from-source"></a>
 
 ## 从源码运行
 
-根桌面应用当前标记为 **0.1.0**。本仓库尚未发布可下载的 BobWork 安装包。克隆后，按想使用的界面选择下面的入口。
+当前源码版本为 **0.1.0**。本仓库尚未发布 Bob Work 安装包。[查看 Releases](https://github.com/d100000/BobWork/releases)
 
 ```sh
 git clone https://github.com/d100000/BobWork.git
 cd BobWork
 ```
 
-### 运行 BobWork 桌面应用
+### Bob Work 桌面应用
 
-在仓库根目录使用 Node.js 22.12.0、pnpm 10.12.3 和 Rust 1.95，并安装当前平台所需的 [Tauri 2 开发依赖](https://v2.tauri.app/start/prerequisites/)。
+根目录使用 Node.js **22.12.0**、pnpm **10.12.3**、Rust **1.95**，并需要当前平台的 [Tauri 2 开发依赖](https://v2.tauri.app/start/prerequisites/)。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-**启用对话需要 Harness 运行时。** 源码仓库不含预编译的运行时。若使用随仓库提供的源码，先在 `harness/` 按下一节的工具版本安装依赖，并执行 `pnpm run build:artifacts`。打开「对话 → 运行时设置」，填入 `harness/` 和兼容 Node 可执行文件的绝对路径。已有打包运行时的开发者可以直接填入其可执行文件路径。[运行时文件说明](./src-tauri/resources/runtime/README.md) · [打包脚本](./scripts/build-runtime.sh)
+**启用对话还需要 Harness 运行时。** 在「对话 → 运行时设置」中可以指定已有的运行时可执行文件。若从本仓库构建，按下方步骤准备。
 
-### 运行 Harness 桌面工作区
+<details>
+<summary><strong>用仓库里的 Harness 源码启用对话</strong></summary>
 
-从仓库根目录进入 `harness/`。该工作区使用 pnpm 11.28.5，Node.js 版本范围为 `^24.22.3 || >=26.13.1`。桌面开发脚本支持 macOS（Apple Silicon、Intel）和 Windows x64。macOS 需要 Xcode Command Line Tools 和带开发头文件的 Node。首次启动会下载运行组件并构建 Electron 桌面界面、Web 界面和本地主机进程。
+在 `harness/` 使用 pnpm **11.28.5** 和符合 `^24.22.3 || >=26.13.1` 的 Node.js。macOS 需要 Xcode Command Line Tools 和带开发头文件的 Node。
+
+```sh
+cd harness
+pnpm install --frozen-lockfile
+pnpm run build:artifacts
+```
+
+回到桌面应用的「运行时设置」，填写 `harness/` 目录和上述 Node 可执行文件的**绝对路径**。如需生成可随应用打包的运行时，可参考[运行时文件说明](./src-tauri/resources/runtime/README.md)和[打包脚本](./scripts/build-runtime.sh)。
+
+</details>
+
+### Harness 桌面工作区
+
+如要使用独立的 Electron 界面和图像工具，在仓库根目录另开终端，使用上一节的 Harness 工具版本执行以下命令。桌面开发脚本支持 macOS（Apple Silicon、Intel）和 Windows x64。首次启动会下载运行组件并构建桌面界面、Web 界面和本地主机进程。
 
 ```sh
 cd harness
@@ -50,16 +93,10 @@ pnpm install --frozen-lockfile
 pnpm run dev:desktop
 ```
 
-[桌面开发指南](./harness/apps/desktop/README.zh.md) · [Harness 工作区](./harness/README.zh.md)
+[桌面开发指南](./harness/apps/desktop/README.zh.md) · [Bob API 账号接入](./harness/packages/account/bob-account/README.zh.md)
 
-## 源码导航
+## 源码与许可
 
-| 想了解什么 | 从这里开始 |
-| --- | --- |
-| 一条消息如何变成一次工具调用 | [React 对话视图](./src/components/views/WorkView.tsx) → [前端事件处理](./src/lib/agentRuntime.ts) → [Rust 运行时管理](./src-tauri/src/agent_runtime.rs) |
-| 四种内置技能具体做什么 | [技能指令](./src-tauri/skills) |
-| Harness 如何接入 Bob 账号和图像工具 | [账号插件](./harness/packages/account/bob-account) · [图像插件](./harness/packages/account/bob-image) |
+要追踪一条桌面对话，可以从 [React 对话视图](./src/components/views/WorkView.tsx)读到[前端事件处理](./src/lib/agentRuntime.ts)，再到 [Rust 运行时管理](./src-tauri/src/agent_runtime.rs)。账号与图像能力分别在 [Bob 账号插件](./harness/packages/account/bob-account)和[图像插件](./harness/packages/account/bob-image)中实现。[反馈问题](https://github.com/d100000/BobWork/issues)
 
-## 来源与许可
-
-根桌面应用沿用了 Bob AI Helper 的客户端配置功能，智能体运行时基于 DeepSeek Harness。两部分均有各自的 MIT 许可，第三方依赖的许可见对应声明。[根项目许可](./LICENSE) · [第三方声明](./THIRD_PARTY_NOTICES.md) · [Harness 许可](./harness/LICENSE) · [Harness 第三方声明](./harness/THIRD_PARTY_NOTICES.md)
+根桌面应用沿用了 Bob AI Helper 的客户端配置功能，智能体运行时基于 DeepSeek Harness。两部分分别提供 MIT 许可与第三方声明。[根项目许可](./LICENSE) · [第三方声明](./THIRD_PARTY_NOTICES.md) · [Harness 许可](./harness/LICENSE) · [Harness 第三方声明](./harness/THIRD_PARTY_NOTICES.md)

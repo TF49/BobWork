@@ -1,48 +1,91 @@
-<img src="./harness/apps/desktop/renderer/assets/bob-work-logo.svg" width="72" height="72" alt="BobWork">
+<div align="center">
 
-# BobWork
+<img src="./harness/apps/desktop/renderer/assets/bob-work-logo.svg" width="88" height="88" alt="Bob Work">
 
-[简体中文](./README.md) · [Issues](https://github.com/d100000/BobWork/issues) · [Releases](https://github.com/d100000/BobWork/releases)
+<h1>Bob Work</h1>
 
-BobWork is a desktop agent for working on a local project with Bob API. Choose a folder, an account token and a model, then ask the agent to trace some code, review a document or help edit a file. The conversation shows the tools it calls and lets you respond when an operation asks for permission. Tools run locally and model requests go to Bob API.
+<p><strong>A desktop agent that connects Bob API to the code and files in your project folder.</strong></p>
 
-A good first task in an unfamiliar repository is to ask for a map you can check against the code.
+<p>
+  <a href="./package.json"><img src="https://img.shields.io/badge/source-v0.1.0-2563eb?style=flat-square" alt="Source version 0.1.0"></a>
+  <a href="./src-tauri/tauri.conf.json"><img src="https://img.shields.io/badge/desktop-Tauri_2-087e8b?style=flat-square" alt="Tauri 2"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-3d8154?style=flat-square" alt="MIT license"></a>
+</p>
 
-> Find the application entry point and trace one user request through the source. List the files in order and explain what connects them. Leave the code unchanged.
+<p><a href="#use-cases">Use cases</a> · <a href="#first-task">First task</a> · <a href="#from-source">Run from source</a> · <a href="./README.md">简体中文</a></p>
 
-## Working in the desktop app
+</div>
 
-| Where to go | What you can do |
-| --- | --- |
-| Chat (对话) | Sign in to Bob API, select a token and an available model, and enter a working directory. An empty path uses `~/BobWork`. Read replies as they arrive, and allow a tool request once or deny it. |
-| Connections and device management (接入 / 设备管理) | Check local tools and clients and configure Bob API connections for clients such as Cursor, Claude Code and Codex. |
-| Skills (技能广场) | Install four bundled skills for BobWork or a compatible client. They cover code review, commit messages, meeting minutes and weekly reports. |
+## About the project
 
-The repository also contains a customized **Harness desktop workspace** with its own Electron entry point and Bob API sign-in. If the account has access to an image model, a session can generate images from text or edit a reference image. By default, results are written to `generated-images/` inside the session’s working directory. [Account integration](./harness/packages/account/bob-account/README.md) · [Image generation and editing](./harness/packages/account/bob-image/README.md)
+Bob Work starts with a folder. Point it at a repository and it can read the actual diff and its callers before reviewing a change. Give it meeting notes and it can write a handoff document back to the same folder. Model requests go to Bob API and tools run on your machine. The conversation shows tool arguments and results. When an operation asks for permission, you can allow it once or decline.
+
+The repository has two desktop entry points. The **Bob Work desktop app** brings project chat, skills and coding-client configuration together. The **Harness desktop workspace** runs in Electron, has its own Bob API sign-in, and supports image generation and reference-image editing.
+
+<a name="use-cases"></a>
+
+## What can Bob Work do?
+
+| Task | Try this | What you get |
+| --- | --- | --- |
+| Find your way around a repository | “Trace one request from the application entry point. List the files it passes through.” | A call path you can follow in the source. |
+| Review a change and prepare a commit | “Review the current diff for risks. Then draft a message in the style of recent commits.” | The review skill groups findings by severity and location. The commit-message skill uses staged changes and Git history to draft a message for your review. |
+| Turn notes into a handoff | “Extract the decisions, action items and owners from this meeting transcript.” | The meeting-minutes and weekly-report skills turn existing notes into documents you can share. |
+| Connect your existing coding tools | Open device management (设备管理) to check local tools, then choose Cursor, Claude Code or Codex in connections (接入). | Check client status and configure the selected client to use Bob API. |
+| Generate or edit an image | In the **Harness workspace**, ask it to make a dark-background cover from a reference image. | With access to a compatible image model, the tool writes results to `generated-images/` in the session folder by default. |
+
+Install any of the four bundled skills from the skills catalog (技能广场). Select Bob Work or a compatible client, add the skill, then start a new conversation in that application. [Skill definitions](./src-tauri/skills) · [Supported image inputs](./harness/packages/account/bob-image/README.md)
+
+<a name="first-task"></a>
+
+## First task: write a handoff file
+
+1. Start the Bob Work desktop app with a configured runtime, as described below. In Chat (对话), sign in to Bob API and select an available token and model.
+2. Enter an existing project directory, or leave it blank to use `~/BobWork`. Send the request below.
+3. Follow the file operation in the conversation. When it finishes, open `handoff.md` in your working directory and check the owner and open question.
+
+> Save these handoff notes as handoff.md in the current directory. The Chinese copy is due Thursday, Lin will review it on Friday, and the budget is unconfirmed. Separate agreed actions from open questions.
+
+<a name="from-source"></a>
 
 ## Run from source
 
-The root desktop application is versioned **0.1.0**. This repository has not published a BobWork installer yet. Clone it, then choose the interface you want to run.
+The root app is versioned **0.1.0**. This repository has not published a Bob Work installer yet. [Releases](https://github.com/d100000/BobWork/releases)
 
 ```sh
 git clone https://github.com/d100000/BobWork.git
 cd BobWork
 ```
 
-### BobWork desktop app
+### Bob Work desktop app
 
-At the repository root, use Node.js 22.12.0, pnpm 10.12.3 and Rust 1.95. Install the [Tauri 2 system prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform.
+At the repository root, use Node.js **22.12.0**, pnpm **10.12.3** and Rust **1.95**. Install the [Tauri 2 system prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-**Chat requires a Harness runtime.** The repository ships its source. To use it, install the dependencies in `harness/` with the tool versions in the next section and run `pnpm run build:artifacts` there. In Chat, open Runtime settings (运行时设置) and enter the absolute paths to the `harness/` directory and the compatible Node executable. If you already have a packaged runtime, you can enter its executable path directly. [Runtime files](./src-tauri/resources/runtime/README.md) · [Packaging script](./scripts/build-runtime.sh)
+**Chat also needs a Harness runtime.** If you have a packaged runtime, select its executable in Chat → Runtime settings (运行时设置). To use the source in this checkout, follow the steps below.
+
+<details>
+<summary><strong>Use the Harness source as the chat runtime</strong></summary>
+
+In `harness/`, use pnpm **11.28.5** and a Node.js version matching `^24.22.3 || >=26.13.1`. On macOS, install the Xcode Command Line Tools and use a Node distribution with development headers.
+
+```sh
+cd harness
+pnpm install --frozen-lockfile
+pnpm run build:artifacts
+```
+
+In the desktop app’s runtime settings, enter the **absolute paths** to the `harness/` directory and that Node executable. To produce a runtime for bundling, see the [runtime files](./src-tauri/resources/runtime/README.md) and the [packaging script](./scripts/build-runtime.sh).
+
+</details>
 
 ### Harness desktop workspace
 
-Start at the repository root and switch to the Harness toolchain. It uses pnpm 11.28.5 and accepts Node.js versions matching `^24.22.3 || >=26.13.1`. The desktop development script targets macOS on Apple Silicon and Intel, and Windows x64. On macOS, install the Xcode Command Line Tools and use a Node distribution that includes its development headers. The first start downloads runtime components and builds Electron’s desktop shell, the web interface and the local host process.
+For the standalone Electron interface and image tools, open a terminal at the repository root and use the Harness tool versions above. The desktop development script targets macOS on Apple Silicon and Intel, and Windows x64. The first start downloads runtime components and builds the desktop shell, web interface and local host process.
 
 ```sh
 cd harness
@@ -50,16 +93,10 @@ pnpm install --frozen-lockfile
 pnpm run dev:desktop
 ```
 
-[Desktop development guide](./harness/apps/desktop/README.md) · [Harness workspace](./harness/README.md)
+[Desktop development guide](./harness/apps/desktop/README.md) · [Bob API account integration](./harness/packages/account/bob-account/README.md)
 
-## Explore the code
+## Source and licenses
 
-| Question | Starting point |
-| --- | --- |
-| How does a chat message become a tool call? | [React chat view](./src/components/views/WorkView.tsx) → [Frontend event handling](./src/lib/agentRuntime.ts) → [Rust runtime manager](./src-tauri/src/agent_runtime.rs) |
-| What instructions do the four built-in skills use? | [Skill definitions](./src-tauri/skills) |
-| How does Harness connect a Bob account and image tools? | [Account plugin](./harness/packages/account/bob-account) · [Image plugin](./harness/packages/account/bob-image) |
-
-## Origins and licenses
+Follow a desktop conversation from the [React chat view](./src/components/views/WorkView.tsx) through [frontend event handling](./src/lib/agentRuntime.ts) to the [Rust runtime manager](./src-tauri/src/agent_runtime.rs). The [Bob account plugin](./harness/packages/account/bob-account) and [image plugin](./harness/packages/account/bob-image) implement the corresponding Harness integrations. [Report an issue](https://github.com/d100000/BobWork/issues)
 
 The root desktop app carries forward client configuration from Bob AI Helper. Its agent runtime is based on DeepSeek Harness. Each component includes its own MIT license and third-party notices. [Root license](./LICENSE) · [Third-party notices](./THIRD_PARTY_NOTICES.md) · [Harness license](./harness/LICENSE) · [Harness third-party notices](./harness/THIRD_PARTY_NOTICES.md)
