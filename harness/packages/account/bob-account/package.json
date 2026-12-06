@@ -2,7 +2,14 @@
   "name": "@deepseek-ai/dsh-bob-account",
   "description": "Sign in to Bob API with a password, keep the session, and prepare the model key and model routes",
   "version": "0.2.3-alpha.3",
-  "private": true,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/account/bob-account"
+  },
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",

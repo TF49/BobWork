@@ -2,7 +2,14 @@
   "name": "@deepseek-ai/dsh-bob-image",
   "description": "Image generation through the Bob API model key: the image-generation skill and the generate_image tool",
   "version": "0.2.3-alpha.3",
-  "private": true,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/account/bob-image"
+  },
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",

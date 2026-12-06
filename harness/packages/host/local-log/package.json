@@ -2,7 +2,14 @@
   "name": "@deepseek-ai/dsh-local-log",
   "description": "Write the Host's log records to a size-limited local file",
   "version": "0.2.3-alpha.3",
-  "private": true,
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "packages/host/local-log"
+  },
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
