@@ -12,7 +12,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-3d8154?style=flat-square" alt="MIT license"></a>
 </p>
 
-<p><a href="#use-cases">能做什么</a> · <a href="#first-task">第一次对话</a> · <a href="#from-source">从源码运行</a> · <a href="./README.en.md">English</a></p>
+<p><a href="#use-cases">能做什么</a> · <a href="#first-task">第一次对话</a> · <a href="#download">下载安装</a> · <a href="#from-source">从源码运行</a> · <a href="./README.en.md">English</a></p>
 
 </div>
 
@@ -46,11 +46,25 @@ Bob Work 的工作起点是一个文件夹。做代码审查时，可以直接�
 
 > 请把以下交接记录整理成 handoff.md，保存到当前目录。周四完成中文文案，周五由小林核对，预算还没确认。把已有安排和待确认事项分开。
 
+<a name="download"></a>
+
+## 下载安装
+
+[Releases 页面](https://github.com/d100000/BobWork/releases/latest)提供 Harness 桌面工作区的安装包 `BobWork-<版本号>-macos-arm64.dmg`。目前只有 Apple 芯片（M1 及以后）的 Mac 版本。
+
+1. 打开 DMG，把 **DeepSeek Harness** 拖进「应用程序」文件夹。
+2. 安装包还没有 Apple 签名和公证，第一次打开时 macOS 会拦截。打开「系统设置 → 隐私与安全性」，在页面下方找到这款应用的提示，点「仍要打开」。
+3. 启动后用 Bob API 账号登录。
+
+安装包不会自动更新，新版本发布后请重新下载。同一 Release 里的 `SHA256SUMS.txt` 可以核对下载文件：和 DMG 放在同一目录，执行 `shasum -a 256 -c SHA256SUMS.txt`。
+
+发布新版本：把 `harness/apps/desktop/package.json` 的版本号推送成标签（例如 `v0.2.3-alpha.3`），或在 GitHub Actions 里对 `main` 手动运行 Release 工作流。[查看工作流](./.github/workflows/release.yml)
+
 <a name="from-source"></a>
 
 ## 从源码运行
 
-当前源码版本为 **0.1.0**。本仓库尚未发布 Bob Work 安装包。[查看 Releases](https://github.com/d100000/BobWork/releases)
+Bob Work 桌面应用（Tauri）的源码版本为 **0.1.0**，目前没有安装包，需要从源码运行。
 
 ```sh
 git clone https://github.com/d100000/BobWork.git

@@ -1,3 +1,5 @@
+// Release preflight for Bob Work desktop (the Harness Electron app). The release
+// tag is v<version>, where <version> is harness/apps/desktop/package.json.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -5,27 +7,22 @@ import { fileURLToPath } from "node:url";
 
 const validSha = (value) => typeof value === "string" && value.length === 40 && /^[0-9a-f]{40}$/i.test(value);
 
-// vX.Y.Z-macos.N: an Apple Silicon-only build of version X.Y.Z, packaged by
-// scripts/package-macos.sh rather than by the multi-platform release workflow.
-const macosOnlyTag = /^v(\d+\.\d+\.\d+)-macos\.\d+$/;
-export const isMacosOnlyTag = (tag) => typeof tag === "string" && macosOnlyTag.test(tag);
+// Semantic version with an optional prerelease part, such as 0.2.3 or 0.2.3-alpha.3. No build metadata.
+const releaseVersion = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
-export function releaseIdentity({ version, tauriVersion, refType, refName, releaseTag }) {
-  if (typeof version !== "string" || version.match(/^\d+\.\d+\.\d+$/)?.[0] !== version || version !== tauriVersion) {
-    throw new Error("Package and Tauri release versions must match.");
+export function releaseIdentity({ version, refType, refName, releaseTag }) {
+  if (typeof version !== "string" || version.match(releaseVersion)?.[0] !== version) {
+    throw new Error("The desktop package version must be a semantic version such as 0.2.3 or 0.2.3-alpha.3.");
   }
-  const accepted = (tag) => tag === `v${version}` || (isMacosOnlyTag(tag) && tag.match(macosOnlyTag)[1] === version);
+  const expected = `v${version}`;
   const explicit = typeof releaseTag === "string" && releaseTag !== "" ? releaseTag : undefined;
-  if (explicit !== undefined && !accepted(explicit)) {
-    throw new Error("Release tag must be v<version> or v<version>-macos.N for the configured version.");
+  if (explicit !== undefined && explicit !== expected) {
+    throw new Error(`Release tag must be ${expected}, the desktop package version.`);
   }
-  if (refType === "tag") {
-    if (!accepted(refName) || (explicit !== undefined && refName !== explicit)) {
-      throw new Error("GitHub trigger tag must match the configured release version.");
-    }
-    return refName;
+  if (refType === "tag" && refName !== expected) {
+    throw new Error(`GitHub trigger tag must be ${expected}, the desktop package version.`);
   }
-  return explicit ?? `v${version}`;
+  return expected;
 }
 
 export async function checkReleaseAvailability(options, request = fetch) {
@@ -93,11 +90,9 @@ export async function checkReleaseAvailability(options, request = fetch) {
 
 async function main() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  const tauri = JSON.parse(fs.readFileSync(path.join(root, "src-tauri/tauri.conf.json"), "utf8"));
+  const desktop = JSON.parse(fs.readFileSync(path.join(root, "harness/apps/desktop/package.json"), "utf8"));
   const result = await checkReleaseAvailability({
-    version: pkg.version,
-    tauriVersion: tauri.version,
+    version: desktop.version,
     refType: process.env.GITHUB_REF_TYPE,
     refName: process.env.GITHUB_REF_NAME,
     releaseTag: process.env.RELEASE_TAG,
@@ -107,22 +102,15 @@ async function main() {
     repository: process.env.GITHUB_REPOSITORY,
     token: process.env.GH_TOKEN,
   });
-  // The multi-platform workflow names every asset v<version>; it must never
-  // build or publish a macOS-only tag (see scripts/package-macos.sh).
-  const macosOnly = isMacosOnlyTag(result.tag);
-  const shouldRelease = result.shouldRelease && !macosOnly;
   if (process.env.GITHUB_OUTPUT) {
-    fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=${result.tag}\nshould_release=${shouldRelease}\n`);
+    fs.appendFileSync(process.env.GITHUB_OUTPUT,
+      `tag=${result.tag}\nversion=${desktop.version}\nshould_release=${result.shouldRelease}\n`);
   } else if (process.env.GITHUB_ACTIONS === "true") {
     throw new Error("GITHUB_OUTPUT is required.");
   }
-  if (!result.shouldRelease) {
-    console.log(`Release ${result.tag} already exists; preserve all published assets and skip publishing.`);
-  } else if (macosOnly) {
-    console.log(`Release ${result.tag} does not exist. It is Apple Silicon-only: package it with scripts/package-macos.sh; this workflow skips it.`);
-  } else {
-    console.log(`Release ${result.tag} does not exist; build all required platforms.`);
-  }
+  console.log(result.shouldRelease
+    ? `Release ${result.tag} does not exist; build and publish it.`
+    : `Release ${result.tag} already exists; preserve all published assets and skip publishing.`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

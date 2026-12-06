@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDocument, stringify } from "yaml";
-import { checkReleaseAvailability, isMacosOnlyTag, releaseIdentity } from "./check-release.mjs";
+import { checkReleaseAvailability, releaseIdentity } from "./check-release.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workflowDir = path.join(root, ".github/workflows");
@@ -125,71 +125,55 @@ function validate(snapshot) {
     const filters = parseDocument(pathFilter.with.filters).toJS();
     require(array(filters?.frontend).includes("scripts/**"), "ci-paths", "script changes must select frontend workflow/security checks");
   }
+  const macosRegression = steps(backend).find((step) => /\bnode\s+scripts\/test-macos-release-artifacts\.mjs\b/.test(code(step)));
+  require(Boolean(macosRegression) && /runner\.os\s*==\s*'macOS'/.test(String(macosRegression.if)),
+    "ci-macos-artifacts", "macOS CI must validate actual DMG mounting and metadata");
 
+  // Bob Work desktop release: one tag publisher, a preflight, an Apple Silicon
+  // Harness DMG build, and a final recheck before an immutable release is created.
   const release = workflows["release.yml"] ?? {};
   const jobs = release.jobs ?? {};
-  require(owns(release.on, "workflow_call") && owns(release.on, "workflow_dispatch"),
-    "release-entry", "release must support reusable and manual invocation");
-  require(array(release.on?.push?.tags).some((tag) => tag === "v*.*.*"), "release-entry", "version tag pushes must retain the complete release pipeline");
+  require(array(release.on?.push?.tags).some((tag) => tag === "v*.*.*") && owns(release.on, "workflow_dispatch"),
+    "release-entry", "version tag pushes and manual runs must start the release pipeline");
   require(release.concurrency?.["cancel-in-progress"] === false, "release-concurrency", "an in-progress release must not be canceled");
-  require(release.permissions?.contents === "read" && jobs.publish?.permissions?.contents === "write",
-    "release-permissions", "only the publish job may write repository contents");
+  require(release.permissions?.contents === "read" && jobs.publish?.permissions?.contents === "write"
+    && Object.entries(jobs).every(([name, job]) => name === "publish" || job.permissions?.contents !== "write"),
+  "release-permissions", "only the publish job may write repository contents");
   const preflight = jobs["check-version"];
   require(Boolean(preflight) && runs(preflight, /\bnode\s+scripts\/check-release\.mjs\b/)
-    && typeof preflight.outputs?.should_release === "string" && typeof preflight.outputs?.tag === "string",
+    && ["should_release", "tag", "version"].every((name) => typeof preflight.outputs?.[name] === "string"),
   "release-preflight", "release identity and availability must be checked before builds");
-  for (const name of ["windows", "macos", "publish"]) {
+  for (const name of ["macos", "publish"]) {
     const job = jobs[name];
     require(Boolean(job), "release-platforms", `release ${name} job is required`);
     const condition = String(job?.if).replace(/\$\{\{|\}\}/g, "").trim();
     require(array(job?.needs).includes("check-version") && /^needs\.check-version\.outputs\.should_release\s*==\s*'true'$/.test(condition),
       "release-gate", `${name} must skip work when the version already exists`);
   }
-  require(/windows/.test(String(jobs.windows?.["runs-on"])), "release-platforms", "Windows release requires a Windows runner");
-  require(/macos/.test(String(jobs.macos?.["runs-on"])), "release-platforms", "macOS release requires a macOS runner");
-  const targets = array(jobs.macos?.strategy?.matrix?.target);
-  require(targets.includes("aarch64-apple-darwin") && targets.includes("x86_64-apple-darwin"),
-    "release-platforms", "both macOS architectures must build");
-  require(runs(jobs.windows, /\btauri\s+build\b[^\n]*--bundles\s+nsis\b/) && runs(jobs.windows, /\bpackage-release\.ps1\b/),
-    "release-packaging", "Windows must build and package its installer");
-  require(runs(jobs.macos, /\btauri\s+build\b[^\n]*--target\b[^\n]*matrix\.target[^\n]*--bundles\s+dmg\b/)
-    && runs(jobs.macos, /\bpackage-macos\.sh\b/), "release-packaging", "each macOS architecture must build and package its DMG");
-  const macosRegression = steps(backend).find((step) => /\bnode\s+scripts\/test-macos-release-artifacts\.mjs\b/.test(code(step)));
-  require(Boolean(macosRegression) && /runner\.os\s*==\s*'macOS'/.test(String(macosRegression.if)),
-    "release-macos-regression", "macOS CI must validate actual DMG mounting and metadata");
-  for (const [jobName, job] of Object.entries(jobs)) {
-    for (const step of steps(job)) {
-      if (!/\btauri\s+(?:build|signer\s+sign)\b|\b(?:package-release\.ps1|package-macos\.sh|finalize-update-manifest\.ps1|sign-update-file\.ps1)\b/.test(code(step))) continue;
-      const env = { ...release.env, ...job.env, ...step.env };
-      for (const key of ["TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"]) {
-        require(typeof env[key] === "string" && new RegExp(`^\\$\\{\\{\\s*secrets\\.${key}\\s*\\}\\}$`).test(env[key]),
-          "signing-env", `release:${jobName}:${step.name ?? "run"} must receive ${key} from secrets`);
-      }
-    }
-  }
-  require(["windows", "macos"].every((name) => array(jobs.publish?.needs).includes(name)),
-    "release-join", "publishing must wait for Windows and both macOS artifacts");
+  require(/^macos-(?:1[4-9]|[2-9]\d)$/.test(String(jobs.macos?.["runs-on"])), "release-platforms",
+    "the Apple Silicon DMG requires an arm64 macOS runner");
+  require(jobs.macos?.defaults?.run?.["working-directory"] === "harness"
+    && runs(jobs.macos, /\bpnpm\s+install\b[^\n]*--frozen-lockfile\b/)
+    && steps(jobs.macos).some((step) => step.if === undefined && /^\s*pnpm\s+run\s+package:desktop:mac:arm64(?::unsigned)?\s*$/m.test(code(step))),
+  "release-packaging", "the macOS job must install the locked Harness workspace and build its Apple Silicon DMG");
+  require(array(jobs.publish?.needs).includes("macos"), "release-join", "publishing must wait for the macOS DMG");
   const publishSteps = steps(jobs.publish);
   const download = publishSteps.findIndex((step) => String(step.uses).startsWith("actions/download-artifact@"));
-  const finalize = publishSteps.findIndex((step) => /\bfinalize-update-manifest\.ps1\b/.test(code(step)));
-  const publish = publishSteps.findIndex((step) => /\bgh\s+release\s+create\b/.test(code(step)));
-  require(download >= 0 && finalize > download && publish > finalize, "release-finalize", "downloaded platform assets must be finalized and signed before release creation");
   const finalCheck = publishSteps.findIndex((step) => step.id === "final-check" && /\bnode\s+scripts\/check-release\.mjs\b/.test(code(step)));
+  const publish = publishSteps.findIndex((step) => /\bgh\s+release\s+create\b/.test(code(step)));
   const publishCondition = String(publishSteps[publish]?.if).replace(/\$\{\{|\}\}/g, "").trim();
-  require(finalCheck > finalize && finalCheck < publish && /^steps\.final-check\.outputs\.should_release\s*==\s*'true'$/.test(publishCondition),
-    "release-final-check", "release availability and tag commit must be checked again immediately before creating a release");
+  require(download >= 0 && finalCheck > download && publish > finalCheck
+    && /^steps\.final-check\.outputs\.should_release\s*==\s*'true'$/.test(publishCondition),
+  "release-final-check", "release availability and tag commit must be checked again immediately before creating a release");
   require(publishSteps.every((step) => !/\bgh\s+release\s+upload\b/.test(code(step))),
     "immutable-release", "release creation must not upload into an existing release");
-
-  const wrapper = workflows["update-release.yml"] ?? {};
-  require(array(wrapper.on?.push?.branches).includes("main") && array(wrapper.on?.push?.paths).includes("package.json")
-    && !owns(wrapper.on?.push, "tags") && !owns(wrapper.on?.push, "tags-ignore") && owns(wrapper.on, "workflow_dispatch")
-    && Object.keys(wrapper.on ?? {}).every((event) => ["push", "workflow_dispatch"].includes(event)),
-  "wrapper-trigger", "version changes on main and manual runs must delegate without a second tag trigger");
-  const wrapperJobs = Object.values(wrapper.jobs ?? {});
-  require(wrapperJobs.length === 1 && wrapperJobs[0].uses === "./.github/workflows/release.yml"
-    && wrapperJobs[0].secrets === "inherit" && !owns(wrapperJobs[0], "steps") && !owns(wrapperJobs[0], "runs-on"),
-  "wrapper-delegation", "update-release must be a thin local reusable-workflow caller with inherited signing secrets");
+  for (const [name, workflow] of Object.entries(workflows)) {
+    if (name === "release.yml") continue;
+    const tagged = owns(workflow.on?.push, "tags") || owns(workflow.on?.push, "tags-ignore") || owns(workflow.on, "release");
+    const publishes = Object.values(workflow.jobs ?? {}).some((job) => job.uses === "./.github/workflows/release.yml"
+      || runs(job, /\bgh\s+release\s+(?:create|edit)\b/));
+    require(!tagged && !publishes, "single-publisher", `${name} must leave release tags and GitHub Releases to release.yml`);
+  }
   return { issues, checks };
 }
 
@@ -214,15 +198,13 @@ function rejectsMutation(name, mutate, rule) {
 
 rejectsMutation("mutable action tag", (copy) => { copy.workflows["ci.yml"].jobs.frontend.steps.find((step) => step.uses).uses = "actions/checkout@v7"; }, "action-pin");
 rejectsMutation("missing macOS build", (copy) => { delete copy.workflows["release.yml"].jobs.macos; }, "release-platforms");
-rejectsMutation("missing packaging key", (copy) => {
-  const workflow = copy.workflows["release.yml"];
-  const job = workflow.jobs.windows;
-  const step = job.steps.find((candidate) => /package-release\.ps1/.test(code(candidate)));
-  delete step.env?.TAURI_SIGNING_PRIVATE_KEY;
-  delete job.env?.TAURI_SIGNING_PRIVATE_KEY;
-  delete workflow.env?.TAURI_SIGNING_PRIVATE_KEY;
-}, "signing-env");
-rejectsMutation("asset overwrite", (copy) => { copy.workflows["release.yml"].jobs.publish.steps.push({ run: "gh release upload v1.0.0 file.exe --clobber" }); }, "immutable-release");
+rejectsMutation("Intel runner", (copy) => { copy.workflows["release.yml"].jobs.macos["runs-on"] = "macos-13"; }, "release-platforms");
+rejectsMutation("non-Harness package", (copy) => {
+  const step = copy.workflows["release.yml"].jobs.macos.steps.find((candidate) => /package:desktop:mac:arm64/.test(code(candidate)) && !/--check/.test(code(candidate)));
+  step.run = "pnpm tauri build --bundles dmg";
+}, "release-packaging");
+rejectsMutation("asset overwrite", (copy) => { copy.workflows["release.yml"].jobs.publish.steps.push({ run: "gh release upload v1.0.0 file.dmg --clobber" }); }, "immutable-release");
+rejectsMutation("build job writes contents", (copy) => { copy.workflows["release.yml"].jobs.macos.permissions = { contents: "write" }; }, "release-permissions");
 rejectsMutation("filtered Unix test suite", (copy) => {
   const step = copy.workflows["ci.yml"].jobs.backend.steps.find(fullLibraryRun);
   step.run = code(step).replace(/--lib\b/, "--lib unix_filesystem_tests");
@@ -266,35 +248,35 @@ rejectsMutation("publish before macOS", (copy) => {
   const job = copy.workflows["release.yml"].jobs.publish;
   job.needs = array(job.needs).filter((name) => name !== "macos");
 }, "release-join");
-rejectsMutation("bypass release availability gate", (copy) => { copy.workflows["release.yml"].jobs.windows.if = "true"; }, "release-gate");
-rejectsMutation("append unconditional release gate", (copy) => { copy.workflows["release.yml"].jobs.windows.if += " || true"; }, "release-gate");
+rejectsMutation("bypass release availability gate", (copy) => { copy.workflows["release.yml"].jobs.macos.if = "true"; }, "release-gate");
+rejectsMutation("append unconditional release gate", (copy) => { copy.workflows["release.yml"].jobs.macos.if += " || true"; }, "release-gate");
 rejectsMutation("missing final tag check", (copy) => {
   const job = copy.workflows["release.yml"].jobs.publish;
   job.steps = job.steps.filter((step) => step.id !== "final-check");
 }, "release-final-check");
-rejectsMutation("second tag publisher", (copy) => { copy.workflows["update-release.yml"].on.push.tags = ["v*"]; }, "wrapper-trigger");
-rejectsMutation("wrapper drops signing secrets", (copy) => { delete Object.values(copy.workflows["update-release.yml"].jobs)[0].secrets; }, "wrapper-delegation");
+rejectsMutation("second tag publisher", (copy) => { copy.workflows["ci.yml"].on.push.tags = ["v*"]; }, "single-publisher");
+rejectsMutation("second release creator", (copy) => {
+  copy.workflows["ci.yml"].jobs.frontend.steps.push({ run: "gh release create v1.2.3 file.dmg" });
+}, "single-publisher");
 assert.throws(() => parseWorkflow("jobs: {}\njobs: {}\n", "duplicate fixture"), /Map keys must be unique/);
 
-const identity = { version: "1.2.3", tauriVersion: "1.2.3", refType: "tag", refName: "v1.2.3" };
+const identity = { version: "1.2.3", refType: "tag", refName: "v1.2.3" };
 const checkoutCommit = "a".repeat(40);
 const options = { ...identity, repository: "fixture-owner/fixture-repo", token: "synthetic-test-token", commit: checkoutCommit };
 assert.equal(releaseIdentity(identity), "v1.2.3");
 assert.equal(releaseIdentity({ ...identity, refType: "branch", refName: "main" }), "v1.2.3");
-for (const invalid of [
-  { version: "1.2.4" }, { tauriVersion: "1.2.4" }, { refName: "v9.9.9" },
-  { version: "1.2.3\n", tauriVersion: "1.2.3\n" },
-  { version: "1.2.3\nshould_release=true", tauriVersion: "1.2.3\nshould_release=true" },
-]) assert.throws(() => releaseIdentity({ ...identity, ...invalid }));
-// Apple Silicon-only builds: vX.Y.Z-macos.N for the configured X.Y.Z only.
-assert.equal(releaseIdentity({ ...identity, refName: "v1.2.3-macos.4" }), "v1.2.3-macos.4");
-assert.equal(releaseIdentity({ ...identity, refType: "branch", refName: "main", releaseTag: "v1.2.3-macos.12" }), "v1.2.3-macos.12");
 assert.equal(releaseIdentity({ ...identity, refType: "branch", refName: "main", releaseTag: "" }), "v1.2.3");
-assert.ok(isMacosOnlyTag("v1.2.3-macos.4") && !isMacosOnlyTag("v1.2.3") && !isMacosOnlyTag("v1.2.3-macos.4\n"));
+assert.equal(releaseIdentity({ ...identity, refType: "branch", refName: "main", releaseTag: "v1.2.3" }), "v1.2.3");
+// A prerelease desktop version keeps its suffix in the tag.
+assert.equal(releaseIdentity({ version: "0.2.3-alpha.3", refType: "tag", refName: "v0.2.3-alpha.3" }), "v0.2.3-alpha.3");
 for (const invalid of [
-  { refName: "v1.2.4-macos.1" }, { refName: "v1.2.3-macos." }, { refName: "v1.2.3-macos.1\n" }, { refName: "v1.2.3-macos.x" },
-  { refName: "v1.2.3-beta.1" }, { refName: "v1.2.3-macos.1", releaseTag: "v1.2.3-macos.2" },
-  { refType: "branch", releaseTag: "v1.2.4-macos.1" }, { refType: "branch", releaseTag: "v1.2.3-macos.1\nshould_release=true" },
+  { version: "1.2.4" }, { refName: "v9.9.9" }, { refName: "v1.2.3-macos.1" }, { refName: "1.2.3" },
+  { version: "1.2" }, { version: "1.2.3+build.1", refName: "v1.2.3+build.1" }, { version: "1.2.3-", refName: "v1.2.3-" },
+  { version: "1.2.3-alpha..1", refName: "v1.2.3-alpha..1" }, { version: undefined },
+  { version: "1.2.3\n", refName: "v1.2.3\n" },
+  { version: "1.2.3\nshould_release=true", refName: "v1.2.3\nshould_release=true" },
+  { refType: "branch", refName: "main", releaseTag: "v1.2.4" },
+  { refType: "branch", refName: "main", releaseTag: "v1.2.3\nshould_release=true" },
 ]) assert.throws(() => releaseIdentity({ ...identity, ...invalid }));
 
 let httpChecks = 0;
@@ -377,7 +359,7 @@ for (const prefix of [[], [missingRelease], [missingRelease, refResponse(target(
   await assert.rejects(availability([...prefix, { path: nextPath, error: new Error("synthetic network failure") }]), /synthetic network failure/);
   await assert.rejects(availability([...prefix, { path: nextPath, status: 200, jsonError: true }]), /invalid JSON/);
 }
-for (const invalid of [{ repository: "invalid-repository" }, { token: "" }, { tauriVersion: "2.0.0" }, { refName: "v9.9.9" },
+for (const invalid of [{ repository: "invalid-repository" }, { token: "" }, { version: "2.0" }, { refName: "v9.9.9" },
   { commit: undefined }, { commit: "a".repeat(39) }, { commit: `${checkoutCommit}\n` }, { commit: "g".repeat(40) }]) {
   await assert.rejects(availability([], invalid));
 }

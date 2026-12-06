@@ -12,7 +12,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-3d8154?style=flat-square" alt="MIT license"></a>
 </p>
 
-<p><a href="#use-cases">Use cases</a> · <a href="#first-task">First task</a> · <a href="#from-source">Run from source</a> · <a href="./README.md">简体中文</a></p>
+<p><a href="#use-cases">Use cases</a> · <a href="#first-task">First task</a> · <a href="#download">Download</a> · <a href="#from-source">Run from source</a> · <a href="./README.md">简体中文</a></p>
 
 </div>
 
@@ -46,11 +46,25 @@ Install any of the four bundled skills from the skills catalog (技能广场). S
 
 > Save these handoff notes as handoff.md in the current directory. The Chinese copy is due Thursday, Lin will review it on Friday, and the budget is unconfirmed. Separate agreed actions from open questions.
 
+<a name="download"></a>
+
+## Download
+
+The [Releases page](https://github.com/d100000/BobWork/releases/latest) has an installer for the Harness desktop workspace, `BobWork-<version>-macos-arm64.dmg`. Only Apple silicon Macs (M1 and later) are supported for now.
+
+1. Open the DMG and drag **DeepSeek Harness** into Applications.
+2. The app is not yet signed or notarized by Apple, so macOS blocks the first launch. Open System Settings → Privacy & Security, find the message about this app near the bottom, and click **Open Anyway**.
+3. Sign in with your Bob API account.
+
+The installed app does not update itself; download the new DMG when a later release comes out. To check a download, put the release's `SHA256SUMS.txt` next to the DMG and run `shasum -a 256 -c SHA256SUMS.txt`.
+
+To publish a release, push the version in `harness/apps/desktop/package.json` as a tag (for example `v0.2.3-alpha.3`), or run the Release workflow on `main` from GitHub Actions. [Workflow](./.github/workflows/release.yml)
+
 <a name="from-source"></a>
 
 ## Run from source
 
-The root app is versioned **0.1.0**. This repository has not published a Bob Work installer yet. [Releases](https://github.com/d100000/BobWork/releases)
+The Bob Work desktop app (Tauri) is versioned **0.1.0** and has no installer yet, so it runs from source.
 
 ```sh
 git clone https://github.com/d100000/BobWork.git
