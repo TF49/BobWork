@@ -14,7 +14,8 @@ import css from './SessionPanel.module.css'
 /**
  * Close the overlay on Escape and on a pointerdown outside the panel. The
  * toggle and open menus, such as a row's context menu, count as inside; a
- * modal above the page and an input method composing text keep Escape, as
+ * modal above the page, such as a dialog a section opened, keeps both its
+ * presses and Escape, and an input method composing text keeps Escape, as
  * does a handler that already took it. Escape returns focus to the toggle
  * when focus was inside the panel.
  * @param panel - the overlay element.
@@ -30,7 +31,7 @@ function useOverlayDismissal(panel: { readonly current: HTMLElement | null }, op
       || document.getElementById(toggleId)?.contains(target) === true
       || (target as Partial<Element>).closest?.('[role="menu"]') != null
     const onPointerDown = (event: PointerEvent): void => {
-      if (!inside(event.target as Node)) close()
+      if (!inside(event.target as Node) && !isBehindModal(panel.current)) close()
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || composition.guards(event) || event.defaultPrevented || isBehindModal(panel.current)) return
