@@ -1,8 +1,9 @@
 /**
- * Model prices of one key, computed from the site's model-square listing (`GET /api/pricing`). The site bills a
- * token-priced model `model_ratio × 2` US dollars per million input tokens, output tokens at `completion_ratio`
- * times that, and a request-priced model `model_price` dollars per request; the group the key's request is served
- * in multiplies either by its group ratio.
+ * Model prices of one key. The account's model listing (`GET /api/user/self/models`) states each model's US dollar
+ * price in every group that serves it. A site without that listing has the model-square listing (`GET /api/pricing`),
+ * from which the price is computed: the site bills a token-priced model `model_ratio × 2` US dollars per million
+ * input tokens, output tokens at `completion_ratio` times that, and a request-priced model `model_price` dollars per
+ * request; the group the key's request is served in multiplies either by its group ratio.
  *
  * @module dsh-bob-account/pricing
  */
@@ -122,4 +123,82 @@ export function priceOf(
   const input = entry.modelRatio * 2 * ratio
   // The site bills output at the input price when a model has no completion ratio.
   return { currency: display.currency, unit: 'million-tokens', input: round(input), output: round(input * (entry.completionRatio > 0 ? entry.completionRatio : 1)) }
+}
+
+/** A price in US dollars, as the account's model listing states it. */
+type UsdPrice =
+  | { readonly unit: 'million-tokens'; readonly input: number; readonly output: number }
+  | { readonly unit: 'request'; readonly request: number }
+
+/** One model of the account's model listing. */
+interface ListedModel {
+  /** The group a request of an `auto` key for this model is served in; absent when no automatic group serves it. */
+  readonly autoGroup: string | undefined
+  /** The model's price in each group that serves it. */
+  readonly groupPrices: ReadonlyMap<string, UsdPrice>
+}
+
+/** The account's chat models with their price in each group. */
+export interface BobModelListing {
+  /** The account's own group. */
+  readonly userGroup: string
+  readonly models: ReadonlyMap<string, ListedModel>
+}
+
+function usdPrice(value: unknown): UsdPrice | undefined {
+  if (!isRecord(value)) return undefined
+  if (value.unit === 'request') {
+    const request = finite(value.request)
+    return request === undefined ? undefined : { unit: 'request', request }
+  }
+  if (value.unit !== 'million-tokens') return undefined
+  const input = finite(value.input)
+  const output = finite(value.output)
+  return input === undefined || output === undefined ? undefined : { unit: 'million-tokens', input, output }
+}
+
+/**
+ * Read the account's model listing.
+ * @param body - the response body of `GET /api/user/self/models`.
+ * @returns the listing, or undefined when the body is not one.
+ */
+export function parseModelListing(body: unknown): BobModelListing | undefined {
+  if (!isRecord(body) || body.success !== true) return undefined
+  const data = body.data
+  if (!isRecord(data) || !Array.isArray(data.models)) return undefined
+  const models = new Map<string, ListedModel>()
+  for (const item of data.models as unknown[]) {
+    if (!isRecord(item) || typeof item.id !== 'string') continue
+    // A model billed by a tiered expression has no group prices, so it stays without a price.
+    const groupPrices = new Map<string, UsdPrice>()
+    if (isRecord(item.group_prices)) {
+      for (const [group, value] of Object.entries(item.group_prices)) {
+        const price = usdPrice(value)
+        if (price !== undefined) groupPrices.set(group, price)
+      }
+    }
+    models.set(item.id, { autoGroup: typeof item.auto_group === 'string' ? item.auto_group : undefined, groupPrices })
+  }
+  return { userGroup: typeof data.user_group === 'string' ? data.user_group : '', models }
+}
+
+/**
+ * Price one model for a key from the account's model listing, in the currency the site displays.
+ * @param listing - the account's model listing.
+ * @param model - model id.
+ * @param keyGroup - the key's group: `auto`, a group name, or empty for the account's own group.
+ * @param display - the site's display currency.
+ * @returns the price, or undefined when the listing does not price the model in the key's group.
+ */
+export function listedPriceOf(
+  listing: BobModelListing, model: string, keyGroup: string, display: BobPriceDisplay,
+): BobModelPrice | undefined {
+  const entry = listing.models.get(model)
+  if (entry === undefined) return undefined
+  const group = keyGroup === 'auto' ? entry.autoGroup : keyGroup === '' ? listing.userGroup : keyGroup
+  const usd = group === undefined ? undefined : entry.groupPrices.get(group)
+  if (usd === undefined) return undefined
+  const rate = display.currency === 'CNY' ? display.rate : 1
+  if (usd.unit === 'request') return { currency: display.currency, unit: 'request', request: round(usd.request * rate) }
+  return { currency: display.currency, unit: 'million-tokens', input: round(usd.input * rate), output: round(usd.output * rate) }
 }

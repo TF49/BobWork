@@ -560,6 +560,26 @@ const server = createServer(async (request, response) => {
       if (request.method === 'GET' && path === '/api/user/self') {
         return send(response, 200, { success: true, message: '', data: { id: user.id, username, display_name: username === 'demo' ? 'Demo User' : 'Demo 2FA', email: '', quota: 6_250_000, used_quota: 1_250_000, group: 'default' } })
       }
+      if (request.method === 'GET' && path === '/api/user/self/models') {
+        // MOCK_NO_SELF_MODELS=1 mimics a site without this listing, so the client prices models from /api/pricing.
+        if (process.env.MOCK_NO_SELF_MODELS === '1') return send(response, 404, { success: false, message: 'not found' })
+        const usd = (entry, group) => {
+          const ratio = GROUP_RATIO[group] ?? 1
+          if (entry.quota_type === 1) return { unit: 'request', request: entry.model_price * ratio }
+          const input = entry.model_ratio * 2 * ratio
+          return { unit: 'million-tokens', input, output: input * (entry.completion_ratio || 1) }
+        }
+        const models = PRICING.map((entry) => {
+          const groups = GROUPS.filter(group => GROUP_MODELS[group].includes(entry.model_name))
+          const auto = groups.includes('default') ? 'default' : undefined
+          return {
+            id: entry.model_name, groups, endpoints: ['openai'],
+            ...auto === undefined ? {} : { auto_group: auto, price_group: auto, price: usd(entry, auto) },
+            group_prices: Object.fromEntries(groups.map(group => [group, usd(entry, group)])),
+          }
+        }).filter(model => model.groups.length > 0)
+        return send(response, 200, { success: true, message: '', data: { currency: 'USD', user_group: 'default', auto_groups: ['default'], models } })
+      }
       if (request.method === 'GET' && path === '/api/log/self') {
         const page = Math.max(1, Number(url.searchParams.get('p') ?? 1))
         const size = Math.min(100, Math.max(1, Number(url.searchParams.get('page_size') ?? 10)))

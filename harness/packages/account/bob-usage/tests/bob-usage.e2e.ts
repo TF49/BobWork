@@ -74,6 +74,9 @@ describe('bob-usage through the production headless profile', () => {
       if (result === undefined) throw new Error(`no result; site log:\n${output}`)
       expect(result.assistant).toBe(1)
       expect(result.access.status).toBe('ready')
+      // Prices come from the account model listing; /api/pricing is only read on a site without it.
+      expect(output).toContain('GET /api/user/self/models -> 200')
+      expect(output).not.toContain('GET /api/pricing')
       const keyName = result.access.keyName
       expect(result.records.length).toBeGreaterThan(0)
       expect(result.open).toBe(false)

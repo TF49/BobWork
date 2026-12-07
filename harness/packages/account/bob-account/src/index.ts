@@ -42,8 +42,8 @@ import type { BobCatalog, BobListedModel, BobRouteKind } from './models.ts'
 import { proofOfWork } from './pow.ts'
 import { parseSiteNodes } from './nodes.ts'
 import type { BobSiteNode } from './nodes.ts'
-import { parsePricing, priceOf } from './pricing.ts'
-import type { BobModelPrice, BobPricing } from './pricing.ts'
+import { listedPriceOf, parseModelListing, parsePricing, priceOf } from './pricing.ts'
+import type { BobModelPrice, BobPriceDisplay } from './pricing.ts'
 import type {
   BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaVerification, BobErrorCode, BobFailure, BobKeyList, BobKeySummary,
   BobApiNodeList, BobLoginOptions, BobModelAccess, BobModelAccessReason, BobSignInResult, BobUsageContext, BobUsagePath,
@@ -218,6 +218,9 @@ interface LoginGrant {
 /** Why a login token could not be produced. */
 type AccessMiss = 'signed-out' | 'unavailable'
 
+/** Prices one model for a key group, in the currency the site displays; undefined when the site gives no price. */
+type ModelPricer = (model: string, keyGroup: string, display: BobPriceDisplay) => BobModelPrice | undefined
+
 /** Model access as this service tracks it. */
 interface ModelAccessState {
   status: BobModelAccess['status']
@@ -367,8 +370,8 @@ export class BobAccount extends TypertRemoteService {
   private chosenNode: string | undefined
   /** When recent model requests failed to connect. */
   private connectionFailures: number[] = []
-  /** The site's pricing listing, when it was read, and the account group it was read for. */
-  private pricing: { readonly at: number; readonly value: BobPricing; readonly userGroup: string } | undefined
+  /** When the site's prices were read, and how they price a model for a key group. */
+  private pricing: { readonly at: number; readonly price: ModelPricer } | undefined
   /** Price of each listed model for the current key. */
   private prices: ReadonlyMap<string, BobModelPrice> = new Map()
   /** Provider ids of the Bob API model routes, registered or not. */
@@ -1916,34 +1919,47 @@ export class BobAccount extends TypertRemoteService {
   private async refreshPrices(current: () => boolean): Promise<void> {
     let pricing = this.pricing
     if (pricing === undefined || Date.now() - pricing.at >= PRICING_MAX_AGE_MS) {
-      let response: BobResponse | AccessMiss
-      try { response = await this.authed('GET', '/api/pricing', { repeatable: true }) }
+      let price: ModelPricer | undefined
+      try { price = await this.readPrices() }
       catch (error) {
         this.log.warn('model access: prices not read (%s)', String(error))
         return
       }
-      const value = typeof response === 'string' || !succeeded(response) ? undefined : parsePricing(response.body)
-      if (value === undefined) {
-        this.log.warn('model access: the site gave no pricing listing%s', typeof response === 'string' ? '' : ` (HTTP ${String(response.status)})`)
-        return
-      }
-      // A key without a group is served in the account's own group.
-      const self = this.servingKeyGroup === '' ? await this.self() : undefined
-      const userGroup = isRecord(self) && typeof self.group === 'string' ? self.group : ''
-      pricing = { at: Date.now(), value, userGroup }
+      if (price === undefined) return
+      pricing = { at: Date.now(), price }
       if (current()) this.pricing = pricing
     }
     const display = await this.displaySettings()
     if (display === undefined || !current()) return
     const prices = new Map<string, BobModelPrice>()
     for (const model of this.listed) {
-      const price = priceOf(pricing.value, model.id, this.servingKeyGroup, pricing.userGroup, display)
+      const price = pricing.price(model.id, this.servingKeyGroup, display)
       if (price !== undefined) prices.set(model.id, price)
     }
     if (JSON.stringify([...prices]) === JSON.stringify([...this.prices])) return
     this.prices = prices
     this.applyRoutes()
     this.log.info('model access: priced %d of %d listed models in %s', prices.size, this.listed.length, display.currency)
+  }
+
+  /**
+   * Read the site's prices: the account's model listing, or the model-square listing on a site that does not answer it.
+   * @returns how to price a model, or undefined when the site gave neither listing.
+   */
+  private async readPrices(): Promise<ModelPricer | undefined> {
+    const listed = await this.authed('GET', '/api/user/self/models', { repeatable: true })
+    const listing = typeof listed === 'string' || !succeeded(listed) ? undefined : parseModelListing(listed.body)
+    if (listing !== undefined) return (model, keyGroup, display) => listedPriceOf(listing, model, keyGroup, display)
+    const response = await this.authed('GET', '/api/pricing', { repeatable: true })
+    const value = typeof response === 'string' || !succeeded(response) ? undefined : parsePricing(response.body)
+    if (value === undefined) {
+      this.log.warn('model access: the site gave no pricing listing%s', typeof response === 'string' ? '' : ` (HTTP ${String(response.status)})`)
+      return undefined
+    }
+    // A key without a group is served in the account's own group.
+    const self = this.servingKeyGroup === '' ? await this.self() : undefined
+    const userGroup = isRecord(self) && typeof self.group === 'string' ? self.group : ''
+    return (model, keyGroup, display) => priceOf(value, model, keyGroup, userGroup, display)
   }
 
   // ---------------------------------------------------------------------------------------------------------------
