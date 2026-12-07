@@ -62,7 +62,7 @@ describe('local-log plugin', () => {
     log.info('sign-in: puzzle issued (%dx%d)', 300, 220)
     log.warn('sign-in: refused %o', { code: 'rejected' })
     log.debug('GET /api/status -> HTTP 200')
-    const path = join(directory, localLog.HOST_LOG_FILE)
+    const path = join(directory, 'host.log')
     const recorded = lines(path)
     expect(recorded.some(line => line.endsWith('INFO  [bob-account] sign-in: puzzle issued (300x220)'))).toBe(true)
     expect(recorded.some(line => line.includes("WARN  [bob-account] sign-in: refused { code: 'rejected' }"))).toBe(true)

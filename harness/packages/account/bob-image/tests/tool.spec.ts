@@ -23,6 +23,7 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import * as BobImage from '../src/index.ts'
+import { IMAGE_SKILL, IMAGE_TOOL } from '../src/names.ts'
 
 /** 1x1 red PNG. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64')
@@ -73,7 +74,7 @@ function newAgent() {
 let calls = 0
 function generate(ctx: Context, agent: object, images: readonly Record<string, unknown>[]) {
   return executeToolFixture(ctx, {
-    signal, callId: brandString<ToolCallId>(`image-${++calls}`), name: BobImage.IMAGE_TOOL, arguments: { images },
+    signal, callId: brandString<ToolCallId>(`image-${++calls}`), name: IMAGE_TOOL, arguments: { images },
     agent: agent as never, toolStep: ToolStep.capture(ctx.tools, agent as never),
   })
 }
@@ -92,12 +93,12 @@ const outcomes = (value: unknown): readonly (Saved | { error: string })[] => (va
 describe('image-generation skill', () => {
   it('is listed as a bundled skill whose instructions name the tool', async () => {
     const { ctx, fiber } = await setup(queued([]))
-    const [listed] = (await ctx.skills.list()).filter(skill => skill.name === BobImage.IMAGE_SKILL)
+    const [listed] = (await ctx.skills.list()).filter(skill => skill.name === IMAGE_SKILL)
     expect(listed).toMatchObject({ name: 'image-generation', source: 'bundled', invocation: { modelInvocable: true, userInvocable: true } })
     expect(listed?.description).toContain('generate_images')
-    expect((await ctx.skills.get(BobImage.IMAGE_SKILL))?.content).toContain('`generate_images`')
+    expect((await ctx.skills.get(IMAGE_SKILL))?.content).toContain('`generate_images`')
     await fiber.dispose()
-    expect((await ctx.skills.list()).map(skill => skill.name)).not.toContain(BobImage.IMAGE_SKILL)
+    expect((await ctx.skills.list()).map(skill => skill.name)).not.toContain(IMAGE_SKILL)
   })
 })
 
@@ -105,10 +106,10 @@ describe('generate_images', () => {
   it('is offered to every Agent without a skill, until the plugin is disposed', async () => {
     const { ctx, fiber } = await setup(queued([]))
     const [first, second] = [newAgent(), newAgent()]
-    expect(ctx.tools.get(BobImage.IMAGE_TOOL, first as never)?.name).toBe('generate_images')
-    expect(ctx.tools.get(BobImage.IMAGE_TOOL, second as never)?.name).toBe('generate_images')
+    expect(ctx.tools.get(IMAGE_TOOL, first as never)?.name).toBe('generate_images')
+    expect(ctx.tools.get(IMAGE_TOOL, second as never)?.name).toBe('generate_images')
     await fiber.dispose()
-    expect(ctx.tools.get(BobImage.IMAGE_TOOL, first as never)).toBeUndefined()
+    expect(ctx.tools.get(IMAGE_TOOL, first as never)).toBeUndefined()
   })
 
   it('saves the image in the working directory and reports the path, model and attempt', async () => {
@@ -161,7 +162,7 @@ describe('generate_images', () => {
     expect(result.isError).toBe(false)
     const [first, second, third] = outcomes(result.value)
     expect(basename((first as Saved).path)).toMatch(/^one-/u)
-    expect(second).toEqual({ error: expect.stringContaining('Image generation failed after 4 attempts') as unknown })
+    expect(second).toEqual({ error: expect.stringContaining('Image generation failed after 4 attempts') as string })
     expect(basename((third as Saved).path)).toMatch(/^three-/u)
     expect(await readdir(join(dir, 'generated-images'))).toHaveLength(2)
     expect(sent).toHaveLength(6)
@@ -223,7 +224,7 @@ describe('generate_images', () => {
     const { ctx, sent } = await setup(queued([image()]))
     const result = await generate(ctx, newAgent(), [{ prompt: 'edit it', references: [reference] }, { prompt: 'a new square' }])
     expect(result.isError).toBe(false)
-    expect(outcomes(result.value)[0]).toEqual({ error: expect.stringContaining(message) as unknown })
+    expect(outcomes(result.value)[0]).toEqual({ error: expect.stringContaining(message) as string })
     expect(sent.map(request => request.path)).toEqual(['/v1/images/generations'])
   })
 

@@ -1338,13 +1338,12 @@ export class BobAccount extends TypertRemoteService {
 
   private async displaySettings(): Promise<BobAccount['siteSettings']> {
     if (this.siteSettings !== undefined && Date.now() - this.siteSettings.at < SITE_SETTINGS_MAX_AGE_MS) return this.siteSettings
-    try {
-      const response = await this.send('GET', '/api/status', {})
-      const data: unknown = isRecord(response.body) ? response.body.data : undefined
-      if (succeeded(response) && isRecord(data)) this.rememberDisplaySettings(data)
-    } catch (_transport) {
-      // The last settings, when any, still format the balance.
-    }
+    let response: BobResponse
+    try { response = await this.send('GET', '/api/status', {}) }
+    // The last settings, when any, still format the balance.
+    catch (_transport) { return this.siteSettings }
+    const data: unknown = isRecord(response.body) ? response.body.data : undefined
+    if (succeeded(response) && isRecord(data)) this.rememberDisplaySettings(data)
     return this.siteSettings
   }
 
