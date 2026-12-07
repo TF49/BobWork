@@ -7,6 +7,8 @@ import { DesktopProjectManager } from '../src/project-manager.ts'
 import { readProfilePlugins } from '@deepseek-ai/dsh-app-boot'
 import { runtimeFixture } from './runtime-fixture.ts'
 
+const CONNECTORS = '@deepseek-ai/dsh-client-ui-connectors'
+const DEFAULTS = 'bob-work-defaults.json'
 const roots: string[] = []
 function temporaryRoot(): string {
   const root = mkdtempSync(join(tmpdir(), 'dsh-desktop-test-'))
@@ -131,6 +133,61 @@ describe('desktop external plugin profile', () => {
     await expect(manager.disableAllPlugins()).resolves.toBeUndefined()
     expect(existsSync(join(manager.paths.profile, 'package.json'))).toBe(false)
     expect(existsSync(manager.paths.lock)).toBe(false)
+  })
+
+  it('switches the Connectors tab on once, so a profile that switches it off keeps it off', async () => {
+    const { manager } = setup()
+    const path = join(manager.paths.profile, 'package.json')
+    const bundles = () => (JSON.parse(readFileSync(path, 'utf8')) as { dsh: { profile: { bundles: string[] } } }).dsh.profile.bundles
+    await manager.applyRelease()
+    expect(bundles()).toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', CONNECTORS])
+    const manifest = JSON.parse(readFileSync(path, 'utf8')) as { dsh: { profile: { bundles: string[] } } }
+    manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(name => name !== CONNECTORS)
+    writeFileSync(path, JSON.stringify(manifest))
+    await manager.applyRelease()
+    expect(bundles()).not.toContain(CONNECTORS)
+  })
+
+  it('adds the Connectors tab to a profile an earlier release created, keeping its other bundles', async () => {
+    const { manager } = setup()
+    mkdirSync(manager.paths.profile, { recursive: true })
+    const path = join(manager.paths.profile, 'package.json')
+    writeFileSync(path, JSON.stringify({ name: 'p', dependencies: { plugin: '1.0.0' }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'plugin'] } } }))
+    writeFileSync(join(manager.paths.profile, DEFAULTS), '{broken')
+    await manager.applyRelease()
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
+      name: 'p', dependencies: { plugin: '1.0.0' }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'plugin', CONNECTORS] } },
+    })
+    expect(JSON.parse(readFileSync(join(manager.paths.profile, DEFAULTS), 'utf8'))).toEqual({ enabled: [CONNECTORS] })
+  })
+
+  it('records the default without adding it twice, and reads only names from the record', async () => {
+    const { manager } = setup()
+    mkdirSync(manager.paths.profile, { recursive: true })
+    const path = join(manager.paths.profile, 'package.json')
+    const before = JSON.stringify({ dsh: { profile: { bundles: [CONNECTORS] } } })
+    writeFileSync(path, before)
+    writeFileSync(join(manager.paths.profile, DEFAULTS), JSON.stringify({ enabled: ['retired', 3] }))
+    await manager.applyRelease()
+    expect(readFileSync(path, 'utf8')).toBe(before)
+    expect(JSON.parse(readFileSync(join(manager.paths.profile, DEFAULTS), 'utf8'))).toEqual({ enabled: ['retired', CONNECTORS] })
+    for (const record of ['null', '{}', '{"enabled":"x"}']) {
+      writeFileSync(join(manager.paths.profile, DEFAULTS), record)
+      await manager.applyRelease()
+      expect(JSON.parse(readFileSync(join(manager.paths.profile, DEFAULTS), 'utf8'))).toEqual({ enabled: [CONNECTORS] })
+    }
+  })
+
+  it('leaves a profile without a readable bundle list for the Host to report', async () => {
+    const { manager } = setup()
+    mkdirSync(manager.paths.profile, { recursive: true })
+    const path = join(manager.paths.profile, 'package.json')
+    for (const content of ['{broken', JSON.stringify({ name: 'p' })]) {
+      writeFileSync(path, content)
+      await expect(manager.applyRelease()).resolves.toBeUndefined()
+      expect(readFileSync(path, 'utf8')).toBe(content)
+      expect(existsSync(join(manager.paths.profile, DEFAULTS))).toBe(false)
+    }
   })
 
   it('reports invalid profile JSON without replacing it', async () => {
