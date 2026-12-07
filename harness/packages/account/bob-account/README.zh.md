@@ -104,6 +104,12 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 
 `getModelAccess()` 报告 `signed-out`、`preparing`、`ready`，或带有 `BobModelAccessReason` 原因的 `needs-attention`。就绪时还带有 Key 的 ID 和每个路由的模型 ID（`catalog`）。`retryModelAccess()` 重新执行准备。网络失败在 30 秒后重试，间隔翻倍直到 10 分钟。最近一次的模型列表缓存在 `bob-account/keys` 记录中，下次启动时路由立即可用。
 
+每个列出的模型带有站点对该 Key 分组的价格：用会话读取 `GET /api/pricing`，缓存 10 分钟。分组取 Key 自己的分组；`auto` 分组的 Key 按站点 `auto_groups` 中第一个可调用该模型的分组计价，没有分组的 Key 按用户自己的分组计价。每百万 token 的输入价为 `model_ratio × 2 × group_ratio` 美元，输出价为输入价乘以 `completion_ratio`（为 0 时按 1 计）；按次计费的模型每次请求为 `model_price × group_ratio`。站点以人民币显示金额时，按站点自己的汇率换算，与余额相同。按表达式计费（`billing_mode: 'tiered_expr'`）的模型不带价格。价格读取失败时不带价格，其他不受影响。
+
+站点可以在 `GET /api/status` 的 `bob_work_api_nodes: [{ id, name, url }]` 中列出模型 API 的其他源。`src/nodes.ts` 的 `parseSiteNodes()` 最多保留 16 个节点，URL 必须是不含路径、查询、片段和用户信息的 HTTPS 源；重复的 id 和站点自己的源不保留。`listApiNodes()` 返回站点本身（id 为 `''`）和这些节点，并标出正在使用的一个。`selectApiNode(id)` 把选择保存到 `bob-account/api-node` 记录，并用该源重新注册路由；站点未列出的 id 会被拒绝。模型请求以及随之发送的 Key 只发往所选的源，登录和账号请求始终发往站点自己的源。站点不再列出所选节点时，模型请求回到站点。
+
+Bob 路由的请求以 `TRANSPORT`、`TIMEOUT` 或 `STREAM_CLOSED` 失败时计为一次连接失败。站点列出其他节点时，10 分钟内失败 3 次会在 `getModelAccess()` 中设置 `connectionTrouble`；选择节点会清零计数。`getModelAccess()` 还在 `providers` 中报告每个路由的提供方 id。
+
 <a id="choosing-another-key"></a>
 ## 选择其他 Key
 
@@ -140,6 +146,8 @@ BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm r
 | `MOCK_SEED_AUTO_KEY=1` | 第一个测试账号起始就有一个 `auto` 分组的可用 Key，默认 Key 的选择会采用它。 |
 | `MOCK_IMAGE_FAILS=<n>` | 前 `n` 个图片生成请求返回 HTTP 503。 |
 | `MOCK_SEED_SESSION=<refresh>:<sid>[:<user>]` | 接受之前某次运行签发的会话，站点重启后已保存的桌面端登录仍然可用。用户默认为 `demo`。 |
+| `MOCK_NODE=1` | 在高一位的端口上同时提供模型接口，并在状态里列为节点 `Mock node B`。 |
+| `MOCK_CURRENCY=CNY` | 站点以人民币显示金额，汇率为 1 美元兑 7.3 元。 |
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -158,7 +166,7 @@ BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm r
 - 站点请求不发送 `Accept-Language`，因此 `rejected` 消息以站点的默认语言返回。
 - `getBalance()` 从 `GET /api/user/self` 报告账号额度；尚未读取每日用量和请求日志。
 - `getNotifications()` 始终返回 null；Bob API 不发布账号通知。
-- 本包没有针对服务本身的单元测试；`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明，`tests/expiry-hold.spec.ts` 覆盖会话过期期间暂停的步骤。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过。
+- 本包没有针对服务本身的单元测试；`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明，`tests/expiry-hold.spec.ts` 覆盖会话过期期间暂停的步骤，`tests/pricing.spec.ts` 覆盖每个模型的价格，`tests/nodes.spec.ts` 覆盖站点列出的节点。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过，价格通过桌面应用对接正式站点验证过。
 - `listKeys()` 读到 1000 个 Key 后停止，并报告 `truncated`。
 
 <a id="dev-note"></a>

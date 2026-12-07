@@ -726,6 +726,7 @@ export class LlmRuntime extends TypertRemoteService {
         ...badge === undefined ? {} : {
           badge: { text: typeof badge.text === 'string' ? badge.text : { ...badge.text }, tone: badge.tone },
         },
+        ...model.price === undefined ? {} : { price: { ...model.price } },
       }
     })
   }

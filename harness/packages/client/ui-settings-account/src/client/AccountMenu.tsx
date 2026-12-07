@@ -34,7 +34,8 @@ export function AccountMenu({
   }, [refreshAccount, settingsOpen])
   const account = useAccount(state => state)
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
-  const signedIn = account.view?.status === 'credential-stored'
+  const view = account.view
+  const signedIn = view?.status === 'credential-stored'
   const [signInNotice, setSignInNotice] = useState(0)
   useEffect(() => subscribeModelSignInRequired?.(() => { setSignInNotice(value => value + 1) }), [subscribeModelSignInRequired])
   const [expiryNotice, setExpiryNotice] = useState(false)
@@ -49,10 +50,10 @@ export function AccountMenu({
   // The reminder's top-up request is released when the launcher unmounts, like the Settings page's.
   const releaseTopUp = useRef<(() => void) | undefined>(undefined)
   useEffect(() => () => { releaseTopUp.current?.(); releaseTopUp.current = undefined }, [])
-  const topUp = (): void => {
+  const topUp = (topUpUrl: string): void => {
     dismissLowBalance()
     if (openPlatformPage === undefined) {
-      if (account.view !== undefined) window.open(account.view.links.topUpUrl, '_blank', 'noopener,noreferrer')
+      window.open(topUpUrl, '_blank', 'noopener,noreferrer')
       return
     }
     releaseTopUp.current?.()
@@ -73,9 +74,9 @@ export function AccountMenu({
   return <div className={css.root} data-inset={signedIn && wide}>
     {signInNotice > 0 && <Toast key={signInNotice} text={t('modelSignInRequired')} onDone={() => { setSignInNotice(0) }} />}
     {expiryNotice && <Toast text={t('sessionExpired')} onDone={() => { setExpiryNotice(false) }} />}
-    {signedIn && account.lowBalance !== undefined && <Toast
+    {view?.status === 'credential-stored' && account.lowBalance !== undefined && <Toast
       text={t('lowBalance', { balance: formatBalance(account.lowBalance.balance, account.lowBalance.currency === 'CNY' ? '¥' : '$') })}
-      actions={[{ label: t('topUp'), onClick: topUp }]} onDone={dismissLowBalance} />}
+      actions={[{ label: t('topUp'), onClick: () => { topUp(view.links.topUpUrl) } }]} onDone={dismissLowBalance} />}
     <Menu open={open} side="top" portal autoFocus className={css.anchor} listClassName={signedIn ? undefined : css.signedOutMenu}
       anchor={<button ref={trigger} type="button" className={css.trigger} data-collapsed={!wide} data-signed-out={!signedIn} aria-label={t('menu')}
         aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(value => !value) }}>

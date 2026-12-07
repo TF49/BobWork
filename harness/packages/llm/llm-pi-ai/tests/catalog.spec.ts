@@ -109,6 +109,36 @@ describe('hand-declared providers', () => {
     })
   })
 
+  it('lists the price a profile declares for a model, per million tokens or per request', async () => {
+    const server = await mockServer([])
+    const ctx = await harness(gateway(`${server.url}/v1`, {
+      models: [
+        { id: 'acme-large', price: { currency: 'USD', unit: 'million-tokens', input: 3, output: 15 } },
+        { id: 'acme-draw', price: { currency: 'CNY', unit: 'request', request: 0.2 } },
+        { id: 'acme-small' },
+      ],
+    }))
+
+    expect((await ctx.llm.listModels('acme-gateway')).map(model => [model.id, model.price])).toEqual([
+      ['acme-large', { currency: 'USD', unit: 'million-tokens', input: 3, output: 15 }],
+      ['acme-draw', { currency: 'CNY', unit: 'request', request: 0.2 }],
+      ['acme-small', undefined],
+    ])
+  })
+
+  it('refuses a price without a currency code or with a negative amount', async () => {
+    const server = await mockServer([])
+    for (const price of [
+      { currency: 'dollars', unit: 'million-tokens', input: 1, output: 1 },
+      { currency: 'USD', unit: 'request', request: -1 },
+    ]) {
+      const ctx = new Context()
+      await ctx.plugin(LlmRuntime)
+      await expect(ctx.plugin(LlmPiAi, gateway(`${server.url}/v1`, { models: [{ id: 'acme-large', price }] })))
+        .rejects.toThrow()
+    }
+  })
+
   it('offers no reasoning control it could not honour', async () => {
     const server = await mockServer([])
     const ctx = await harness(gateway(`${server.url}/v1`))

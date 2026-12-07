@@ -20,6 +20,8 @@ import { AccountPlatformHost } from '../src/client/AccountPlatformHost.tsx'
 import type { AccountPlatformHostInjected } from '../src/client/AccountPlatformHost.tsx'
 import { AccountQuotaNotice } from '../src/client/AccountQuotaNotice.tsx'
 import type { AccountQuotaNoticeInjected } from '../src/client/AccountQuotaNotice.tsx'
+import { ModelAccessOption } from '../src/client/ModelAccessOption.tsx'
+import { ModelKeysSection, type ModelKeysInjected } from '../src/client/ModelKeysSection.tsx'
 
 const it = createClientTest({ roster: webApp })
 const withoutAccountAccess = createClientTest({ roster: webApp }, { access: action => action !== 'account/watch' })
@@ -535,6 +537,8 @@ for (const native of [false, true]) it(`exposes desktop progress actions and dis
   expect(await injected.update({ step: 'credit' })).toBe(false)
   expect(await injected.complete('skipped')).toBe(false)
   expect(await injected.retry()).toBe(false)
+  // Without product analytics the onboarding pages record nothing.
+  expect(injected.track?.('onboarding_page_view', { page_name: 'onboarding_welcome' })).toBeUndefined()
   expect(injected.hooks.onboarding.getSnapshot().visible).toBe(false)
   await c.unload(SELF)
   expect(c.ctx.slots.entries('shell.overlay').some(entry => entry.options.id === 'desktop-onboarding')).toBe(false)
@@ -641,3 +645,43 @@ it('ignores a delayed iterator rejection after the account plugin has unloaded',
   await c.flush()
   expect(actions.hooks.account.getSnapshot()).toMatchObject({ view: undefined, failed: false })
 })
+
+it('serves the model menu row and the Models page from the account\'s key requests, rejecting a request the Host did not answer', async ({ start, mock }) => {
+  const access = { status: 'ready' as const, keyId: 1, keysUrl: 'https://bob.example/keys', models: 0, catalog: { claude: [], gpt: [], chat: [] } }
+  const nodes = { status: 'listed' as const, nodes: [] }
+  mock.remote.account.listKeys.mockResolvedValue(ok({ status: 'listed', keys: [], truncated: false }))
+  mock.remote.account.selectKey.mockResolvedValue(ok(access))
+  mock.remote.account.getModelAccess.mockResolvedValue(ok(access))
+  mock.remote.account.retryModelAccess.mockResolvedValue(ok(access))
+  mock.remote.account.listApiNodes.mockResolvedValue(ok(nodes))
+  mock.remote.account.selectApiNode.mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'offline', {}) })
+  const c = await start()
+  await vi.waitFor(() => {
+    expect(c.ctx.slots.entries('conversation.input.model.options').some(entry => entry.component === ModelAccessOption)).toBe(true)
+  })
+  const page = c.ctx.slots.entries('settings.section').find(entry => entry.component === ModelKeysSection)!
+  expect(resolveSlotLabel(page.options.label)).toBe('Models')
+  const keys = injectedOf(page) as ModelKeysInjected
+  expect(injectedOf(c.ctx.slots.entries('conversation.input.model.options').find(entry => entry.component === ModelAccessOption)!)).toBe(keys)
+  await expect(keys.listKeys()).resolves.toEqual({ status: 'listed', keys: [], truncated: false })
+  await expect(keys.selectKey(1)).resolves.toEqual(access)
+  await expect(keys.getModelAccess()).resolves.toEqual(access)
+  await expect(keys.retryModelAccess()).resolves.toEqual(access)
+  expect(mock.remote.account.retryModelAccess).toHaveBeenCalledWith(false)
+  await expect(keys.listApiNodes()).resolves.toEqual(nodes)
+  await expect(keys.selectApiNode('hk')).rejects.toThrow('account key request failed')
+  expect(keys.executionModel.getSnapshot().status).toBeTypeOf('string')
+})
+
+it('keeps the account state when no reminder shows, reports a refused threshold save, and opens no native page from a browser quota notice', async ({ start, mock }) => {
+  mock.remote.settings.mutate.mockResolvedValue({ ok: false, error: new RemoteError('gateway/internal', 'offline', {}) })
+  const c = await start()
+  const actions = operations(c)
+  // Nothing shown, nothing dismissed.
+  const before = actions.hooks.account.getSnapshot()
+  actions.dismissLowBalance()
+  expect(actions.hooks.account.getSnapshot()).toBe(before)
+  await expect(actions.setBalanceAlert(5)).rejects.toThrow('balance alert was not saved')
+  const quota = injectedOf(quotaNoticeEntry(c)!) as AccountQuotaNoticeInjected
+  expect(quota.openPlatformPage).toBeUndefined()
+}, 60_000)

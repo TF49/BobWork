@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BobKeySummary, BobModelAccess, BobModelCatalog } from '@deepseek-ai/dsh-bob-account/types'
 import { ModelKeysSection, type ModelKeysInjected } from '../src/client/ModelKeysSection.tsx'
+import type { ExecutionModelForm, ModelRoute } from '../src/client/ExecutionModelCard.tsx'
 import { en } from '../src/client/locales.ts'
 
 afterEach(cleanup)
@@ -14,9 +15,38 @@ const key = (id: number, name: string, group: string, rest: Partial<BobKeySummar
 const ready = (keyId: number, catalog: BobModelCatalog): BobModelAccess => ({
   status: 'ready', keyId, keysUrl: KEYS_URL, catalog,
   models: catalog.claude.length + catalog.gpt.length + catalog.chat.length,
+  providers: { claude: 'bob-claude', gpt: 'bob-gpt', chat: 'bob' },
 })
+
+type ExecutionSnapshot = ReturnType<ExecutionModelForm['getSnapshot']>
+
+/** The model route a settings write carries. */
+function routeOf(value: unknown): ModelRoute | undefined {
+  if (typeof value !== 'object' || value === null || !('provider' in value) || !('model' in value)) return undefined
+  return typeof value.provider === 'string' && typeof value.model === 'string' ? { provider: value.provider, model: value.model } : undefined
+}
+
+/** A settings form holding the subagents' default model; `mutate` applies the write unless told to refuse it. */
+function executionForm(defaultModel?: ModelRoute, status: ExecutionSnapshot['status'] = 'ready') {
+  const listeners = new Set<() => void>()
+  let snapshot: ExecutionSnapshot = {
+    status, value: defaultModel === undefined ? {} : { defaultModel }, base: undefined, user: undefined, revision: 1, writable: true,
+  }
+  const form = {
+    getSnapshot: () => snapshot,
+    subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    mutate: vi.fn(async (ops: Parameters<ExecutionModelForm['mutate']>[0]) => {
+      const [op] = ops
+      const route = op?.op === 'set' ? routeOf(op.value) : undefined
+      snapshot = { ...snapshot, value: route === undefined ? {} : { defaultModel: route } }
+      for (const listener of listeners) listener()
+      return true
+    }),
+  }
+  return form
+}
 const t = (name: keyof typeof en, values: Record<string, string | number> = {}): string =>
-  Object.entries(values).reduce((text, [field, value]) => text.replace(`{${field}}`, String(value)), en[name] as string)
+  Object.entries(values).reduce<string>((text, [field, value]) => text.replace(`{${field}}`, String(value)), en[name])
 
 async function mount(operations: Partial<ModelKeysInjected>) {
   const injected: ModelKeysInjected = {
@@ -24,6 +54,9 @@ async function mount(operations: Partial<ModelKeysInjected>) {
     selectKey: vi.fn(async () => ready(1, { claude: [], gpt: [], chat: [] })),
     getModelAccess: vi.fn(async () => ready(1, { claude: [], gpt: [], chat: [] })),
     retryModelAccess: vi.fn(async () => ready(1, { claude: [], gpt: [], chat: [] })),
+    listApiNodes: vi.fn(async () => ({ status: 'listed' as const, nodes: [{ id: '', name: '', origin: 'https://site.example', selected: true }] })),
+    selectApiNode: vi.fn(async () => ({ status: 'listed' as const, nodes: [] })),
+    executionModel: executionForm(),
     ...operations,
   }
   // The slot runtime supplies more props than this component reads.
@@ -146,4 +179,226 @@ it('folds the key choice again on request', async () => {
   expect(screen.getByRole('radiogroup')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: en.keysAdvanced }))
   expect(screen.queryByRole('radiogroup')).toBeNull()
+})
+
+it('lists the lines the site offers and sends model requests through the chosen one', async () => {
+  const site = { id: '', name: '', origin: 'https://site.example', selected: true }
+  const node = { id: 'hk', name: 'Hong Kong', origin: 'https://hk.site.example', selected: false }
+  const operations = await mount({
+    getModelAccess: async () => ({ ...ready(1, { claude: ['claude-sonnet-4-5'], gpt: [], chat: [] }), connectionTrouble: true }),
+    listApiNodes: async () => ({ status: 'listed', nodes: [site, node] }),
+    selectApiNode: vi.fn(async () => ({ status: 'listed' as const, nodes: [{ ...site, selected: false }, { ...node, selected: true }] })),
+  })
+  const lines = screen.getByRole('radiogroup', { name: en.keysNodesTitle })
+  expect(screen.getByRole('alert').textContent).toBe(en.keysNodesTrouble)
+  expect([...lines.querySelectorAll('[role="radio"]')].map(row => row.textContent))
+    .toEqual([`${en.keysNodeDefault}site.example${en.keysInUse}`, 'Hong Konghk.site.example'])
+  await act(async () => { fireEvent.click(screen.getByRole('radio', { name: /Hong Kong/ })) })
+  expect(operations.selectApiNode).toHaveBeenCalledWith('hk')
+  expect(screen.getByRole('radio', { name: /Hong Kong/ }).getAttribute('aria-checked')).toBe('true')
+  // Choosing the line in use again sends nothing.
+  await act(async () => { fireEvent.click(screen.getByRole('radio', { name: /Hong Kong/ })) })
+  expect(operations.selectApiNode).toHaveBeenCalledOnce()
+})
+
+it('reports a line the Host refused or did not answer, and hides the card while only the site is offered', async () => {
+  const lines = { status: 'listed' as const, nodes: [
+    { id: '', name: '', origin: 'https://site.example', selected: true },
+    { id: 'hk', name: 'Hong Kong', origin: 'https://hk.site.example', selected: false },
+  ] }
+  const operations = await mount({
+    listApiNodes: async () => lines,
+    selectApiNode: vi.fn()
+      .mockResolvedValueOnce({ status: 'failed', code: 'rejected', message: '' })
+      .mockRejectedValueOnce(new Error('offline')),
+  })
+  await act(async () => { fireEvent.click(screen.getByRole('radio', { name: /Hong Kong/ })) })
+  expect(screen.getByRole('alert').textContent).toBe(en.keysNodeFailed)
+  await act(async () => { fireEvent.click(screen.getByRole('radio', { name: /Hong Kong/ })) })
+  expect(operations.selectApiNode).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole('alert').textContent).toBe(en.keysNodeFailed)
+  cleanup()
+  await mount({ listApiNodes: async () => { throw new Error('offline') } })
+  expect(screen.queryByRole('radiogroup', { name: en.keysNodesTitle })).toBeNull()
+})
+
+it('drops a line choice answered after a newer one', async () => {
+  let answer!: (list: { status: 'listed'; nodes: never[] }) => void
+  const lines = { status: 'listed' as const, nodes: [
+    { id: '', name: '', origin: 'https://site.example', selected: true },
+    { id: 'hk', name: 'Hong Kong', origin: 'https://hk.site.example', selected: false },
+  ] }
+  await mount({
+    listApiNodes: async () => lines,
+    selectApiNode: () => new Promise((resolve) => { answer = resolve }),
+  })
+  fireEvent.click(screen.getByRole('radio', { name: /Hong Kong/ }))
+  expect(screen.getByRole('radio', { name: new RegExp(en.keysNodeDefault) }).hasAttribute('disabled')).toBe(true)
+  cleanup()
+  await act(async () => { answer({ status: 'listed', nodes: [] }) })
+  expect(screen.queryByRole('radiogroup')).toBeNull()
+})
+
+it('drops a line list or a failed choice answered after the page closed', async () => {
+  let list!: (value: { status: 'listed'; nodes: never[] }) => void
+  await mount({ listApiNodes: () => new Promise((resolve) => { list = resolve }) })
+  cleanup()
+  await act(async () => { list({ status: 'listed', nodes: [] }) })
+  let refuse!: (error: Error) => void
+  await mount({
+    listApiNodes: async () => ({ status: 'listed', nodes: [
+      { id: '', name: '', origin: 'https://site.example', selected: true },
+      { id: 'hk', name: 'Hong Kong', origin: 'https://hk.site.example', selected: false },
+    ] }),
+    selectApiNode: () => new Promise((_resolve, reject) => { refuse = reject }),
+  })
+  fireEvent.click(screen.getByRole('radio', { name: /Hong Kong/ }))
+  cleanup()
+  await act(async () => { refuse(new Error('offline')) })
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('shows the planning model and saves the execution model as the subagents\' default model', async () => {
+  const form = executionForm()
+  await mount({ getModelAccess: async () => ready(1, { claude: ['claude-sonnet-4-5'], gpt: [], chat: ['deepseek-chat'] }), executionModel: form })
+  expect(screen.getByText(en.modelsPlanningValue)).toBeTruthy()
+  const choice = screen.getByRole('button', { name: `${en.modelsExecution} ${en.modelsExecutionSame}` })
+  fireEvent.click(choice)
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-chat' })) })
+  expect(form.mutate).toHaveBeenCalledWith([{ op: 'set', path: ['defaultModel'], value: { provider: 'bob', model: 'deepseek-chat' } }])
+  expect(screen.getByRole('button', { name: `${en.modelsExecution} deepseek-chat` })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: `${en.modelsExecution} deepseek-chat` }))
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: en.modelsExecutionSame })) })
+  expect(form.mutate).toHaveBeenLastCalledWith([{ op: 'unset', path: ['defaultModel'] }])
+  // Choosing the model already in use writes nothing.
+  fireEvent.click(screen.getByRole('button', { name: `${en.modelsExecution} ${en.modelsExecutionSame}` }))
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: en.modelsExecutionSame })) })
+  expect(form.mutate).toHaveBeenCalledTimes(2)
+  // Escape closes the menu without a choice.
+  fireEvent.click(screen.getByRole('button', { name: `${en.modelsExecution} ${en.modelsExecutionSame}` }))
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(form.mutate).toHaveBeenCalledTimes(2)
+})
+
+it('names a saved execution model the key no longer offers, and reports a refused or lost save', async () => {
+  const form = executionForm({ provider: 'bob', model: 'retired-model' })
+  form.mutate.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('offline'))
+  await mount({ getModelAccess: async () => ready(1, { claude: ['claude-sonnet-4-5'], gpt: [], chat: [] }), executionModel: form })
+  const label = t('modelsExecutionUnavailable', { model: 'bob/retired-model' })
+  fireEvent.click(screen.getByRole('button', { name: `${en.modelsExecution} ${label}` }))
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'claude-sonnet-4-5' })) })
+  expect(screen.getByRole('alert').textContent).toBe(en.modelsExecutionFailed)
+  fireEvent.click(screen.getByRole('button', { name: `${en.modelsExecution} ${label}` }))
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'claude-sonnet-4-5' })) })
+  expect(screen.getByRole('alert').textContent).toBe(en.modelsExecutionFailed)
+})
+
+it('leaves the model roles out while the Host does not serve the subagent model setting', async () => {
+  await mount({ getModelAccess: async () => ready(1, { claude: ['claude-sonnet-4-5'], gpt: [], chat: [] }), executionModel: executionForm(undefined, 'unavailable') })
+  expect(screen.queryByText(en.modelsRolesTitle)).toBeNull()
+})
+
+it('drops key reads answered after the page closed', async () => {
+  const late = Promise.withResolvers<Awaited<ReturnType<ModelKeysInjected['listKeys']>>>()
+  const lost = Promise.withResolvers<Awaited<ReturnType<ModelKeysInjected['listKeys']>>>()
+  await mount({ listKeys: () => late.promise })
+  cleanup()
+  await act(async () => { late.resolve({ status: 'listed', truncated: false, keys: [] }) })
+  await mount({ listKeys: () => lost.promise })
+  cleanup()
+  await act(async () => { lost.reject(new Error('disconnected')) })
+  expect(document.body.textContent).toBe('')
+})
+
+it('stops reading after the Host has checked the key for too long, and ignores a lost or late read', async () => {
+  vi.useFakeTimers()
+  try {
+    const getModelAccess = vi.fn<ModelKeysInjected['getModelAccess']>()
+      .mockResolvedValueOnce({ status: 'preparing', keysUrl: KEYS_URL })
+      .mockRejectedValueOnce(new Error('disconnected'))
+      .mockResolvedValue({ status: 'preparing', keysUrl: KEYS_URL })
+    await mount({ getModelAccess })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1200 * 60) })
+    // One read when the page opens, then fifty while the key is checked.
+    expect(getModelAccess).toHaveBeenCalledTimes(51)
+    expect(screen.getByText(en.keysModelsLoading)).toBeTruthy()
+    cleanup()
+
+    const late = Promise.withResolvers<BobModelAccess>()
+    const slow = vi.fn<ModelKeysInjected['getModelAccess']>()
+      .mockResolvedValueOnce({ status: 'preparing', keysUrl: KEYS_URL })
+      .mockReturnValueOnce(late.promise)
+    await mount({ getModelAccess: slow, listKeys: async () => ({ status: 'listed', truncated: false, keys: [key(1, 'Own key', 'auto', { selected: true })] }) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1200) })
+    // A refresh starts a newer read, so the poll's answer is dropped.
+    slow.mockResolvedValue({ status: 'preparing', keysUrl: KEYS_URL })
+    openAdvanced()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.keysRefresh })) })
+    await act(async () => { late.resolve(ready(1, { claude: ['claude-sonnet-4-5'], gpt: [], chat: [] })) })
+    expect(screen.queryByRole('listitem')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('reports a key choice the site refused or the Host did not answer', async () => {
+  const keys = [key(1, 'Own key', 'auto', { selected: true }), key(2, 'Team key', 'vip')]
+  await mount({
+    listKeys: async () => ({ status: 'listed', truncated: false, keys }),
+    selectKey: async () => ({ status: 'failed', code: 'rejected', message: 'key disabled' }),
+  })
+  openAdvanced()
+  await act(async () => { fireEvent.click(screen.getByRole('radio', { name: /Team key/u })) })
+  expect(screen.getByRole('alert').textContent).toBe('key disabled')
+  cleanup()
+  await mount({ listKeys: async () => ({ status: 'listed', truncated: false, keys }), selectKey: async () => { throw new Error('disconnected') } })
+  openAdvanced()
+  await act(async () => { fireEvent.click(screen.getByRole('radio', { name: /Team key/u })) })
+  expect(screen.getByRole('alert').textContent).toBe(en.keysFailed)
+})
+
+it('drops a key choice or a check answered after the page closed, and offers no check while a choice is pending', async () => {
+  const keys = [key(1, 'Own key', 'auto', { selected: true }), key(2, 'Team key', 'vip')]
+  const attention: BobModelAccess = { status: 'needs-attention', reason: 'no-models', keyId: 1, keysUrl: KEYS_URL }
+  const choice = Promise.withResolvers<BobModelAccess>()
+  await mount({ listKeys: async () => ({ status: 'listed', truncated: false, keys }), getModelAccess: async () => attention, selectKey: () => choice.promise })
+  fireEvent.click(screen.getByRole('radio', { name: /Team key/u }))
+  expect(screen.queryByRole('button', { name: en.keysRetry })).toBeNull()
+  cleanup()
+  await act(async () => { choice.resolve(ready(2, { claude: [], gpt: [], chat: [] })) })
+
+  const lostChoice = Promise.withResolvers<BobModelAccess>()
+  await mount({ listKeys: async () => ({ status: 'listed', truncated: false, keys }), getModelAccess: async () => attention, selectKey: () => lostChoice.promise })
+  fireEvent.click(screen.getByRole('radio', { name: /Team key/u }))
+  cleanup()
+  await act(async () => { lostChoice.reject(new Error('disconnected')) })
+
+  const check = Promise.withResolvers<BobModelAccess>()
+  await mount({ getModelAccess: async () => attention, retryModelAccess: () => check.promise })
+  fireEvent.click(screen.getByRole('button', { name: en.keysRetry }))
+  cleanup()
+  await act(async () => { check.resolve(ready(1, { claude: [], gpt: [], chat: [] })) })
+
+  const lostCheck = Promise.withResolvers<BobModelAccess>()
+  await mount({ getModelAccess: async () => attention, retryModelAccess: () => lostCheck.promise })
+  fireEvent.click(screen.getByRole('button', { name: en.keysRetry }))
+  cleanup()
+  await act(async () => { lostCheck.reject(new Error('disconnected')) })
+  expect(document.body.textContent).toBe('')
+})
+
+it('reports a check the Host did not answer, and a key that needs attention for an unknown reason', async () => {
+  await mount({
+    getModelAccess: async () => ({ status: 'needs-attention', keyId: 1, keysUrl: KEYS_URL }),
+    retryModelAccess: async () => { throw new Error('disconnected') },
+  })
+  expect(screen.getByRole('alert').textContent).toBe(`${en.keysReasonNetwork}${en.keysRetry}`)
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.keysRetry })) })
+  expect(screen.getAllByRole('alert').map(alert => alert.textContent)).toContain(en.keysFailed)
+})
+
+it('counts no models while the Host has not counted them', async () => {
+  await mount({ getModelAccess: async () => ({ status: 'ready', keyId: 1, keysUrl: KEYS_URL, catalog: { claude: [], gpt: [], chat: [] } }) })
+  expect(screen.getByText(t('keysModelsCount', { count: 0 }))).toBeTruthy()
 })

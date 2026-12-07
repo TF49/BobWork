@@ -1066,6 +1066,7 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   BobSignInResult: 'account.md',
   BobModelAccess: 'account.md',
   BobKeyList: 'account.md',
+  BobApiNodeList: 'account.md',
   BobModelApiResult: 'account.md',
   PlatformSession: 'account.md',
   SignInAttemptId: 'account.md',

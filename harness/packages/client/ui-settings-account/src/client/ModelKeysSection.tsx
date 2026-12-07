@@ -8,10 +8,12 @@ import type {
 } from '@deepseek-ai/dsh-bob-account/types'
 import type { PropsRuntime, PropsLocale, InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ModelKeysKey } from './locales/model-keys.ts'
+import { ApiNodeCard, type ApiNodeCardOperations } from './ApiNodeCard.tsx'
+import { ExecutionModelCard, type ExecutionModelForm } from './ExecutionModelCard.tsx'
 import css from './ModelKeysSection.module.css'
 
 /** Host operations injected into the Cordis-free key page. */
-export interface ModelKeysInjected {
+export interface ModelKeysInjected extends ApiNodeCardOperations {
   /** @returns the account's keys, or why they could not be read. Rejects when the Host is unreachable. */
   listKeys: () => Promise<BobKeyList | BobFailure>
   /**
@@ -24,6 +26,8 @@ export interface ModelKeysInjected {
   getModelAccess: () => Promise<BobModelAccess>
   /** @returns the model access after the key was checked again. Rejects when the Host is unreachable. */
   retryModelAccess: () => Promise<BobModelAccess>
+  /** The subagents' default model setting, which the page shows as the execution model. */
+  executionModel: ExecutionModelForm
 }
 
 /** Props assembled by the `settings.section` slot. */
@@ -35,7 +39,8 @@ const PREPARING_POLL_MS = 1200
 /** Reads of a check that stays unfinished before the page stops asking. */
 const PREPARING_POLL_LIMIT = 50
 
-const REASON_COPY: Record<BobModelAccessReason, ModelKeysKey> = {
+/** Dictionary key of the explanation of each reason the account's models cannot be used. */
+export const REASON_COPY: Record<BobModelAccessReason, ModelKeysKey> = {
   'network': 'keysReasonNetwork',
   'key-status-unknown': 'keysReasonStatusUnknown',
   'key-unusable': 'keysReasonUnusable',
@@ -60,7 +65,9 @@ type Keys = { status: 'loading' } | { status: 'failed'; message: string } | BobK
  * @param props - locale bindings and the injected Host operations.
  * @returns the page.
  */
-export function ModelKeysSection({ t, listKeys, selectKey, getModelAccess, retryModelAccess }: ModelKeysSectionProps) {
+export function ModelKeysSection(
+  { t, listKeys, selectKey, getModelAccess, retryModelAccess, listApiNodes, selectApiNode, executionModel }: ModelKeysSectionProps,
+) {
   const [keys, setKeys] = useState<Keys>({ status: 'loading' })
   const [access, setAccess] = useState<BobModelAccess | undefined>()
   const [pending, setPending] = useState<number | 'retry' | undefined>()
@@ -105,7 +112,7 @@ export function ModelKeysSection({ t, listKeys, selectKey, getModelAccess, retry
     return () => { clearInterval(timer) }
   }, [access?.status, pending, getModelAccess])
 
-  const choose = async (key: BobKeySummary) => {
+  const choose = async (key: BobKeySummary, listed: BobKeyList) => {
     if (pending !== undefined || key.selected) return
     const current = ++generation.current
     setPending(key.id)
@@ -117,8 +124,7 @@ export function ModelKeysSection({ t, listKeys, selectKey, getModelAccess, retry
         return
       }
       setAccess(result)
-      setKeys(previous => previous.status !== 'listed' ? previous
-        : { ...previous, keys: previous.keys.map(item => ({ ...item, selected: item.id === key.id })) })
+      setKeys({ ...listed, keys: listed.keys.map(item => ({ ...item, selected: item.id === key.id })) })
     } catch (_unreachable) {
       // The Host connection failed; the page shows its retry.
       if (current === generation.current) setKeys({ status: 'failed', message: '' })
@@ -127,8 +133,8 @@ export function ModelKeysSection({ t, listKeys, selectKey, getModelAccess, retry
     }
   }
 
+  // The check is offered only while nothing is pending.
   const retry = async () => {
-    if (pending !== undefined) return
     const current = ++generation.current
     setPending('retry')
     try {
@@ -173,6 +179,10 @@ export function ModelKeysSection({ t, listKeys, selectKey, getModelAccess, retry
           </div>
         ))}
       </div>}
+      {!checking && catalog !== undefined && access?.providers !== undefined
+        && <ExecutionModelCard t={t} form={executionModel} catalog={catalog} providers={access.providers} />}
+      {!signedOut && access !== undefined
+        && <ApiNodeCard t={t} listApiNodes={listApiNodes} selectApiNode={selectApiNode} trouble={access.connectionTrouble === true} />}
       {!signedOut && <button type="button" className={css.advanced} aria-expanded={advanced}
         onClick={() => { setAdvanced(open => !open) }}>
         {t('keysAdvanced')}
@@ -198,7 +208,7 @@ export function ModelKeysSection({ t, listKeys, selectKey, getModelAccess, retry
             <button key={key.id} type="button" role="radio" aria-checked={key.selected} className={css.key}
               data-selected={key.selected} data-busy={pending === key.id}
               disabled={(pending !== undefined && pending !== key.id) || (!key.usable && !key.selected)}
-              onClick={() => { void choose(key) }}>
+              onClick={() => { void choose(key, keys) }}>
               <span className={css.radio} aria-hidden="true" />
               <span className={css.keyCopy}>
                 <span className={css.keyName}>{key.name}</span>

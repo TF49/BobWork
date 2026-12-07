@@ -22,7 +22,7 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { resolveRetryPolicy, RetryPolicySchema } from '@deepseek-ai/dsh-llm'
-import type { ResolvedRetryPolicy, RetryPolicyConfig } from '@deepseek-ai/dsh-llm'
+import type { LlmModelPrice, ResolvedRetryPolicy, RetryPolicyConfig } from '@deepseek-ai/dsh-llm'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import {
   CACHE_CONTROL_FORMATS,
@@ -258,6 +258,8 @@ export interface ResolvedPiAiProviderProfile
    * own, so a catalog capability must not appear here.
    */
   configuredMaxTokens: ReadonlyMap<string, number>
+  /** Prices this profile declared, by model id; display data for model selectors. */
+  prices: ReadonlyMap<string, LlmModelPrice>
 }
 
 /** Plugin configuration: the provider routes this instance owns. */
@@ -365,6 +367,19 @@ const modelFields = {
   // installed catalog's capability", while `false` disables reasoning.
   reasoningEfforts: z.union([z.const(false), reasoningEfforts]),
   compat: compatProfile,
+  price: z.union([
+    z.object({
+      currency: z.string().pattern(/^[A-Z]{3}$/u).required(),
+      unit: z.const('million-tokens').required(),
+      input: z.number().min(0).required(),
+      output: z.number().min(0).required(),
+    }),
+    z.object({
+      currency: z.string().pattern(/^[A-Z]{3}$/u).required(),
+      unit: z.const('request').required(),
+      request: z.number().min(0).required(),
+    }),
+  ]) as z<LlmModelPrice>,
 }
 
 const modelProfile: z<PiAiModelProfile> = z.object({
@@ -610,6 +625,7 @@ export function resolveProfiles(
       ...rest.headers === undefined ? {} : { headers: { ...rest.headers } },
       ...rest.thinkingBudgets === undefined ? {} : { thinkingBudgets: { ...rest.thinkingBudgets } },
       configuredMaxTokens: catalog?.configuredMaxTokens ?? new Map(),
+      prices: catalog?.prices ?? new Map(),
       modelErrors: catalog?.modelErrors ?? new Map(),
       ...piProvider === undefined ? {} : { piProvider },
       ...catalogError === undefined ? {} : { catalogError },

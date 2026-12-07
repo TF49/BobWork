@@ -737,6 +737,18 @@ describe('LlmRuntime', () => {
     expect(second?.badge).toEqual(literal)
   })
 
+  it('detaches advertised model prices', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    const price = { currency: 'USD', unit: 'million-tokens' as const, input: 3, output: 15 }
+    ctx.llm.registerAdapter(['catalog'], new CatalogAdapter({ id: 'catalog', name: 'Catalog' }, [
+      { provider: 'catalog', id: 'priced', name: 'Priced', price },
+    ]))
+    const [model] = await ctx.llm.listModels('catalog')
+    expect(model?.price).toEqual(price)
+    expect(model?.price).not.toBe(price)
+  })
+
   it('defaults adapters to their route name and an empty advisory model list', async () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)

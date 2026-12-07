@@ -167,8 +167,21 @@ registerRunningTaskReport(report: () => boolean): () => void
 @Remote getModelAccess(): BobModelAccess
 
 /**
- * Check the model key again and list the account's models. A key is created only on the first sign-in of this
- * installation; afterwards this only reads.
+ * List the origins model requests may go to: the site itself, then the nodes the site lists.
+ * @returns the origins, with the one model requests use marked.
+ */
+@Remote async listApiNodes(): Promise<BobApiNodeList>
+
+/**
+ * Send model requests through one origin. The choice is kept on this computer and outlasts sign-out.
+ * @param id - a node id from {@link listApiNodes}, or empty for the site itself.
+ * @returns the origins after the choice, or `rejected` when the site does not list the node.
+ */
+@Remote async selectApiNode(id: string): Promise<BobApiNodeList | BobFailure>
+
+/**
+ * Check the model key again and list the account's models and their prices. A key is created only on the first
+ * sign-in of this installation; afterwards this only reads.
  * @param rebind - look the key up by name again, after the person replaced it on the site.
  * @returns the state after the check.
  */

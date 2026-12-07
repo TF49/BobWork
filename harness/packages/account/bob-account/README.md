@@ -104,6 +104,12 @@ When the saved default model is not among the listed models, `preferredModel()` 
 
 `getModelAccess()` reports `signed-out`, `preparing`, `ready`, or `needs-attention` with a reason from `BobModelAccessReason`. When ready it also carries the key's ID and the model IDs of each route (`catalog`). `retryModelAccess()` runs the preparation again. A network failure is retried after 30 seconds, doubling to 10 minutes. The last model list is cached in the `bob-account/keys` record so the routes exist immediately on the next start.
 
+Each listed model carries the site's price for the key's group, read with the session from `GET /api/pricing` and kept for 10 minutes. The group is the key's own; a key in the `auto` group is priced at the first group of the site's `auto_groups` that may call the model, and a key without a group at the user's group. Per million tokens, input costs `model_ratio × 2 × group_ratio` US dollars and output the input price times `completion_ratio` (a ratio of 0 counts as 1); a model priced per request costs `model_price × group_ratio`. A site that shows amounts in yuan converts them at its own rate, as for the balance. A model priced by an expression (`billing_mode: 'tiered_expr'`) carries no price. A failed pricing read leaves the prices out and changes nothing else.
+
+The site may list other origins of its model API in `GET /api/status` as `bob_work_api_nodes: [{ id, name, url }]`. `parseSiteNodes()` in `src/nodes.ts` keeps at most 16 nodes whose URL is an HTTPS origin without path, query, fragment, or user info, and leaves out a repeated id and the site's own origin. `listApiNodes()` returns the site itself (id `''`) and these nodes, marking the one in use. `selectApiNode(id)` saves the choice in the `bob-account/api-node` record and registers the routes again with that origin; it refuses an id the site does not list. Model requests, and with them the key, go only to the chosen origin, while sign-in and account requests always go to the site's origin. When the site stops listing the chosen node, model requests return to the site.
+
+A Bob route request that fails with `TRANSPORT`, `TIMEOUT`, or `STREAM_CLOSED` counts as a connection failure. While the site lists other nodes, three failures within 10 minutes set `connectionTrouble` in `getModelAccess()`; choosing a node clears the count. `getModelAccess()` also reports each route's provider id in `providers`.
+
 <a id="choosing-another-key"></a>
 ## Choosing another key
 
@@ -140,6 +146,8 @@ Its test accounts and their password are constants at the top of the file. Use a
 | `MOCK_SEED_AUTO_KEY=1` | The first test account starts with a usable key in the `auto` group, which the default key choice adopts. |
 | `MOCK_IMAGE_FAILS=<n>` | The first `n` image generation requests answer HTTP 503. |
 | `MOCK_SEED_SESSION=<refresh>:<sid>[:<user>]` | Accepts a session an earlier run issued, so a stored desktop sign-in keeps working after the site restarts. The user defaults to `demo`. |
+| `MOCK_NODE=1` | Also serves the model API one port up and lists it in the status as the node `Mock node B`. |
+| `MOCK_CURRENCY=CNY` | The site displays amounts in yuan at 7.3 yuan per dollar. |
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -158,7 +166,7 @@ No model request prefix changes.
 - Site requests send no `Accept-Language`, so a `rejected` message arrives in the site's default language.
 - `getBalance()` reports the account quota from `GET /api/user/self`; daily usage and the request log are not read yet.
 - `getNotifications()` always returns null; Bob API publishes no account notifications.
-- The package has no unit tests of the service itself; `tests/models.spec.ts` covers route selection, `tests/pow.spec.ts` the proof of work, and `tests/expiry-hold.spec.ts` the steps held while the session is expired. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site.
+- The package has no unit tests of the service itself; `tests/models.spec.ts` covers route selection, `tests/pow.spec.ts` the proof of work, and `tests/expiry-hold.spec.ts` the steps held while the session is expired, `tests/pricing.spec.ts` the price of each model, and `tests/nodes.spec.ts` the nodes the site lists. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site, and the prices through the desktop app against the production site.
 - `listKeys()` stops after 1000 keys and reports `truncated`.
 
 <a id="dev-note"></a>

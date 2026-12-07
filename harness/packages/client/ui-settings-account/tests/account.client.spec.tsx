@@ -16,6 +16,8 @@ import type {} from '../src/client/index.ts'
 import { en, zh, type AccountKey } from '../src/client/locales.ts'
 import css from '../src/client/AccountSection.module.css'
 import type { AccountAvatarSnapshot } from '../src/client/account-avatar.ts'
+import { BalanceAlertField } from '../src/client/BalanceAlertField.tsx'
+import { belowBalanceAlert } from '../src/client/low-balance.ts'
 import { createDocumentPortal } from '@deepseek-ai/dsh-client-ui-renderer/src/client/document-portal.tsx'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
@@ -837,4 +839,76 @@ it('shows the account group and saves, clears, and restores the low-balance thre
   fireEvent.change(field, { target: { value: '8' } })
   await act(async () => { fireEvent.blur(field) })
   expect(screen.getByRole('alert').textContent).toBe(en.balanceAlertSaveFailed)
+})
+
+it('leaves the balance out of the sidebar until it is read, and opens top-up again after its page closes', async () => {
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+  onTestFinished(() => { opened.mockRestore() })
+  const pages = createPlatformPages()
+  const operations = operationsOf({ status: 'credential-stored', attempt: null }, {
+    profile: { status: 'ready', value: { id: null, name: 'Ready User', contact: null } },
+  }, pages)
+  let snapshot: AccountSnapshot = { ...operations.hooks.account.getSnapshot(), lowBalance: { currency: 'USD', balance: '1' } }
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  const element = () => <AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
+    useAccount={selector => selector(snapshot)} useTheme={selector => selector(themeOf('light'))}
+    wide openSettings={() => {}} openOnboarding={() => {}} t={key => en[key as AccountKey]} />
+  const view = render(element())
+  expect(screen.getByRole('button', { name: en.menu }).textContent).toBe('Ready User')
+  // The page closing on its own releases the reminder's request, so the next top-up opens it again.
+  fireEvent.click(screen.getByRole('button', { name: en.topUp }))
+  expect(pages.getSnapshot()).toEqual({ page: 'top-up' })
+  act(() => { pages.close() })
+  fireEvent.click(screen.getByRole('button', { name: en.topUp }))
+  expect(pages.getSnapshot()).toEqual({ page: 'top-up' })
+  expect(opened).not.toHaveBeenCalled()
+  // A yuan wallet shows in yuan.
+  snapshot = { ...snapshot, details: { ...snapshot.details, balance: { status: 'ready', value: [{ currency: 'CNY', balance: '3' }], bonusWallets: [] } } }
+  view.rerender(element())
+  expect(screen.getByRole('button', { name: en.menu }).textContent).toBe('Ready User¥3.00')
+  view.unmount()
+})
+
+it('marks the threshold in dollars for a dollar wallet', () => {
+  mount({ status: 'credential-stored', attempt: null }, en, {
+    balance: { status: 'ready', value: [{ currency: 'USD', balance: '20' }], bonusWallets: [] },
+  })
+  expect(screen.queryByLabelText(en.balanceAlert)).toBeNull()
+  cleanup()
+  const operations = operationsOf({ status: 'credential-stored', attempt: null }, {
+    balance: { status: 'ready', value: [{ currency: 'USD', balance: '20' }], bonusWallets: [] },
+  })
+  const snapshot: AccountSnapshot = { ...operations.hooks.account.getSnapshot(), balanceAlert: null }
+  render(<AccountSection {...({} as GlobalStandardProps)} {...operations}
+    useAccount={selector => selector(snapshot)} useTheme={selector => selector(themeOf('light'))}
+    close={() => {}} t={key => en[key as AccountKey]} />)
+  expect(screen.getByLabelText<HTMLInputElement>(en.balanceAlert).closest('span')?.textContent).toBe('$')
+})
+
+it('starts an empty threshold field while the reminder is off, and follows a newly saved threshold', () => {
+  const save = vi.fn(() => Promise.resolve())
+  const t = (key: string) => en[key as AccountKey]
+  const view = render(<BalanceAlertField value={null} symbol="$" save={save} t={t} />)
+  const field = screen.getByLabelText<HTMLInputElement>(en.balanceAlert)
+  expect(field.value).toBe('')
+  fireEvent.change(field, { target: { value: 'abc' } })
+  // Only Enter commits before the field loses focus.
+  fireEvent.keyDown(field, { key: 'a' })
+  expect(field.value).toBe('abc')
+  fireEvent.blur(field)
+  expect(field.value).toBe('')
+  expect(save).not.toHaveBeenCalled()
+  view.rerender(<BalanceAlertField value={3} symbol="$" save={save} t={t} />)
+  expect(field.value).toBe('3')
+  view.rerender(<BalanceAlertField value={null} symbol="$" save={save} t={t} />)
+  expect(field.value).toBe('')
+})
+
+it('compares the balance with the threshold only when both are known', () => {
+  const ready = (value: { currency: 'USD' | 'CNY'; balance: string }[]): AccountDetails['balance'] => ({ status: 'ready', value, bonusWallets: [] })
+  expect(belowBalanceAlert(ready([]), 5)).toBeUndefined()
+  expect(belowBalanceAlert(undefined, 5)).toBeUndefined()
+  expect(belowBalanceAlert(ready([{ currency: 'USD', balance: '4.99' }]), null)).toBeUndefined()
+  expect(belowBalanceAlert(ready([{ currency: 'USD', balance: '4.99' }]), 5)).toEqual({ currency: 'USD', balance: '4.99' })
+  expect(belowBalanceAlert(ready([{ currency: 'USD', balance: '5' }]), 5)).toBe(false)
 })

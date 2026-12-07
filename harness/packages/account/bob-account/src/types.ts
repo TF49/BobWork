@@ -168,6 +168,28 @@ export interface BobModelAccess {
   readonly keyId?: number
   /** The models the key offers, listed under the route that serves each; present when the status is `ready`. */
   readonly catalog?: BobModelCatalog
+  /** The provider id model selections name for each route; present with {@link catalog}. */
+  readonly providers?: Readonly<Record<keyof BobModelCatalog, string>>
+  /** Several model requests failed to connect lately and the site lists other nodes; another node may connect. */
+  readonly connectionTrouble?: true
   /** The site's key-management page. */
   readonly keysUrl: string
+}
+
+/** One origin model requests may go to: the site itself, or a node the site lists. */
+export interface BobApiNode {
+  /** The site's id of the node; empty for the site itself. */
+  readonly id: string
+  /** The name the site shows for the node; empty for the site itself. */
+  readonly name: string
+  /** Origin model requests through it go to. */
+  readonly origin: string
+  /** Whether model requests use it now. */
+  readonly selected: boolean
+}
+
+/** The origins model requests may go to: the site first, then the nodes it lists. */
+export interface BobApiNodeList {
+  readonly status: 'listed'
+  readonly nodes: readonly BobApiNode[]
 }

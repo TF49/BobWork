@@ -674,8 +674,20 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the state, with the reason and the key\'s name when the person has to act.',
       },
       {
+        signature: '@Remote async listApiNodes(): Promise<BobApiNodeList>',
+        description: 'List the origins model requests may go to: the site itself, then the nodes the site lists.',
+        parameters: [],
+        returns: 'the origins, with the one model requests use marked.',
+      },
+      {
+        signature: '@Remote async selectApiNode(id: string): Promise<BobApiNodeList | BobFailure>',
+        description: 'Send model requests through one origin. The choice is kept on this computer and outlasts sign-out.',
+        parameters: [{ name: 'id', description: 'a node id from {@link listApiNodes}, or empty for the site itself.' }],
+        returns: 'the origins after the choice, or `rejected` when the site does not list the node.',
+      },
+      {
         signature: '@Remote async retryModelAccess(rebind: boolean): Promise<BobModelAccess>',
-        description: 'Check the model key again and list the account\'s models. A key is created only on the first sign-in of this installation; afterwards this only reads.',
+        description: 'Check the model key again and list the account\'s models and their prices. A key is created only on the first sign-in of this installation; afterwards this only reads.',
         parameters: [{ name: 'rebind', description: 'look the key up by name again, after the person replaced it on the site.' }],
         returns: 'the state after the check.',
       },
@@ -7498,6 +7510,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type BindingOrigin = \'created\' | \'referenced\' | \'discovered\' | \'tracked\';',
   },
   {
+    name: 'BobApiNode',
+    declaration: 'export interface BobApiNode {\n    readonly id: string;\n    readonly name: string;\n    readonly origin: string;\n    readonly selected: boolean;\n}',
+  },
+  {
+    name: 'BobApiNodeList',
+    declaration: 'export interface BobApiNodeList {\n    readonly status: \'listed\';\n    readonly nodes: readonly BobApiNode[];\n}',
+  },
+  {
     name: 'BobCaptchaAnswer',
     declaration: 'export interface BobCaptchaAnswer {\n    readonly captchaId: string;\n    readonly x: number;\n    readonly y: number;\n    readonly interaction: \'pointer\' | \'keyboard\';\n    readonly pointerType: BobPointerType;\n    readonly automation: boolean;\n    readonly trace: readonly BobCaptchaTracePoint[];\n}',
   },
@@ -7583,7 +7603,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BobModelAccess',
-    declaration: 'export interface BobModelAccess {\n    readonly status: \'signed-out\' | \'preparing\' | \'ready\' | \'needs-attention\';\n    readonly reason?: BobModelAccessReason;\n    readonly message?: string;\n    readonly keyName?: string;\n    readonly models?: number;\n    readonly keyId?: number;\n    readonly catalog?: BobModelCatalog;\n    readonly keysUrl: string;\n}',
+    declaration: 'export interface BobModelAccess {\n    readonly status: \'signed-out\' | \'preparing\' | \'ready\' | \'needs-attention\';\n    readonly reason?: BobModelAccessReason;\n    readonly message?: string;\n    readonly keyName?: string;\n    readonly models?: number;\n    readonly keyId?: number;\n    readonly catalog?: BobModelCatalog;\n    readonly providers?: Readonly<Record<keyof BobModelCatalog, string>>;\n    readonly connectionTrouble?: true;\n    readonly keysUrl: string;\n}',
   },
   {
     name: 'BobModelAccessReason',
@@ -9611,7 +9631,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmModelInfo',
-    declaration: 'export interface LlmModelInfo {\n    provider: string;\n    id: string;\n    name: string;\n    description?: string;\n    inputModalities?: readonly ModelModality[];\n    badge?: LlmModelBadge;\n}',
+    declaration: 'export interface LlmModelInfo {\n    provider: string;\n    id: string;\n    name: string;\n    description?: string;\n    inputModalities?: readonly ModelModality[];\n    badge?: LlmModelBadge;\n    price?: LlmModelPrice;\n}',
+  },
+  {
+    name: 'LlmModelPrice',
+    declaration: 'export type LlmModelPrice = {\n    currency: string;\n    unit: \'million-tokens\';\n    input: number;\n    output: number;\n} | {\n    currency: string;\n    unit: \'request\';\n    request: number;\n};',
   },
   {
     name: 'LlmModelReasoningInfo',
@@ -9983,7 +10007,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelCatalogModel',
-    declaration: 'export interface ModelCatalogModel {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n    readonly reasoning?: ModelReasoning;\n    readonly badge?: LlmModelBadge;\n}',
+    declaration: 'export interface ModelCatalogModel {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n    readonly reasoning?: ModelReasoning;\n    readonly badge?: LlmModelBadge;\n    readonly price?: LlmModelPrice;\n    readonly contextWindow?: number;\n    readonly images?: boolean;\n}',
   },
   {
     name: 'ModelMessageSource',
@@ -10267,7 +10291,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PiAiModelProfile',
-    declaration: 'export interface PiAiModelProfile {\n    id: string;\n    name?: string;\n    contextWindow?: number;\n    maxTokens?: number;\n    input?: PiAiModality[];\n    reasoningEfforts?: false | PiAiReasoningEfforts;\n    compat?: PiAiCompatProfile;\n}',
+    declaration: 'export interface PiAiModelProfile {\n    id: string;\n    name?: string;\n    contextWindow?: number;\n    maxTokens?: number;\n    input?: PiAiModality[];\n    reasoningEfforts?: false | PiAiReasoningEfforts;\n    compat?: PiAiCompatProfile;\n    price?: LlmModelPrice;\n}',
   },
   {
     name: 'PiAiProviderProfile',

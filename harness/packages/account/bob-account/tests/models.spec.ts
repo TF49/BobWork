@@ -75,7 +75,14 @@ describe('model a new conversation starts with', () => {
 })
 
 describe('route profile', () => {
-  const options = { origin: 'https://site.example', apiKeyEnv: 'BOB_API_KEY', reasoning: true, limits: new Map() }
+  const options = { origin: 'https://site.example', apiKeyEnv: 'BOB_API_KEY', reasoning: true, limits: new Map(), prices: new Map() }
+
+  it('declares the price the site gives a model', () => {
+    const price = { currency: 'CNY', unit: 'million-tokens', input: 21.9, output: 109.5 } as const
+    const [priced, unpriced] = routeProfile('claude', ['claude-sonnet-4-5', 'claude-next'], { ...options, prices: new Map([['claude-sonnet-4-5', price]]) }).models!
+    expect(priced?.price).toEqual(price)
+    expect(unpriced?.price).toBeUndefined()
+  })
 
   it('gives Anthropic clients the site origin and OpenAI clients its /v1 root', () => {
     expect(routeProfile('claude', ['claude-sonnet-4-5'], options)).toMatchObject({

@@ -40,9 +40,13 @@ import type { DefaultKeyRule, KeyRecord } from './keys.ts'
 import { BOB_ROUTE_KINDS, BOB_ROUTES, catalogOf, EMPTY_CATALOG, preferredModel, routeProfile } from './models.ts'
 import type { BobCatalog, BobListedModel, BobRouteKind } from './models.ts'
 import { proofOfWork } from './pow.ts'
+import { parseSiteNodes } from './nodes.ts'
+import type { BobSiteNode } from './nodes.ts'
+import { parsePricing, priceOf } from './pricing.ts'
+import type { BobModelPrice, BobPricing } from './pricing.ts'
 import type {
   BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaVerification, BobErrorCode, BobFailure, BobKeyList, BobKeySummary,
-  BobLoginOptions, BobModelAccess, BobModelAccessReason, BobSignInResult,
+  BobApiNodeList, BobLoginOptions, BobModelAccess, BobModelAccessReason, BobSignInResult,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -54,6 +58,8 @@ declare module '@deepseek-ai/cordis' {
 const SESSION = credentialKey('bob-account', 'session')
 const DEVICE = credentialKey('bob-account', 'device')
 const KEYS = credentialKey('bob-account', 'keys')
+/** The model API node the person chose; absent or empty for the site itself. */
+const NODE = credentialKey('bob-account', 'api-node')
 
 /** The site tolerates a replayed session cookie for 30 seconds; recovery of a lost refresh stays inside 20. */
 const REFRESH_RECOVERY_BUDGET_MS = 20_000
@@ -61,8 +67,15 @@ const REFRESH_RECOVERY_BUDGET_MS = 20_000
 const ACCESS_MARGIN_MS = 60_000
 /** Providers of the account's model routes. */
 const BOB_PROVIDERS: ReadonlySet<string> = new Set(BOB_ROUTE_KINDS.map(kind => BOB_ROUTES[kind].provider))
+/** Failure codes of a model request whose connection to the model API broke. */
+const CONNECTION_FAILURE_CODES: ReadonlySet<string> = new Set(['TRANSPORT', 'TIMEOUT', 'STREAM_CLOSED'])
+/** Connection failures within {@link CONNECTION_TROUBLE_WINDOW_MS} after which another node is suggested. */
+const CONNECTION_TROUBLE_FAILURES = 3
+const CONNECTION_TROUBLE_WINDOW_MS = 600_000
 /** How long the site's display settings are reused for balance formatting. */
 const SITE_SETTINGS_MAX_AGE_MS = 600_000
+/** How long the site's pricing listing is reused before it is read again. */
+const PRICING_MAX_AGE_MS = 600_000
 /** Deadline of the sign-out request; local sign-out never waits longer for the site. */
 const LOGOUT_TIMEOUT_MS = 5_000
 /** First delay before model access is prepared again after the site could not be reached; doubles up to ten minutes. */
@@ -125,6 +138,7 @@ const keyBinding = z.object({
 })
 type KeyBinding = z.infer<typeof keyBinding>
 const storedKeys = z.object({ version: z.literal(1), keys: z.record(z.string(), keyBinding) })
+const storedNode = z.object({ version: z.literal(1), id: z.string() })
 
 /** Deployment choices of the account service. */
 export interface Config {
@@ -310,6 +324,7 @@ export class BobAccount extends TypertRemoteService {
   private readonly refreshTimeout: number
   private readonly keyNamePrefix: string
   private readonly keyGroup: string
+  private readonly allowLoopbackHttp: boolean
   private readonly keyRef: CredentialRef
   private readonly userAgent: string
   /** Local record of the key account operations; the Host's local-log plugin writes it to a file. */
@@ -336,6 +351,18 @@ export class BobAccount extends TypertRemoteService {
   /** Every model the current key listed; the routed catalog below leaves out the models no chat route serves. */
   private listed: readonly BobListedModel[] = []
   private catalog: BobCatalog = EMPTY_CATALOG
+  /** Group of the key model requests use, as the site last reported it; the group that serves a request sets its price. */
+  private servingKeyGroup = ''
+  /** The model API nodes the site listed last. */
+  private siteNodes: readonly BobSiteNode[] = []
+  /** Id of the node the person chose; empty for the site itself, undefined until read from storage. */
+  private chosenNode: string | undefined
+  /** When recent model requests failed to connect. */
+  private connectionFailures: number[] = []
+  /** The site's pricing listing, when it was read, and the account group it was read for. */
+  private pricing: { readonly at: number; readonly value: BobPricing; readonly userGroup: string } | undefined
+  /** Price of each listed model for the current key. */
+  private prices: ReadonlyMap<string, BobModelPrice> = new Map()
   private retry: { timer: ReturnType<typeof setTimeout>; delay: number } | undefined
   /** Steps of Bob-routed Agents waiting for the expired session's account to sign in again. */
   private readonly expiryHold = new ExpiryHold()
@@ -356,6 +383,7 @@ export class BobAccount extends TypertRemoteService {
       throw new Error('bob-account: siteOrigin must be an HTTPS origin, or a loopback HTTP origin with allowLoopbackHttp')
     }
     this.origin = site.origin
+    this.allowLoopbackHttp = resolved.allowLoopbackHttp
     this.requestTimeout = resolved.requestTimeoutMs
     this.refreshTimeout = resolved.refreshTimeoutMs
     this.keyNamePrefix = resolved.keyNamePrefix
@@ -373,6 +401,10 @@ export class BobAccount extends TypertRemoteService {
         this.applyRoutes()
         return () => { this.routes = undefined }
       }, 'bob-account: model routes')
+    })
+    ctx.on('agent/request-error', ({ provider, failure }, next) => {
+      if (BOB_PROVIDERS.has(provider) && CONNECTION_FAILURE_CODES.has(failure.code)) this.noteConnectionFailure()
+      return next()
     })
     ctx.on('agent/pre-step', async ({ agent, signal, modelSelection }, next): Promise<PreStepDecision> => {
       if (!this.expiryHold.active || !BOB_PROVIDERS.has(modelSelection.provider)) return next()
@@ -805,20 +837,54 @@ export class BobAccount extends TypertRemoteService {
       ...this.modelAccess.keyName === undefined ? {} : { keyName: this.modelAccess.keyName },
       ...this.modelAccess.keyId === undefined ? {} : { keyId: this.modelAccess.keyId },
       ...this.modelAccess.status === 'ready'
-        ? { models, catalog: { claude: [...this.catalog.claude], gpt: [...this.catalog.gpt], chat: [...this.catalog.chat] } }
+        ? {
+          models,
+          catalog: { claude: [...this.catalog.claude], gpt: [...this.catalog.gpt], chat: [...this.catalog.chat] },
+          providers: { claude: BOB_ROUTES.claude.provider, gpt: BOB_ROUTES.gpt.provider, chat: BOB_ROUTES.chat.provider },
+        }
         : {},
+      ...this.connectionTrouble() ? { connectionTrouble: true as const } : {},
       keysUrl: new URL('/keys', this.origin).href,
     }
   }
 
   /**
-   * Check the model key again and list the account's models. A key is created only on the first sign-in of this
-   * installation; afterwards this only reads.
+   * List the origins model requests may go to: the site itself, then the nodes the site lists.
+   * @returns the origins, with the one model requests use marked.
+   */
+  @Remote
+  async listApiNodes(): Promise<BobApiNodeList> {
+    await this.displaySettings()
+    await this.readChosenNode()
+    return this.nodeList()
+  }
+
+  /**
+   * Send model requests through one origin. The choice is kept on this computer and outlasts sign-out.
+   * @param id - a node id from {@link listApiNodes}, or empty for the site itself.
+   * @returns the origins after the choice, or `rejected` when the site does not list the node.
+   */
+  @Remote
+  async selectApiNode(id: string): Promise<BobApiNodeList | BobFailure> {
+    await this.displaySettings()
+    if (id !== '' && !this.siteNodes.some(node => node.id === id)) return failure('rejected')
+    await this.ctx.credentials.modifyRecord(NODE, () => Promise.resolve({ kind: 'grant', payload: { version: 1, id } }))
+    this.chosenNode = id
+    this.connectionFailures = []
+    this.applyRoutes()
+    this.log.info('model access: model requests go to %s', this.modelOrigin())
+    return this.nodeList()
+  }
+
+  /**
+   * Check the model key again and list the account's models and their prices. A key is created only on the first
+   * sign-in of this installation; afterwards this only reads.
    * @param rebind - look the key up by name again, after the person replaced it on the site.
    * @returns the state after the check.
    */
   @Remote
   async retryModelAccess(rebind: boolean): Promise<BobModelAccess> {
+    this.pricing = undefined
     await this.prepareModelAccess(rebind)
     return this.getModelAccess()
   }
@@ -847,7 +913,8 @@ export class BobAccount extends TypertRemoteService {
     if (key === undefined) return { kind: 'unavailable', reason: 'key-not-ready' }
     try {
       const response = await this.send('POST', path, {
-        bearer: key.value, body, timeout: options.timeoutMs, ...options.signal === undefined ? {} : { signal: options.signal },
+        origin: this.modelOrigin(), bearer: key.value, body, timeout: options.timeoutMs,
+        ...options.signal === undefined ? {} : { signal: options.signal },
       })
       return { kind: 'answered', ...response }
     } catch (error) {
@@ -932,6 +999,7 @@ export class BobAccount extends TypertRemoteService {
     // The previous key's models are not offered while the selected key is checked.
     this.listed = []
     this.catalog = EMPTY_CATALOG
+    this.prices = new Map()
     this.applyRoutes()
     this.modelAccess = { status: 'preparing', keyName: name, keyId: id }
     await this.prepareModelAccess(false)
@@ -1275,6 +1343,8 @@ export class BobAccount extends TypertRemoteService {
     this.twoFactor = undefined
     this.listed = []
     this.catalog = EMPTY_CATALOG
+    this.prices = new Map()
+    this.pricing = undefined
     this.modelAccess = { status: 'signed-out' }
     if (this.retry !== undefined) clearTimeout(this.retry.timer)
     this.retry = undefined
@@ -1322,12 +1392,14 @@ export class BobAccount extends TypertRemoteService {
 
   private send(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, options: {
     jar?: CookieJar; bearer?: string; body?: unknown; headers?: Record<string, string>; timeout?: number; signal?: AbortSignal
+    /** Origin of a model API request; others go to the site. */
+    origin?: string
   }): Promise<BobResponse> {
-    const { timeout, signal, ...rest } = options
+    const { timeout, signal, origin, ...rest } = options
     const started = Date.now()
     // Query values may name a key; the log keeps the path only.
     const route = path.split('?', 1)[0] as string
-    return bobRequest(this.origin, method, path, {
+    return bobRequest(origin ?? this.origin, method, path, {
       ...rest, userAgent: this.userAgent,
       signal: AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(timeout ?? this.requestTimeout), ...signal === undefined ? [] : [signal]]),
     }).then((response) => {
@@ -1366,10 +1438,60 @@ export class BobAccount extends TypertRemoteService {
   }
 
   private rememberDisplaySettings(data: Record<string, unknown>): void {
+    this.rememberNodes(data.bob_work_api_nodes)
     const { quota_per_unit: perUnit, quota_display_type: display, usd_exchange_rate: rate } = data
     if (typeof perUnit !== 'number' || perUnit <= 0) return
     const yuan = display === 'CNY' && typeof rate === 'number' && rate > 0
     this.siteSettings = { at: Date.now(), quotaPerUnit: perUnit, currency: yuan ? 'CNY' : 'USD', rate: yuan ? rate : 1 }
+  }
+
+  /** Keep the nodes the site lists; when the chosen node is gone, model requests return to the site. */
+  private rememberNodes(value: unknown): void {
+    const before = this.modelOrigin()
+    this.siteNodes = parseSiteNodes(value, this.origin, this.allowLoopbackHttp)
+    if (this.modelOrigin() === before) return
+    this.log.info('model access: the site changed its nodes; model requests go to %s', this.modelOrigin())
+    this.applyRoutes()
+  }
+
+  /** Origin of model requests: the chosen node while the site lists it, otherwise the site. */
+  private modelOrigin(): string {
+    return this.siteNodes.find(node => node.id === this.chosenNode)?.origin ?? this.origin
+  }
+
+  private async readChosenNode(): Promise<void> {
+    if (this.chosenNode !== undefined) return
+    const record = await this.ctx.credentials.readRecord(NODE)
+    const parsed = record?.kind === 'grant' ? storedNode.safeParse(record.payload) : undefined
+    this.chosenNode ??= parsed?.success === true ? parsed.data.id : ''
+  }
+
+  private nodeList(): BobApiNodeList {
+    const origin = this.modelOrigin()
+    return {
+      status: 'listed',
+      nodes: [
+        { id: '', name: '', origin: this.origin, selected: origin === this.origin },
+        ...this.siteNodes.map(node => ({ ...node, selected: node.origin === origin })),
+      ],
+    }
+  }
+
+  private noteConnectionFailure(): void {
+    const now = Date.now()
+    this.connectionFailures = [...this.connectionFailures.filter(at => now - at < CONNECTION_TROUBLE_WINDOW_MS), now]
+    if (this.connectionTrouble()) {
+      this.log.warn('model access: %d model requests failed to connect to %s within %d minutes', this.connectionFailures.length,
+        this.modelOrigin(), CONNECTION_TROUBLE_WINDOW_MS / 60_000)
+      this.changed('snapshot')
+    }
+  }
+
+  /** Whether recent model requests failed to connect often enough to suggest another node the site lists. */
+  private connectionTrouble(): boolean {
+    const now = Date.now()
+    return this.siteNodes.length > 0
+      && this.connectionFailures.filter(at => now - at < CONNECTION_TROUBLE_WINDOW_MS).length >= CONNECTION_TROUBLE_FAILURES
   }
 
   private async displaySettings(): Promise<BobAccount['siteSettings']> {
@@ -1443,6 +1565,7 @@ export class BobAccount extends TypertRemoteService {
     if (reason === 'key-unusable' || reason === 'key-duplicated') {
       this.listed = []
       this.catalog = EMPTY_CATALOG
+      this.prices = new Map()
       this.applyRoutes()
       void this.ctx.credentials.unset(this.keyRef).catch(() => undefined)
     }
@@ -1463,6 +1586,9 @@ export class BobAccount extends TypertRemoteService {
       return
     }
     if (this.modelAccess.status !== 'ready') this.modelAccess = { ...this.modelAccess, status: 'preparing' }
+    // The nodes and the chosen one decide where the key and the model requests go.
+    await this.displaySettings()
+    await this.readChosenNode()
     const installed = await this.keyName()
     let binding = await this.writeBinding(stored.userId, existing => existing ?? { name: installed })
     // A binding to this installation's key keeps the name the key was created under.
@@ -1602,7 +1728,7 @@ export class BobAccount extends TypertRemoteService {
     // A key without a group serves only the account's own group, for which the site may list no model.
     // A group the person chose on the site is kept, and so is every setting of a key the person selected.
     if (binding.chosen !== true && this.keyGroup !== '' && token.group === '') {
-      let moved = await request('PATCH', `/api/token/${String(binding.tokenId as number)}/group`, { repeatable: true, body: { group: this.keyGroup } })
+      let moved = await request('PATCH', `/api/token/${String(binding.tokenId)}/group`, { repeatable: true, body: { group: this.keyGroup } })
       if (moved === undefined) return
       if (moved.status === 404 || moved.status === 405) {
         // A site without the group-only operation takes the whole key; the values just read are sent back unchanged.
@@ -1618,10 +1744,11 @@ export class BobAccount extends TypertRemoteService {
         stop(moved.status === 429 ? 'network' : 'key-refused', messageOf(moved))
         return
       }
-      this.log.info('model access: key "%s" (#%d) had no group; it now uses the "%s" group', name, binding.tokenId as number, this.keyGroup)
+      this.log.info('model access: key "%s" (#%d) had no group; it now uses the "%s" group', name, binding.tokenId, this.keyGroup)
       if (!current()) return
     }
-    const revealed = await request('POST', `/api/token/${String(binding.tokenId as number)}/key`, { repeatable: true })
+    const keyGroup = binding.chosen !== true && this.keyGroup !== '' && token.group === '' ? this.keyGroup : typeof token.group === 'string' ? token.group : ''
+    const revealed = await request('POST', `/api/token/${String(binding.tokenId)}/key`, { repeatable: true })
     if (revealed === undefined) return
     const revealedData: unknown = isRecord(revealed.body) ? revealed.body.data : undefined
     const raw: unknown = isRecord(revealedData) ? revealedData.key : undefined
@@ -1634,7 +1761,7 @@ export class BobAccount extends TypertRemoteService {
     await this.ctx.credentials.set(this.keyRef, key)
 
     let listed: BobListedModel[] | undefined
-    const models = await this.send('GET', '/v1/models', { bearer: key })
+    const models = await this.send('GET', '/v1/models', { origin: this.modelOrigin(), bearer: key })
     if (models.status === 401 || models.status === 403) {
       stop('key-unusable')
       return
@@ -1669,7 +1796,7 @@ export class BobAccount extends TypertRemoteService {
     if (BOB_ROUTE_KINDS.every(kind => catalog[kind].length === 0)) {
       // Model IDs are not secret; the first few show whether the list was empty or only held models no route serves.
       this.log.warn('model access: the site listed %d models for key "%s" (#%d) and no route serves any of them%s',
-        listed.length, name, binding.tokenId as number,
+        listed.length, name, binding.tokenId,
         listed.length === 0 ? '' : `: ${listed.slice(0, LOGGED_MODEL_IDS).map(model => `${model.id} [${model.endpoints.join('|')}]`).join(', ')}`)
       stop('no-models')
       return
@@ -1677,14 +1804,55 @@ export class BobAccount extends TypertRemoteService {
     if (!current()) return
     this.listed = listed
     this.catalog = catalog
+    if (keyGroup !== this.servingKeyGroup) this.prices = new Map()
+    this.servingKeyGroup = keyGroup
     if (this.retry !== undefined) clearTimeout(this.retry.timer)
     this.retry = undefined
     this.modelAccess = { status: 'ready', keyName: name, keyId: binding.tokenId as number }
     this.applyRoutes()
-    this.log.info('model access: ready with key "%s" (#%d): %s; the site gave the context window of %d of %d listed models', name, binding.tokenId as number,
+    this.log.info('model access: ready with key "%s" (#%d): %s; the site gave the context window of %d of %d listed models', name, binding.tokenId,
       BOB_ROUTE_KINDS.map(kind => `${BOB_ROUTES[kind].provider} ${String(catalog[kind].length)}`).join(', '),
       listed.filter(model => model.contextWindow !== undefined).length, listed.length)
     await this.chooseDefaultModel(catalog)
+    await this.refreshPrices(current)
+  }
+
+  /**
+   * Read the site's prices for the current key's models and serve them with the routes. The models stay offered
+   * without prices when the site gives none.
+   * @param current - whether the preparation that asked is still the latest.
+   */
+  private async refreshPrices(current: () => boolean): Promise<void> {
+    let pricing = this.pricing
+    if (pricing === undefined || Date.now() - pricing.at >= PRICING_MAX_AGE_MS) {
+      let response: BobResponse | AccessMiss
+      try { response = await this.authed('GET', '/api/pricing', { repeatable: true }) }
+      catch (error) {
+        this.log.warn('model access: prices not read (%s)', String(error))
+        return
+      }
+      const value = typeof response === 'string' || !succeeded(response) ? undefined : parsePricing(response.body)
+      if (value === undefined) {
+        this.log.warn('model access: the site gave no pricing listing%s', typeof response === 'string' ? '' : ` (HTTP ${String(response.status)})`)
+        return
+      }
+      // A key without a group is served in the account's own group.
+      const self = this.servingKeyGroup === '' ? await this.self() : undefined
+      const userGroup = isRecord(self) && typeof self.group === 'string' ? self.group : ''
+      pricing = { at: Date.now(), value, userGroup }
+      if (current()) this.pricing = pricing
+    }
+    const display = await this.displaySettings()
+    if (display === undefined || !current()) return
+    const prices = new Map<string, BobModelPrice>()
+    for (const model of this.listed) {
+      const price = priceOf(pricing.value, model.id, this.servingKeyGroup, pricing.userGroup, display)
+      if (price !== undefined) prices.set(model.id, price)
+    }
+    if (JSON.stringify([...prices]) === JSON.stringify([...this.prices])) return
+    this.prices = prices
+    this.applyRoutes()
+    this.log.info('model access: priced %d of %d listed models in %s', prices.size, this.listed.length, display.currency)
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -1705,10 +1873,16 @@ export class BobAccount extends TypertRemoteService {
       }
       // A reasoning declaration the installed adapter refuses must not cost the whole route.
       for (const reasoning of [true, false]) {
-        const profile = routeProfile(kind, ids, { origin: this.origin, apiKeyEnv: this.keyRef, reasoning, limits })
+        const profile = routeProfile(kind, ids, {
+          origin: this.modelOrigin(), apiKeyEnv: this.keyRef, reasoning, limits, prices: this.prices,
+        })
         try {
           if (handle === undefined) routes.handles.set(kind, routes.ctx.piAiProviders.register(BOB_ROUTES[kind].provider, profile))
-          else handle.replace(profile)
+          else {
+            handle.replace(profile)
+            // The route set is unchanged, so selectors learn of new prices or limits only from this event.
+            routes.ctx.emit('llm/models-updated', BOB_ROUTES[kind].provider)
+          }
           break
         } catch (error) {
           console.error('[bob-account] model route refused', { route: BOB_ROUTES[kind].provider, reasoning, error: String(error) })

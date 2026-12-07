@@ -18,6 +18,8 @@ import { crc32, deflateSync } from 'node:zlib'
 
 const port = Number(process.argv[2] ?? 8799)
 const origin = `http://127.0.0.1:${port}`
+/** MOCK_NODE=1 also serves the model API one port up, listed in the status as a node. */
+const nodePort = process.env.MOCK_NODE === '1' ? port + 1 : undefined
 const PASSWORD = 'bob-work-test'
 const SECOND_STEP_CODE = '246810'
 const USERS = { demo: { id: 101, twoFactor: false }, demo2fa: { id: 102, twoFactor: true } }
@@ -34,6 +36,15 @@ const MODELS = [
 ]
 /** Generation requests still to fail with HTTP 503; MOCK_IMAGE_FAILS sets how many of the first ones do. */
 let imageFailures = Number(process.env.MOCK_IMAGE_FAILS ?? 0)
+/** Model-square ratios: $2 per million input tokens per model ratio, output at the completion ratio. */
+const PRICING = [
+  { model_name: 'claude-sonnet-4-5', quota_type: 0, model_ratio: 1.5, completion_ratio: 5 },
+  { model_name: 'claude-opus-4-1', quota_type: 0, model_ratio: 7.5, completion_ratio: 5 },
+  { model_name: 'gpt-5', quota_type: 0, model_ratio: 0.625, completion_ratio: 8 },
+  { model_name: 'deepseek-chat', quota_type: 0, model_ratio: 0.135, completion_ratio: 4 },
+  { model_name: 'glm-4.6', quota_type: 0, model_ratio: 0.3, completion_ratio: 4 },
+  { model_name: 'gpt-image-1', quota_type: 1, model_price: 0.04 },
+]
 const MASTER = { width: 300, height: 180 }
 const TILE = { width: 50, height: 50 }
 /** Zero bits required of a dragged answer's proof of work; a keyboard answer needs four more. MOCK_POW_BITS overrides it. */
@@ -290,8 +301,17 @@ const server = createServer(async (request, response) => {
         data: {
           system_name: 'Mock Bob API', password_login_enabled: true, password_login_encryption_enabled: true,
           captcha_enabled: true, captcha_type: 'slide', slide_captcha_check: true, turnstile_check: false,
-          quota_per_unit: 500000, quota_display_type: 'USD', usd_exchange_rate: 7.3,
+          quota_per_unit: 500000, quota_display_type: process.env.MOCK_CURRENCY === 'CNY' ? 'CNY' : 'USD', usd_exchange_rate: 7.3,
+          bob_work_api_nodes: nodePort === undefined ? [] : [{ id: 'node-b', name: 'Mock node B', url: `http://127.0.0.1:${nodePort}` }],
         },
+      })
+    }
+    if (request.method === 'GET' && path === '/api/pricing') {
+      return send(response, 200, {
+        success: true,
+        data: PRICING.map(entry => ({ ...entry, enable_groups: GROUPS.filter(group => GROUP_MODELS[group].includes(entry.model_name)) })),
+        group_ratio: { default: 1, claude: 1.2, gpt: 1, domestic: 0.5 },
+        auto_groups: ['default'],
       })
     }
     if (request.method === 'GET' && path === '/api/captcha/generate') {
@@ -535,3 +555,7 @@ const server = createServer(async (request, response) => {
 })
 
 server.listen(port, '127.0.0.1', () => { console.log(`mock Bob API site listening on ${origin}`) })
+if (nodePort !== undefined) {
+  createServer((request, response) => { server.emit('request', request, response) })
+    .listen(nodePort, '127.0.0.1', () => { console.log(`mock model API node listening on http://127.0.0.1:${String(nodePort)}`) })
+}

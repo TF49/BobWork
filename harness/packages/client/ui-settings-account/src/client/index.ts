@@ -21,6 +21,8 @@ import { AccountMenu } from './AccountMenu.tsx'
 import { AccountNotices } from './AccountNotices.tsx'
 import { createPlatformPages, type PlatformPages } from './platform-pages.ts'
 import { AccountSection, type AccountSnapshot, type AccountSectionInjected } from './AccountSection.tsx'
+import { EXECUTION_MODEL_NAMESPACE, type ModelRoute } from './ExecutionModelCard.tsx'
+import { ModelAccessOption } from './ModelAccessOption.tsx'
 import { ModelKeysSection, type ModelKeysInjected } from './ModelKeysSection.tsx'
 import { accountClientMetadata } from './client-metadata.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type AccountKey } from './locales.ts'
@@ -368,7 +370,15 @@ export function apply(ctx: Context): void {
     selectKey: id => answered(ctx.remote.account.selectKey(id)),
     getModelAccess: () => answered(ctx.remote.account.getModelAccess()),
     retryModelAccess: () => answered(ctx.remote.account.retryModelAccess(false)),
+    listApiNodes: () => answered(ctx.remote.account.listApiNodes()),
+    selectApiNode: id => answered(ctx.remote.account.selectApiNode(id)),
+    executionModel: ctx.configForms.get<{ defaultModel?: ModelRoute }>(EXECUTION_MODEL_NAMESPACE),
   }
+  // The model menu refreshes the account's models and prices, and says why they are missing.
+  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
+    name: 'conversation.input.model.options', id: 'bob-model-access', order: 100,
+    locale: 'settings.account', inject: () => modelKeys,
+  }, ModelAccessOption)))
   // The Models page lists the account's keys; the key the person chooses there serves every model request.
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section', id: 'models', order: 10, label: () => t('keysNav'),
