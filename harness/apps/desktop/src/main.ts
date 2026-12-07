@@ -8,6 +8,7 @@ import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -19,6 +20,7 @@ import {
   powerMonitor,
   nativeImage,
   nativeTheme,
+  net,
   protocol,
   session,
   shell,
@@ -58,7 +60,12 @@ import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
 import { connectDesktopWelcome, type DesktopWelcomeBackend } from './welcome-backend.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
-import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
+import { DesktopUpdateSchedule, GITHUB_UPDATE_SCHEDULE_DEFAULTS, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
+import { DesktopUpdateSkip } from './update-skip.ts'
+import { applicationBundleName, displayFolder, installerReadyConfirmation, releaseAvailablePrompt, releasePromptChoice, upToDateDetail } from './update-release-prompt.ts'
+import { GitHubReleaseFeed } from './updates/github/feed.ts'
+import { GitHubReleaseUpdater } from './updates/github/updater.ts'
+import { gitHubReleasesUrl, resolveGitHubReleaseSource } from './updates/github/source.ts'
 import { desktopUpdateErrorSummary, presentDesktopUpdate } from './update-presentation.ts'
 import { desktopErrorState } from './startup-error.ts'
 import { readDesktopLoginShellEnvironment, resolveDesktopLoginShellConfig } from './login-shell-environment.ts'
@@ -456,8 +463,13 @@ async function main(): Promise<void> {
   let updateStopFailure: DesktopHostUncleanExitError | undefined
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let channelState: DesktopChannelState | undefined
-  const updatePresentation = (state: DesktopUpdateState) => ({ ...presentDesktopUpdate(state),
+  const updateSkip = new DesktopUpdateSkip(join(app.getPath('userData'), 'desktop', 'update-skip.json'))
+  // A skipped release stays the coordinator's target but is presented as no update until the user checks manually.
+  const updatePresentation = (state: DesktopUpdateState) => ({
+    ...presentDesktopUpdate(state.phase === 'available' && state.version === updateSkip.version ? { phase: 'idle' } : state),
     ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
+  // Assigned once the prompt flow exists; offers a newly found GitHub release once per version and process.
+  let announceUpdate = (): void => {}
   const systemLanguages = app.getPreferredSystemLanguages()
   let locale = windowsLanguage === undefined
     ? resolveDesktopStartupLocale(null, systemLanguages) : resolveDesktopLocale(windowsLanguage)
@@ -691,6 +703,7 @@ async function main(): Promise<void> {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send(DESKTOP_IPC.updatesPresentation, updatePresentation(state))
     }
+    if (state.phase === 'available') setTimeout(() => { announceUpdate() }, 0)
     if (state.phase === 'error' && state.failedOperation !== 'check' && state.failedOperation !== 'configuration') {
       if (state.failedOperation === 'install' && fileDragStopped && !quitting) {
         fileDragCleanups.add(installFileDrag())
@@ -766,6 +779,26 @@ async function main(): Promise<void> {
   let cachedBundledDshVersion: string | undefined
   const readBundledDshVersion = (): string =>
     cachedBundledDshVersion ??= app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion()
+  // Bob Work releases are unsigned DMGs on GitHub; builds packaged with an electron-updater feed keep that feed.
+  const githubSource = resolveGitHubReleaseSource(process.env, app.isPackaged,
+    typeof manifest === 'object' && manifest !== null && 'bobWorkReleaseRepository' in manifest ? manifest.bobWorkReleaseRepository : undefined)
+  const githubFetch = (url: string, init: RequestInit): Promise<Response> => net.fetch(url, init)
+  const githubUpdater = githubSource === undefined ? undefined : new GitHubReleaseUpdater({
+    source: githubSource,
+    feed: new GitHubReleaseFeed({
+      url: gitHubReleasesUrl(githubSource),
+      statePath: join(app.getPath('userData'), 'desktop', 'github-releases.json'),
+      fetch: githubFetch,
+      userAgent: `BobWork-Desktop/${app.getVersion()}`,
+      timeoutMs: 30_000,
+    }),
+    fetch: githubFetch,
+    currentVersion: () => app.getVersion(),
+    downloadDirectory: () => githubSource.downloadDirectory ?? app.getPath('downloads'),
+    openPath: path => shell.openPath(path),
+    quit: () => { app.quit() },
+  })
+  await updateSkip.load()
   const updates = new DesktopUpdateCoordinator(
     publishUpdate,
     async () => {
@@ -777,12 +810,19 @@ async function main(): Promise<void> {
       const active = await host.updateTasks('inspect')
       const parent = currentDialogWindow()
       if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
-      const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
+      const version = updates.state.version ?? ''
+      const ready = githubSource === undefined
+        ? desktopUpdateReadyConfirmation(locale.messages, version, process.platform)
+        : installerReadyConfirmation(locale, version, displayFolder(githubSource.downloadDirectory ?? app.getPath('downloads'), homedir()),
+          applicationBundleName(process.execPath, app.getName()))
       const confirmation: Electron.MessageBoxOptions = {
         type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
         message: active ? locale.messages.updateActiveTasks : ready.message,
-        detail: active ? locale.messages.updateActiveTasksDetail : ready.detail,
-        buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater] : [locale.messages.installAndRestart],
+        detail: active
+          ? githubSource === undefined ? locale.messages.updateActiveTasksDetail : locale.messages.updateInstallerActiveTasksDetail
+          : ready.detail,
+        buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater]
+          : [githubSource === undefined ? locale.messages.installAndRestart : locale.messages.updateOpenInstallerAndQuit],
         defaultId: 1, cancelId: 1,
       }
       if (isMandatory()) {
@@ -821,10 +861,10 @@ async function main(): Promise<void> {
       }
       return true
     },
-    undefined, undefined, undefined,
+    githubUpdater, githubUpdater === undefined ? undefined : () => true, undefined,
     (success, reason) => { void track('desktop_upgrade_download_result', { is_success: success, ...reason === undefined ? {} : { error_reason: reason } }) },
     updateChannel,
-    undefined,
+    githubUpdater === undefined ? undefined : () => githubUpdater.discard(),
     () => ({ configVersion, unlocked: channelState?.unlocked ?? false, bundledDshVersion: readBundledDshVersion() }),
   )
 
@@ -838,7 +878,13 @@ async function main(): Promise<void> {
     return state
   }
 
-  const updateSchedule = new DesktopUpdateSchedule(updates, resolveDesktopUpdateScheduleConfig(process.env))
+  const updateSchedule = new DesktopUpdateSchedule(updates,
+    resolveDesktopUpdateScheduleConfig(process.env, githubUpdater === undefined ? undefined : GITHUB_UPDATE_SCHEDULE_DEFAULTS))
+  const refreshUpdatePresentation = (): void => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send(DESKTOP_IPC.updatesPresentation, updatePresentation(updates.state))
+    }
+  }
 
   const downloadUpdate = async (version: string, revision = updates.revision): Promise<DesktopUpdateState> => {
     void track('desktop_upgrade_click', {})
@@ -1158,7 +1204,7 @@ async function main(): Promise<void> {
         if (state.phase === 'idle') {
           await ordinaryMessageBox({ type: 'info', title: locale.messages.updateCheckTitle,
             message: locale.messages.updateCurrent,
-            detail: formatDesktopMessage(locale.messages.updateCurrentDetail, { version: app.getVersion() }) })
+            detail: upToDateDetail(locale, app.getVersion(), githubUpdater?.latestRelease) })
           return
         }
         if (state.phase === 'ready' || (state.phase === 'error' && state.failedOperation === 'install')) {
@@ -1169,7 +1215,27 @@ async function main(): Promise<void> {
           return
         }
         if (state.phase !== 'available' && !(state.phase === 'error' && state.failedOperation === 'download')) return
-        if (manual) {
+        const release = state.version === undefined ? undefined : githubUpdater?.release(state.version)
+        if (release !== undefined) {
+          const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
+            ...releaseAvailablePrompt(locale, release, app.getVersion()) })
+          if (revision !== updates.revision) return
+          const choice = releasePromptChoice(result.response)
+          if (choice === 'page') {
+            await shell.openExternal(release.pageUrl).catch((error: unknown) => { console.error('desktop update: could not open release page', error) })
+            return
+          }
+          if (choice === 'skip') {
+            await updateSkip.skip(release.version)
+            refreshUpdatePresentation()
+            return
+          }
+          if (choice === 'later') return
+          if (updateSkip.version === release.version) {
+            await updateSkip.skip(undefined)
+            refreshUpdatePresentation()
+          }
+        } else if (manual) {
           const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
             message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version ?? '' }),
             detail: locale.messages.updateDetail,
@@ -1190,6 +1256,19 @@ async function main(): Promise<void> {
       message: desktopErrorState(error).message }))
       .finally(() => { promptOperation = undefined; flushQueuedPolicyAuthentication() })
     return promptOperation
+  }
+
+  let announcedVersion: string | undefined
+  // The sign-in window also receives the prompt, so a release that repairs signing in reaches signed-out users.
+  announceUpdate = () => {
+    const state = updates.state
+    const window = currentDialogWindow()
+    if (githubUpdater === undefined || state.phase !== 'available' || state.version === undefined
+      || state.version === announcedVersion || state.version === updateSkip.version || quitting || isMandatory()
+      || window === undefined || window.isDestroyed() || !window.isVisible()
+      || updateDialog.isOpen || promptOperation !== undefined) return
+    announcedVersion = state.version
+    void openUpdatePrompt().catch((error: unknown) => { console.error(error) })
   }
 
   let authenticationOperation: Promise<DesktopPolicyState | undefined> | undefined
@@ -1246,6 +1325,7 @@ async function main(): Promise<void> {
   const automaticCheck = (): void => {
     if (!quitting) void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
     if (!quitting) void updateSchedule.check().catch((error: unknown) => { console.error(error) })
+    announceUpdate()
   }
   powerMonitor.on('resume', automaticCheck)
   app.on('will-quit', () => {
@@ -1496,6 +1576,7 @@ async function main(): Promise<void> {
     if (!wasInWorkspace) {
       refreshApplicationMenu()
       record('info', `workspace opened${welcomeWindow === undefined ? '' : ' after sign-in'}`)
+      setTimeout(() => { announceUpdate() }, 0)
     }
     if (welcomeWindow !== undefined) {
       welcomeWindow.close()
@@ -1560,7 +1641,10 @@ async function main(): Promise<void> {
         else app.quit()
       })
       if (isQuitting() || recovery.active || enteredWorkspace) window.close()
-      else mainWindow?.hide()
+      else {
+        mainWindow?.hide()
+        setTimeout(() => { announceUpdate() }, 0)
+      }
     })().finally(() => { openingWelcome = undefined })
     return openingWelcome
   }

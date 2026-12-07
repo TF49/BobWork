@@ -7,23 +7,48 @@ import type { DesktopUpdateState } from './ipc.ts'
 /** Validated polling delays; maxBackoffMs caps the final randomized delay. */
 export interface DesktopUpdateScheduleConfig {
   readonly intervalMs: number
+  /** Delay after the first failure in a row; omitted doubles the interval instead. Later failures keep doubling. */
+  readonly retryMs?: number
   readonly maxBackoffMs: number
   readonly jitter: number
+}
+
+/** Defaults the environment variables override; the electron-updater feed uses the omitted-argument defaults. */
+export interface DesktopUpdateScheduleDefaults {
+  readonly intervalMs: number
+  readonly retryMs?: number
+  readonly maxBackoffMs: number
+}
+
+/**
+ * GitHub Releases polling: every six hours after the startup check, retrying failures after five minutes and doubling
+ * up to the interval. Unauthenticated GitHub requests share 60 per hour per IP address, conditional `304` replies
+ * included, and releases are published by hand, so a short interval would spend the shared quota without finding
+ * releases sooner; launches, wake from sleep, and Check for Updates add checks between intervals.
+ */
+export const GITHUB_UPDATE_SCHEDULE_DEFAULTS: DesktopUpdateScheduleDefaults = {
+  intervalMs: 6 * 3_600_000,
+  retryMs: 300_000,
+  maxBackoffMs: 6 * 3_600_000,
 }
 
 /**
  * Resolve ordinary-update polling settings without changing mandatory-policy scheduling.
  * @param env - Desktop process environment.
+ * @param defaults - Source-specific defaults; omitted uses the ten-minute electron-updater feed defaults.
  * @returns Validated durations and fractional jitter.
  */
-export function resolveDesktopUpdateScheduleConfig(env: NodeJS.ProcessEnv): DesktopUpdateScheduleConfig {
-  const intervalMs = resolveDurationMs(env, 'DSH_DESKTOP_UPDATE_CHECK_INTERVAL_MS', 600_000)
-  const maxBackoffMs = resolveDurationMs(env, 'DSH_DESKTOP_UPDATE_CHECK_MAX_BACKOFF_MS', Math.max(intervalMs, 3_600_000))
+export function resolveDesktopUpdateScheduleConfig(env: NodeJS.ProcessEnv, defaults?: DesktopUpdateScheduleDefaults): DesktopUpdateScheduleConfig {
+  const intervalMs = resolveDurationMs(env, 'DSH_DESKTOP_UPDATE_CHECK_INTERVAL_MS', defaults?.intervalMs ?? 600_000)
+  const maxBackoffMs = resolveDurationMs(env, 'DSH_DESKTOP_UPDATE_CHECK_MAX_BACKOFF_MS',
+    Math.max(intervalMs, defaults?.maxBackoffMs ?? 3_600_000))
+  const retryMs = env.DSH_DESKTOP_UPDATE_CHECK_RETRY_MS === undefined && defaults?.retryMs === undefined ? undefined
+    : resolveDurationMs(env, 'DSH_DESKTOP_UPDATE_CHECK_RETRY_MS', defaults?.retryMs ?? intervalMs)
   const jitter = Number(env.DSH_DESKTOP_UPDATE_CHECK_JITTER ?? 0.2)
-  if (!Number.isFinite(jitter) || jitter < 0 || jitter > 1 || maxBackoffMs < intervalMs) {
-    throw new Error('desktop update: check jitter must be in [0, 1] and max backoff must cover the check interval')
+  if (!Number.isFinite(jitter) || jitter < 0 || jitter > 1 || maxBackoffMs < intervalMs || (retryMs !== undefined && retryMs > maxBackoffMs)) {
+    throw new Error('desktop update: check jitter must be in [0, 1], max backoff must cover the check interval, and the retry delay must not exceed max backoff')
   }
-  return { intervalMs, maxBackoffMs, jitter }
+  return { intervalMs, ...retryMs === undefined ? {} : { retryMs }, maxBackoffMs, jitter }
 }
 
 /** One completion-based deadline shared by periodic, foreground, resume, and explicit checks. */
@@ -34,6 +59,7 @@ export class DesktopUpdateSchedule {
   private disposed = false
   private nextCheck = -Infinity
   private delay: number
+  private failing = false
 
   /**
    * @param updates - Coordinator that joins network checks and retains prepared packages.
@@ -92,8 +118,10 @@ export class DesktopUpdateSchedule {
 
   private schedule(failed: boolean): void {
     if (this.disposed) return
-    const { intervalMs, maxBackoffMs, jitter } = this.config
-    this.delay = failed ? Math.min(maxBackoffMs, this.delay * 2) : intervalMs
+    const { intervalMs, retryMs, maxBackoffMs, jitter } = this.config
+    this.delay = !failed ? intervalMs
+      : retryMs !== undefined && !this.failing ? retryMs : Math.min(maxBackoffMs, this.delay * 2)
+    this.failing = failed
     const lower = Math.max(1_000, this.delay * (1 - jitter))
     const upper = Math.min(maxBackoffMs, this.delay * (1 + jitter))
     const delay = Math.round(lower + (upper - lower) * this.random())

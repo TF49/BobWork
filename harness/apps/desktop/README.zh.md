@@ -295,6 +295,18 @@ macOS 在安装准备阶段等待产品主窗口退出全屏，再显示重启�
 
 已确认 Host 退出但任务未成功收尾时，常规与强更弹窗均展示本地化恢复提示。两种语言都根据类型化的准备失败原因选择提示，翻译文案变化不会改变失败分类。“查看技术详情”默认折叠，仅展示退出状态、信号、关闭确认和截止时间事实，不展示插件 stderr。展开详情既不重试，也不授权安装。
 
+### GitHub Releases 更新
+
+Bob Work 以 GitHub Release 发布未签名的 Apple 芯片 DMG。打包时如果没有 electron-updater 更新源（所有未签名构建都是如此），会在打包后的清单里写入 `bobWorkReleaseRepository`：默认是 Bob Work 的 `origin` 远端 `d100000/BobWork`，`BOB_WORK_RELEASE_REPOSITORY` 可指定其他 `owner/name`。应用随后通过与更新源相同的协调器、轮询、状态指示和对话框检查该仓库的 Release；打包了更新源的构建继续使用 electron-updater。
+
+应用在启动时检查一次，之后每六小时检查一次（±20% 抖动），窗口获得焦点或从睡眠唤醒时如已到期也会检查；「检查更新」总是立即检查。失败时除手动检查外不打扰用户，五分钟后重试，之后间隔加倍，最长六小时；`DSH_DESKTOP_UPDATE_CHECK_RETRY_MS` 设置首次重试间隔。未登录的 GitHub API 按 IP 共享每小时 60 次额度，条件请求返回的 `304` 也计数，所以额度靠检查间隔保护，`userData/desktop/github-releases.json` 里的 `ETag` 缓存只节省传输。收到 `403` 或 `429` 限流响应时，同一文件记录恢复时间，在此之前即使重启也不再发请求。
+
+符合条件的 Release 不是草稿，标签为 `v<semver>`，并在自己的下载地址下附带本机对应的 `BobWork-<version>-macos-<arch>.dmg`。GitHub 预发布只在解锁后的 `nightly` 渠道生效。语义化版本最高的 Release 胜出，比已安装版本新时提示用户。提示显示版本号、发布日期、当前版本和更新说明的纯文本摘要（有「What's Changed」段落时取该段），按钮为「下载安装包」「查看发布页」「跳过这个版本」。新发现的版本在每个进程里、登录窗口或工作区可见时自动提示一次，因此修复登录问题的版本也能提示到未登录的用户；点击状态指示会打开同一提示，不会直接开始下载。跳过的版本保存在 `userData/desktop/update-skip.json`，状态指示不再显示它，只有手动检查或更新的 Release 会再次提示。已是最新版本时，「检查更新」会显示最新 Release 及其发布日期。
+
+下载会把 DMG 保存到「下载」文件夹，并依次用 GitHub 提供的资源 SHA-256 摘要、Release 中 `SHA256SUMS.txt` 的条目或公布的文件大小校验；不一致时删除未完成的文件，已有的相同下载会直接复用。连接 60 秒没有数据时下载失败。安装沿用任务检查和 Host 停止流程，然后打开 DMG 并退出应用，用户把应用拖进「应用程序」文件夹并选择「替换」即可；macOS 无法原地替换未签名的应用。DMG 打不开时 Host 会重新启动，下载的文件保留以便重试。
+
+开发版只在 `BOB_WORK_UPDATE_API_ORIGIN` 指向 HTTPS 或回环 HTTP 测试服务器时检查，该服务器在同一 origin 下提供 `/repos/<owner>/<name>/releases`、发布页和资源文件；`BOB_WORK_UPDATE_REPOSITORY` 指定仓库，`BOB_WORK_UPDATE_DOWNLOAD_DIR` 替代「下载」文件夹。
+
 <a id="local-desktop-settings"></a>
 
 ### 本地桌面设置

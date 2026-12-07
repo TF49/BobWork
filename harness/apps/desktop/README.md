@@ -295,6 +295,18 @@ If task teardown fails after confirmed Host exit, installation is refused and th
 
 Confirmed Host exit without successful task teardown displays localized recovery guidance in both ordinary and mandatory update dialogs. A typed preparation cause selects that guidance in each locale; changing translated wording cannot reclassify the failure. “View technical details” is collapsed by default and exposes only exit status, signal, shutdown acknowledgement, and deadline facts, not plugin stderr. Expanding it neither retries nor authorizes installation.
 
+### GitHub Releases updates
+
+Bob Work publishes unsigned Apple silicon DMGs as GitHub Releases. Packaging without an electron-updater feed, which includes every unsigned build, records `bobWorkReleaseRepository` in the packaged manifest: `d100000/BobWork`, the Bob Work `origin` remote, unless `BOB_WORK_RELEASE_REPOSITORY` names another `owner/name`. The application then checks that repository's Releases through the same coordinator, polling, status indicator, and dialogs as the feed updater; builds packaged with a feed keep electron-updater.
+
+Checks run at startup, every six hours with ±20% jitter, and on focus or wake when due; Check for Updates always checks. Failures stay silent unless the check was manual, retry after five minutes, and double up to six hours; `DSH_DESKTOP_UPDATE_CHECK_RETRY_MS` sets the first retry delay. Unauthenticated GitHub API requests share 60 per hour per IP address, conditional `304` replies included, so the interval protects the quota and the `ETag` cache in `userData/desktop/github-releases.json` saves the transfer. A `403` or `429` quota reply records its reset time in the same file, and no request is sent before it, across restarts.
+
+A release applies when it is not a draft, its tag is `v<semver>`, and it attaches `BobWork-<version>-macos-<arch>.dmg` for this machine under its own download URL. GitHub prereleases apply only on the unlocked `nightly` channel. The highest semantic version wins and is offered when it is newer than the installed version. The prompt shows the version, publication date, installed version, and a plain-text summary of the notes (the “What's Changed” section when present), with Download installer, View release page, and Skip this version. A newly found version opens the prompt once per process when the sign-in window or the workspace is visible, so a release that repairs signing in still reaches signed-out users; selecting the indicator opens it instead of downloading immediately. A skipped version is stored in `userData/desktop/update-skip.json`, hidden from the indicator, and offered again only by a manual check or a newer release. When already up to date, Check for Updates names the newest release and its date.
+
+Downloading saves the DMG in the Downloads folder and verifies GitHub's asset SHA-256 digest, else the release's `SHA256SUMS.txt` entry, else the published size; a mismatch deletes the partial file, and an identical earlier download is reused. A connection silent for 60 seconds fails the download. Installation keeps the task check and Host shutdown, then opens the DMG and quits so the user can drag the application into Applications and choose Replace; macOS cannot replace an unsigned application in place. If the DMG does not open, the Host restarts and the download stays available.
+
+Development launches check only when `BOB_WORK_UPDATE_API_ORIGIN` names an HTTPS or loopback HTTP test server that serves `/repos/<owner>/<name>/releases` and the release pages and assets on the same origin; `BOB_WORK_UPDATE_REPOSITORY` names the repository, and `BOB_WORK_UPDATE_DOWNLOAD_DIR` replaces the Downloads folder.
+
 <a id="local-desktop-settings"></a>
 
 ### Local desktop settings

@@ -94,6 +94,7 @@ describe('desktop macOS release signature', () => {
         channel: 'stable',
       }],
     })
+    expect(config.extraMetadata).not.toHaveProperty('bobWorkReleaseRepository')
     expect(typeof config.artifactBuildCompleted).toBe('function')
   })
 
@@ -168,6 +169,8 @@ describe('desktop macOS release signature', () => {
     expect(config.dmg).toMatchObject({ sign: false, writeUpdateInfo: false })
     expect(config.publish).toBeNull()
     expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
+    // Without an electron-updater feed, the packaged app checks the Bob Work GitHub Releases instead.
+    expect(config.extraMetadata).toMatchObject({ bobWorkReleaseRepository: 'd100000/BobWork' })
     await expect(config.afterSign({ electronPlatformName: 'darwin' } as Parameters<typeof config.afterSign>[0])).resolves.toBeUndefined()
     expect(config.artifactBuildCompleted({ file: '/tmp/local-unsigned.dmg' })).toBeUndefined()
   })
