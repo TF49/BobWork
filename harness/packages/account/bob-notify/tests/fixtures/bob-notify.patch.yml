@@ -1,0 +1,42 @@
+# Test-only patch over the shipped headless profile. It enables the production bob-notify row, notifies at the end of
+# every turn, and records system notifications through a stand-in notifier.
+- id: bob-notify
+  disabled: false
+  config:
+    longTaskMs: 0
+    language: en
+
+# The saved robots live in the interactive credential store, under the isolated home of the run.
+- id: credentials
+  disabled: false
+
+- id: headless-startup
+  disabled: true
+
+- id: headless-runner
+  disabled: true
+
+- id: agent-loop
+  config:
+    agents:
+      - id: main
+        provider: bob-notify-mock
+        model: bob-notify-mock
+        cwd: !!js process.cwd()
+
+- id: session-persistence-jsonl
+  config:
+    root: './.sessions'
+    compression: none
+
+- insert:
+    - id: bob-notify-mock-llm
+      name: './mock-llm.ts'
+    - id: bob-notify-test-notifier
+      name: './notifier.ts'
+
+- id: sandbox-policy
+  inject: []
+  config:
+    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
+    workspaceRoot: !!js process.cwd()

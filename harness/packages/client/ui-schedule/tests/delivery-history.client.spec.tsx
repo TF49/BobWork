@@ -312,6 +312,28 @@ describe.each([en, zh])('saved delivery records', (dictionary) => {
     expect(onOpenSession).toHaveBeenCalledTimes(1)
   })
 
+  it('marks the runs skipped before a delivery and a delivery sent late, and nothing for an ordinary one', async () => {
+    const skipped = { ...records[0]!, missedFrom: records[2]!.scheduledAt }
+    const late = { ...records[1]!, deliveredAt: new Date(Date.parse(records[1]!.scheduledAt) + 300_001).toISOString() }
+    const onTime = { ...records[2]!, deliveredAt: new Date(Date.parse(records[2]!.scheduledAt) + 300_000).toISOString() }
+    const loadHistory = vi.fn<DeliveryHistoryInjected['loadHistory']>().mockResolvedValue({ ok: true, value: {
+      id, records: [skipped, late, onTime], earlierRecordsUnavailable: false, earlierRecordsPruned: false,
+      retention: { days: 30, records: 200 },
+    } })
+    render(<DeliveryHistory id={id} {...unlinked()} latestMessageId={skipped.messageId} loadHistory={loadHistory}
+      t={makeTranslate(dictionary)} />)
+    const [first, second, third] = await screen.findAllByRole('region', { name: dictionary['delivery.label'] })
+    const format = (value: string) => formatScheduleNextRun(value, dictionary['time.locale'])
+    expect(first!.querySelector(`.${css.deliveryMissed}`)!.textContent)
+      .toBe(dictionary['delivery.missed'].replace('{from}', format(skipped.missedFrom)))
+    expect(first!.querySelector(`.${css.deliveryLate}`)).toBeNull()
+    expect(second!.querySelector(`.${css.deliveryMissed}`)).toBeNull()
+    expect(second!.querySelector(`.${css.deliveryLate}`)!.textContent)
+      .toBe(dictionary['delivery.late'].replace('{at}', format(late.deliveredAt)))
+    expect(third!.querySelector(`.${css.deliveryMissed}`)).toBeNull()
+    expect(third!.querySelector(`.${css.deliveryLate}`)).toBeNull()
+  })
+
   it('renders each saved occurrence in the task zone rather than the browser zone', async () => {
     const loadHistory = vi.fn<DeliveryHistoryInjected['loadHistory']>().mockResolvedValue(result())
     render(<DeliveryHistory

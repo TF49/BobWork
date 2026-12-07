@@ -12,6 +12,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-bob-account` | yes | Sign in to Bob API with a password, keep the session, and prepare the model key and model routes |
 | `@deepseek-ai/dsh-bob-image` | yes | Image generation through the Bob API model key: the image-generation skill and the generate_image tool |
 | `@deepseek-ai/dsh-bob-memory` | yes | Long-term memory for each project: memory files on this computer, memory tools, the memory index in each request, and a Memory section in the Session panel |
+| `@deepseek-ai/dsh-bob-notify` | yes | Bob Work notifications: system notifications for long tasks and failed scheduled tasks, WeCom, Feishu, and DingTalk group robot messages, and stopping tasks from a DingTalk robot |
 | `@deepseek-ai/dsh-bob-skills` | yes | Bob Work skills: the catalog of bundled and signed online skills with install, update and removal, saving a task as a skill, and submitting a skill to the Bob API catalog |
 | `@deepseek-ai/dsh-bob-usage` | yes | Bob API usage: the account's request log, daily usage and CSV export, the cost of each task, and spending caps checked before each model step |
 | `@deepseek-ai/dsh-deepseek-account` | yes | Sign in to DeepSeek and manage account credentials and notifications |

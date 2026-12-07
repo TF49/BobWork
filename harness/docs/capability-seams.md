@@ -175,6 +175,7 @@ flowchart LR
   pkg_credentials["credentials"]
   svc_credentials["ctx.credentials<br/>Credential seam"]
   pkg_credentials_local["credentials-local"]
+  pkg_bob_notify["bob-notify"]
   pkg_deepseek_auth["deepseek-auth"]
   pkg_bob_account["bob-account"]
   svc_bobAccount["ctx.bobAccount<br/>Bob API account"]
@@ -183,6 +184,8 @@ flowchart LR
   pkg_bob_usage["bob-usage"]
   pkg_bob_memory["bob-memory"]
   svc_bobMemory["ctx.bobMemory<br/>Project memory"]
+  svc_bobNotify["ctx.bobNotify<br/>Bob Work notifications"]
+  svc_systemNotifier["ctx.systemNotifier<br/>System notification seam"]
   svc_bobSkills["ctx.bobSkills<br/>Bob Work skills"]
   svc_bobUsage["ctx.bobUsage<br/>Bob API usage"]
   pkg_bob_acceptance["bob-acceptance"]
@@ -398,6 +401,8 @@ flowchart LR
   pkg_bash_sandbox --> svc_shell
   pkg_bob_account --> svc_bobAccount
   pkg_bob_memory --> svc_bobMemory
+  pkg_bob_notify --> svc_bobNotify
+  pkg_bob_notify --> svc_systemNotifier
   pkg_bob_skills --> svc_bobSkills
   pkg_bob_usage --> svc_bobUsage
   pkg_browser_use --> svc_browserUse
@@ -607,6 +612,7 @@ flowchart LR
   svc_connection_authentication --> pkg_client_connection
   svc_cordisInspect --> pkg_tool_cordis
   svc_credentials --> pkg_api_settings_controller
+  svc_credentials --> pkg_bob_notify
   svc_credentials --> pkg_deepseek_auth
   svc_credentials --> pkg_llm_pi_ai
   svc_cuaAccess --> pkg_cua
@@ -713,6 +719,7 @@ flowchart LR
   svc_subprocess --> pkg_subagent_claude_code
   svc_subprocess --> pkg_subagent_codex
   svc_subprocess --> pkg_terminal_bash
+  svc_systemNotifier --> pkg_bob_notify
   svc_systemPrompt --> pkg_agent_loop
   svc_systemPrompt --> pkg_tool_fs
   svc_systemPrompt --> pkg_tool_terminal
@@ -827,9 +834,11 @@ flowchart LR
 | `ctx.configEditor` | `core` | [`config-editor`](../packages/boot/config-editor) | - | [`settings`](../packages/settings/settings), [`agent-default-model`](../packages/core/agent-default-model) | - | Persists profile config patches under the application file lock and HMR queue, then reconciles Loader entries. |
 | `ctx.settings` | `core` | [`settings`](../packages/settings/settings) | - | [`api-settings-controller`](../packages/api/settings-controller) | - | Forms project volatile Config fields from active profile entries and delegate validated edits to config-editor. Plugins consume their own Config references. |
 | `ctx.subagentModelSelection` | `core` | [`tool-subagent`](../packages/subagent/tool-subagent) | - | [`tool-subagent`](../packages/subagent/tool-subagent) | - | Owns the default-off settings namespace that Agent-scoped delegation tools sample when composing a new top-level Session. |
-| `ctx.credentials` | `seam` | [`credentials`](../packages/credentials/credentials) | [`credentials-local`](../packages/credentials/credentials-local) | [`api-settings-controller`](../packages/api/settings-controller), [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | Configuration carries references to secrets; providers own the values. Consumers resolve per operation, so a rotated credential reaches the very next request; the settings controller exposes value-free views and write-only storage. |
+| `ctx.credentials` | `seam` | [`credentials`](../packages/credentials/credentials) | [`credentials-local`](../packages/credentials/credentials-local) | [`api-settings-controller`](../packages/api/settings-controller), [`bob-notify`](../packages/account/bob-notify), [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | Configuration carries references to secrets; providers own the values. Consumers resolve per operation, so a rotated credential reaches the very next request; the settings controller exposes value-free views and write-only storage. |
 | `ctx.bobAccount` | `service` | [`bob-account`](../packages/account/bob-account) | - | [`bob-image`](../packages/account/bob-image), [`bob-skills`](../packages/account/bob-skills), [`bob-usage`](../packages/account/bob-usage) | - | The Host signs in to Bob API with a password, renews the session, and prepares the model key and model routes; image generation asks it for the key of each request, the usage service reads the account's usage and the skills service reads the skill catalog and sends submissions with the session, and UI consumers receive state without credentials. |
 | `ctx.bobMemory` | `service` | [`bob-memory`](../packages/account/bob-memory) | - | - | - | Memories of each project directory stay as Markdown files on this computer; the service declares the memory tools, adds the memory index before steps, reviews finished turns in the background, and serves the owner-only memory list behind the Session panel section. |
+| `ctx.bobNotify` | `service` | [`bob-notify`](../packages/account/bob-notify) | - | - | - | The Host follows committed turns and failed scheduled deliveries, shows system notifications through systemNotifier, sends scheduled-task results to the saved group robots, and stops running Agents on commands from a DingTalk robot; the Notifications settings read it through owner-only Remote methods. |
+| `ctx.systemNotifier` | `seam` | [`bob-notify`](../packages/account/bob-notify) | - | [`bob-notify`](../packages/account/bob-notify) | - | An application that can show system notifications, such as Desktop Host, provides it; bob-notify reports finished, failed, and missed tasks through it and shows nothing without a provider. |
 | `ctx.bobSkills` | `service` | [`bob-skills`](../packages/account/bob-skills) | - | - | - | The Host lists the shipped skills and the site's signed skill catalog, verifies each package against its signed digest, installs, updates and removes marked copies in the skills directory the skill loader scans, registers the user-only save-skill skill, and submits the user's own skills; the Skills panel reads it through owner-only Remote methods. |
 | `ctx.bobUsage` | `service` | [`bob-usage`](../packages/account/bob-usage) | - | [`bob-acceptance`](../packages/account/bob-acceptance) | - | The Host reads the account's request log and daily usage from Bob API, records each task's requests from the request ids in the answers and matches them with the log, and checks the spending caps before each model step of a Bob API route; delivery checks ask it whether their request may spend, and the Usage panel and the Cost section read it through owner-only Remote methods. |
 | `ctx.deepseekAccount` | `service` | [`deepseek-account`](../packages/account/deepseek-account) | - | [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-deepseek-account`](../packages/llm/llm-deepseek-account) | - | The Host owns browser authorization and local credentials and releases per-request credentials to DeepSeek request authentication; the account model route registers its running-task report, and UI consumers receive state without tokens. |

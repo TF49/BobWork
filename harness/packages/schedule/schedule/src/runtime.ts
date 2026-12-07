@@ -300,6 +300,8 @@ export class ScheduleRuntime {
           await this.commit(this.advanced(task, occurrence, {
             scheduledAt: occurrence.occurrenceAt, deliveredAt: sent.deliveredAt, messageId: sent.messageId,
             targetSessionId: target.sessionId,
+            // The stored target is the earliest occurrence still owed; a later due occurrence means it was skipped.
+            ...Date.parse(task.record.scheduledAt) < Date.parse(occurrence.occurrenceAt) ? { missedFrom: task.record.scheduledAt } : {},
           }))
           committed.add(task.record.id)
         }
@@ -313,7 +315,22 @@ export class ScheduleRuntime {
       const failedAt = Date.now()
       const ids = pending.map(member => member.record.id)
       this.ctx.logger.warn(`schedule: reminders ${JSON.stringify(ids)} were not acknowledged: ${String(error)}`)
+      this.reportFailure(pending, error)
       return pending.filter(member => Date.parse(member.record.scheduledAt) <= failedAt).map(member => member.record.id)
+    }
+  }
+
+  /** Emit `schedule/delivery-failed` for the tasks of a delivery, containing listener failures as the warning above. */
+  private reportFailure(tasks: readonly ScheduleTask[], error: unknown): void {
+    const failure = {
+      tasks: tasks.map(task => ({ id: task.record.id, title: task.record.title })),
+      message: error instanceof Error ? error.message : String(error),
+    }
+    try {
+      this.ctx.emit('schedule/delivery-failed', failure)
+    } catch (listenerError: unknown) {
+      // The event is a notification; a throwing listener must not change the delivery outcome.
+      this.ctx.logger.warn(`schedule: schedule/delivery-failed listener failed: ${String(listenerError)}`)
     }
   }
 

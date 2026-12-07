@@ -11,6 +11,9 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { formatScheduleNextRun } from './schedule-format.ts'
 import css from './TaskManagerPage.module.css'
 
+/** A delivery sent more than this many milliseconds after its occurrence shows when it was sent. */
+const LATE_MS = 300_000
+
 /** Read saved records without opening or activating the original Session. */
 export interface DeliveryHistoryInjected {
   /**
@@ -164,6 +167,12 @@ export function DeliveryHistory({
             <Button size="sm" disabled={!availableSessionIds.includes(record.targetSessionId)}
               onClick={() => { onOpenSession(record.targetSessionId) }}>{sessionTitles[record.targetSessionId] ?? t('host.openDeliverySession')}</Button>
           </div>
+          {record.missedFrom !== undefined && <p className={css.deliveryMissed}>
+            <IconWarningOutlineRegular size={14} className={css.deliveryMissedGlyph} />
+            <span>{t('delivery.missed', { from: formatOccurrence(record.missedFrom) })}</span>
+          </p>}
+          {Date.parse(record.deliveredAt) - Date.parse(record.scheduledAt) > LATE_MS
+            && <p className={css.deliveryLate}>{t('delivery.late', { at: formatOccurrence(record.deliveredAt) })}</p>}
           {record.prompt !== undefined && <SavedPrompt prompt={record.prompt} t={t} />}
         </div>
       </section>)}

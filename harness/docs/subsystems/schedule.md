@@ -124,7 +124,7 @@ The `timing` discriminant selects exactly its matching payload, for example `{ k
 <a id="saved-delivery-records"></a>
 ## Saved delivery records
 
-A receipt records `scheduledAt`, `deliveredAt`, `messageId`, and `targetSessionId`; it acknowledges a durable Session inbox write, not model completion. For timed delivery, receipt `scheduledAt` is the delivered occurrence's target time. For manual and source delivery, it is the time sampled after target resolution and before enqueue, not the task's stored occurrence. `deliveredAt` is sampled after Session persistence acknowledgment. A saved record may also carry the task's stored instruction snapshot in its `prompt` field; it is `task.record.prompt` at delivery time, not the complete sent message, and excludes delivery-added framing and source data. Old receipts without a target id use their resolved reusable destination before any retargeting edit, so a later target cannot rewrite their history. A receipt without either an explicit destination or a known reusable target rejects decoding; a new default reservation cannot establish a historical destination.
+A receipt records `scheduledAt`, `deliveredAt`, `messageId`, and `targetSessionId`; it acknowledges a durable Session inbox write, not model completion. For timed delivery, receipt `scheduledAt` is the delivered occurrence's target time. For manual and source delivery, it is the time sampled after target resolution and before enqueue, not the task's stored occurrence. `deliveredAt` is sampled after Session persistence acknowledgment. A saved record may also carry the task's stored instruction snapshot in its `prompt` field; it is `task.record.prompt` at delivery time, not the complete sent message, and excludes delivery-added framing and source data. Old receipts without a target id use their resolved reusable destination before any retargeting edit, so a later target cannot rewrite their history. A receipt without either an explicit destination or a known reusable target rejects decoding; a new default reservation cannot establish a historical destination. A timed receipt carries `missedFrom` when the task's stored occurrence was earlier than the delivered one: that occurrence and every later one before `scheduledAt` were not delivered, for example while the Host was not running or an earlier delivery still held a reused target. The Automation tasks page marks such a record as not run, and a record whose `deliveredAt` is more than five minutes after its `scheduledAt` as sent late.
 
 New tasks start with known empty history. An old row without `deliveryHistory` exposes its latest receipt, if present, and sets `earlierRecordsUnavailable: true`; it does not invent lost history or instruction snapshots. An omitted `earlierRecordsPruned` reads as false. Duplicate message ids or disagreement between the latest saved record and `lastDelivery` reject decoding.
 
@@ -133,7 +133,7 @@ History follows append order despite clock rollback. Acknowledgment appends and 
 <a id="host-delivery"></a>
 ## Host delivery
 
-One Host timer drives active tasks. Runtime and management writes share one FIFO. Existing and reserved Sessions resolve through `schedule/resolve-agent`, so the embedding owns activation and the injected Web controller is the fallback. Reused-Session tasks hold their execution slot until the target Agent becomes idle; intervening occurrences coalesce. A `new` target permits executions beside one another. Due recurring records targeting the same existing Session share one message; `after` and `at` deliver separately.
+One Host timer drives active tasks. Runtime and management writes share one FIFO. Existing and reserved Sessions resolve through `schedule/resolve-agent`, so the embedding owns activation and the injected Web controller is the fallback. Reused-Session tasks hold their execution slot until the target Agent becomes idle; intervening occurrences coalesce. A `new` target permits executions beside one another. Due recurring records targeting the same existing Session share one message; `after` and `at` deliver separately. A timed delivery that is not acknowledged emits `schedule/delivery-failed` with its tasks' ids and titles and the failure's message; the tasks stay due.
 
 Timed, manual, and source deliveries share a per-task minimum interval of 60 seconds. `newSessionIntervalSeconds` can raise it for `new` targets, up to one week. The floor uses the last receipt's `scheduledAt` when the task's stored occurrence preserves the interval, otherwise the last acknowledgment, so delivery latency does not shift the recurrence schedule. A manual or source delivery can delay the next timed delivery without changing its stored occurrence. Reads expose `executionActive` and `deliveryFloorEndsAt` only while applicable.
 
@@ -308,6 +308,24 @@ Durable task set changed; clients refetch global task and Session-active catalog
  * @mode emit
  */
 'schedule/changed'(): void
+```
+
+Source: [`packages/schedule/schedule/src/types.ts`](../../packages/schedule/schedule/src/types.ts)
+
+<a id="scheduledelivery-failed--emit"></a>
+
+#### `schedule/delivery-failed` — emit
+
+A timed delivery was not acknowledged. The tasks stay stored and due, without a retry timer, until a later management change, wake, or restart drives them again.
+
+```ts cordis-catalog
+/**
+ * A timed delivery was not acknowledged. The tasks stay stored and due, without a retry timer, until a later
+ * management change, wake, or restart drives them again.
+ * @mode emit
+ * @param failure - the tasks of the delivery and the failure's message.
+ */
+'schedule/delivery-failed'(failure: ScheduleDeliveryFailure): void
 ```
 
 Source: [`packages/schedule/schedule/src/types.ts`](../../packages/schedule/schedule/src/types.ts)

@@ -800,6 +800,60 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'bobNotify',
+    summary: 'Notifications, robot messages, and remote stop.',
+    description: 'Notifications, robot messages, and remote stop.',
+    methods: [
+      {
+        signature: 'async answer(message: string): Promise<string>',
+        description: 'Answer one robot message: list the running tasks, stop all of them, or stop one by its number in the list.',
+        parameters: [{ name: 'message', description: 'the message text.' }],
+        returns: 'the reply.',
+      },
+      {
+        signature: '@Remote async imTargets(): Promise<BobNotifyImTarget[]>',
+        description: 'List the saved group robots.',
+        parameters: [],
+        returns: 'each robot without its address or secret.',
+        throws: ['{RemoteError} `bobNotify/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async addImTarget(input: BobNotifyImTargetInput): Promise<BobNotifyImSaved>',
+        description: 'Save a group robot.',
+        parameters: [{ name: 'input', description: 'its platform, webhook address, and optional signing secret.' }],
+        returns: 'the saved robot, or `invalid` when the address is not a webhook of that platform.',
+        throws: ['{RemoteError} `bobNotify/owner-only` for a caller that is not the owner, `bobNotify/invalid` for a malformed input.'],
+      },
+      {
+        signature: '@Remote async removeImTarget(id: string): Promise<void>',
+        description: 'Remove a group robot.',
+        parameters: [{ name: 'id', description: 'the robot\'s identity.' }],
+        throws: ['{RemoteError} `bobNotify/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async testImTarget(id: string): Promise<BobNotifyImSent>',
+        description: 'Send a test message to a group robot.',
+        parameters: [{ name: 'id', description: 'the robot\'s identity.' }],
+        returns: 'whether the robot accepted it, or `missing` for a robot that is not saved.',
+        throws: ['{RemoteError} `bobNotify/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async remoteStop(): Promise<BobNotifyRemoteStop>',
+        description: 'Read the DingTalk robot that takes stop commands.',
+        parameters: [],
+        returns: 'its connection state and client ID.',
+        throws: ['{RemoteError} `bobNotify/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async setRemoteStop(input: BobNotifyRemoteStopInput | null): Promise<BobNotifyRemoteStop>',
+        description: 'Save or remove the DingTalk robot that takes stop commands, and connect it.',
+        parameters: [{ name: 'input', description: 'the application\'s credentials, or null to remove them.' }],
+        returns: 'the robot\'s state after the change.',
+        throws: ['{RemoteError} `bobNotify/owner-only` for a caller that is not the owner, `bobNotify/invalid` for a malformed input.'],
+      },
+    ],
+  },
+  {
     key: 'bobSkills',
     summary: 'The skill catalog, installs into the skills directory, and submissions.',
     description: 'The skill catalog, installs into the skills directory, and submissions.',
@@ -5335,6 +5389,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'systemNotifier',
+    summary: 'Shows system notifications; the Desktop Host provides it as `ctx.systemNotifier`.',
+    description: 'Shows system notifications; the Desktop Host provides it as `ctx.systemNotifier`.',
+    methods: [
+      {
+        signature: 'notify(notification: SystemNotification): Promise<boolean>',
+        description: 'Show one notification unless the application\'s window is in front.',
+        parameters: [{ name: 'notification', description: 'title and text.' }],
+        returns: 'whether it was shown.',
+      },
+    ],
+  },
+  {
     key: 'systemPrompt',
     summary: 'Registry service for the prompt inputs assembled before each model step.',
     description: 'Registry service for the prompt inputs assembled before each model step.',
@@ -6959,6 +7026,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [],
   },
   {
+    name: 'schedule/delivery-failed',
+    mode: 'emit',
+    signature: '\'schedule/delivery-failed\'(failure: ScheduleDeliveryFailure): void',
+    summary: 'A timed delivery was not acknowledged.',
+    description: 'A timed delivery was not acknowledged. The tasks stay stored and due, without a retry timer, until a later management change, wake, or restart drives them again.',
+    parameters: [{ name: 'failure', description: 'the tasks of the delivery and the failure\'s message.' }],
+  },
+  {
     name: 'schedule/resolve-agent',
     mode: 'waterfall',
     signature: '\'schedule/resolve-agent\'(sessionId: SessionId, next: () => Promise<Agent>): Promise<Agent>',
@@ -7809,6 +7884,38 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BobModelCatalog',
     declaration: 'export interface BobModelCatalog {\n    readonly claude: readonly string[];\n    readonly gpt: readonly string[];\n    readonly chat: readonly string[];\n}',
+  },
+  {
+    name: 'BobNotifyImKind',
+    declaration: 'export type BobNotifyImKind = \'wecom\' | \'feishu\' | \'dingtalk\';',
+  },
+  {
+    name: 'BobNotifyImSaved',
+    declaration: 'export type BobNotifyImSaved = {\n    readonly status: \'saved\';\n    readonly target: BobNotifyImTarget;\n} | {\n    readonly status: \'invalid\';\n};',
+  },
+  {
+    name: 'BobNotifyImSent',
+    declaration: 'export type BobNotifyImSent = {\n    readonly status: \'sent\';\n} | {\n    readonly status: \'failed\';\n    readonly message: string;\n} | {\n    readonly status: \'missing\';\n};',
+  },
+  {
+    name: 'BobNotifyImTarget',
+    declaration: 'export interface BobNotifyImTarget {\n    readonly id: string;\n    readonly kind: BobNotifyImKind;\n    readonly address: string;\n    readonly signed: boolean;\n}',
+  },
+  {
+    name: 'BobNotifyImTargetInput',
+    declaration: 'export interface BobNotifyImTargetInput {\n    readonly kind: BobNotifyImKind;\n    readonly url: string;\n    readonly secret?: string;\n}',
+  },
+  {
+    name: 'BobNotifyRemoteStop',
+    declaration: 'export interface BobNotifyRemoteStop {\n    readonly state: BobNotifyRemoteStopState;\n    readonly clientId?: string;\n    readonly message?: string;\n}',
+  },
+  {
+    name: 'BobNotifyRemoteStopInput',
+    declaration: 'export interface BobNotifyRemoteStopInput {\n    readonly clientId: string;\n    readonly clientSecret: string;\n}',
+  },
+  {
+    name: 'BobNotifyRemoteStopState',
+    declaration: 'export type BobNotifyRemoteStopState = \'off\' | \'connecting\' | \'connected\' | \'failed\';',
   },
   {
     name: 'BobPointerType',
@@ -11327,6 +11434,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ScheduleDeleteResult = {\n    readonly id: ScheduleId;\n    readonly deleted: true;\n} | {\n    readonly id: ScheduleId;\n    readonly deleted: false;\n    readonly code: \'schedule_not_found\';\n};',
   },
   {
+    name: 'ScheduleDeliveryFailure',
+    declaration: 'export interface ScheduleDeliveryFailure {\n    readonly tasks: readonly {\n        readonly id: ScheduleId;\n        readonly title: string;\n    }[];\n    readonly message: string;\n}',
+  },
+  {
     name: 'ScheduleDeliveryHistoryMiss',
     declaration: 'export interface ScheduleDeliveryHistoryMiss {\n    readonly id: ScheduleId;\n    readonly code: \'schedule_not_found\' | \'delivery_cursor_not_found\';\n}',
   },
@@ -11344,7 +11455,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScheduleDeliveryReceipt',
-    declaration: 'export interface ScheduleDeliveryReceipt {\n    readonly scheduledAt: string;\n    readonly deliveredAt: string;\n    readonly messageId: MessageId;\n    readonly targetSessionId: SessionId;\n}',
+    declaration: 'export interface ScheduleDeliveryReceipt {\n    readonly scheduledAt: string;\n    readonly deliveredAt: string;\n    readonly messageId: MessageId;\n    readonly targetSessionId: SessionId;\n    readonly missedFrom?: string;\n}',
   },
   {
     name: 'ScheduleDeliveryRecord',
@@ -12769,6 +12880,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SystemMessage',
     declaration: 'export interface SystemMessage extends MessageBase {\n    readonly role: \'system\';\n    readonly source: MessageSourceMap[\'system-prompt\'];\n}',
+  },
+  {
+    name: 'SystemNotification',
+    declaration: 'export interface SystemNotification {\n    readonly title: string;\n    readonly body: string;\n}',
   },
   {
     name: 'SystemPrompt',

@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/account/bob-notify/README.md
+/:
+  en: 5f92368c2dc15caa
+  zh: 2bbe87dfc82b6aa7
+/deepseek-ai-dsh-bob-notify:
+  en: 89beafaf92f98102
+  zh: d0b82f1831db711d
+/deepseek-ai-dsh-bob-notify/summary:
+  en: 8c378f954c872226
+  zh: 12ab7e3b33a2c9c0
+/deepseek-ai-dsh-bob-notify/table-of-contents:
+  en: d5135af02ac605f3
+  zh: 8920cf3664d72499
+/deepseek-ai-dsh-bob-notify/use-this-package:
+  en: 5fb361ac1a55e921
+  zh: daebfc54f32cc382
+/deepseek-ai-dsh-bob-notify/system-notifications:
+  en: 69dcecc549adc059
+  zh: b77ac6535e51f9f6
+/deepseek-ai-dsh-bob-notify/group-robots:
+  en: aaccce8b3b55fada
+  zh: 8ce4649403997014
+/deepseek-ai-dsh-bob-notify/stop-from-dingtalk:
+  en: b14dfd0fdb1fe668
+  zh: cf8fb4e2a8bb1783
+/deepseek-ai-dsh-bob-notify/the-settings:
+  en: ad4bf0721158d76a
+  zh: b78ada6ae7959ba1
+/deepseek-ai-dsh-bob-notify/model-experience:
+  en: 69a9d8f01b41b97b
+  zh: e5d9bc259edaa8b2
+/deepseek-ai-dsh-bob-notify/model-experience/kv-cache-effect:
+  en: ca3015e252db0114
+  zh: 4bc2f564df7095eb
+/deepseek-ai-dsh-bob-notify/known-limitations-and-deferred-work:
+  en: 4aa0d75c824b4b96
+  zh: e76d237ef1d69f0d
+/deepseek-ai-dsh-bob-notify/known-limitations-and-deferred-work/dev-note:
+  en: 2ae067aa448eebd4
+  zh: 94689164a122f7c0

@@ -319,6 +319,68 @@ Types: [Session](session.zh.md)
 
 Source: [`packages/account/bob-memory/src/index.ts`](../../packages/account/bob-memory/src/index.ts)
 
+<a id="ctxbobnotify--bobnotifyservice"></a>
+
+### `ctx.bobNotify` — `BobNotifyService`
+
+Notifications, robot messages, and remote stop.
+
+```ts cordis-catalog
+/**
+ * Answer one robot message: list the running tasks, stop all of them, or stop one by its number in the list.
+ * @param message - the message text.
+ * @returns the reply.
+ */
+async answer(message: string): Promise<string>
+
+/**
+ * List the saved group robots.
+ * @returns each robot without its address or secret.
+ * @throws {RemoteError} `bobNotify/owner-only` for a caller that is not the owner.
+ */
+@Remote async imTargets(): Promise<BobNotifyImTarget[]>
+
+/**
+ * Save a group robot.
+ * @param input - its platform, webhook address, and optional signing secret.
+ * @returns the saved robot, or `invalid` when the address is not a webhook of that platform.
+ * @throws {RemoteError} `bobNotify/owner-only` for a caller that is not the owner, `bobNotify/invalid` for a malformed input.
+ */
+@Remote async addImTarget(input: BobNotifyImTargetInput): Promise<BobNotifyImSaved>
+
+/**
+ * Remove a group robot.
+ * @param id - the robot's identity.
+ * @throws {RemoteError} `bobNotify/owner-only` for a caller that is not the owner.
+ */
+@Remote async removeImTarget(id: string): Promise<void>
+
+/**
+ * Send a test message to a group robot.
+ * @param id - the robot's identity.
+ * @returns whether the robot accepted it, or `missing` for a robot that is not saved.
+ * @throws {RemoteError} `bobNotify/owner-only` for a caller that is not the owner.
+ */
+@Remote async testImTarget(id: string): Promise<BobNotifyImSent>
+
+/**
+ * Read the DingTalk robot that takes stop commands.
+ * @returns its connection state and client ID.
+ * @throws {RemoteError} `bobNotify/owner-only` for a caller that is not the owner.
+ */
+@Remote async remoteStop(): Promise<BobNotifyRemoteStop>
+
+/**
+ * Save or remove the DingTalk robot that takes stop commands, and connect it.
+ * @param input - the application's credentials, or null to remove them.
+ * @returns the robot's state after the change.
+ * @throws {RemoteError} `bobNotify/owner-only` for a caller that is not the owner, `bobNotify/invalid` for a malformed input.
+ */
+@Remote async setRemoteStop(input: BobNotifyRemoteStopInput | null): Promise<BobNotifyRemoteStop>
+```
+
+Source: [`packages/account/bob-notify/src/index.ts`](../../packages/account/bob-notify/src/index.ts)
+
 <a id="ctxbobskills--bobskillsservice"></a>
 
 ### `ctx.bobSkills` — `BobSkillsService`
@@ -680,6 +742,23 @@ async authorize(request: DeepSeekAuthRequest, signal?: AbortSignal): Promise<Dee
 ```
 
 Source: [`packages/account/deepseek-auth/src/index.ts`](../../packages/account/deepseek-auth/src/index.ts)
+
+<a id="ctxsystemnotifier--systemnotifier"></a>
+
+### `ctx.systemNotifier` — `SystemNotifier`
+
+Shows system notifications; the Desktop Host provides it as `ctx.systemNotifier`.
+
+```ts cordis-catalog
+/**
+ * Show one notification unless the application's window is in front.
+ * @param notification - title and text.
+ * @returns whether it was shown.
+ */
+notify(notification: SystemNotification): Promise<boolean>
+```
+
+Source: [`packages/account/bob-notify/src/types.ts`](../../packages/account/bob-notify/src/types.ts)
 
 <a id="deepseek-account-events"></a>
 

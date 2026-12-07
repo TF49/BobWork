@@ -36,6 +36,7 @@ const EXECUTABLE_SOURCE_ALLOWLIST = new Map<string, string>([
   ['apps/desktop/scripts/logged-notarytool.mjs', 'build-only notarization logging wrapper'],
   ['packages/account/bob-acceptance/tests/fixtures/driver.ts', 'test-only subprocess driver'],
   ['packages/account/bob-memory/tests/fixtures/driver.ts', 'test-only subprocess driver'],
+  ['packages/account/bob-notify/tests/fixtures/driver.ts', 'test-only subprocess driver'],
   ['packages/account/bob-skills/tests/fixtures/driver.ts', 'test-only subprocess driver'],
   ['packages/account/bob-usage/tests/fixtures/driver.ts', 'test-only subprocess driver'],
   ['packages/context/time-context/tests/fixtures/driver.ts', 'test-only subprocess driver'],

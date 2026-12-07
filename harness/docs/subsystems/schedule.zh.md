@@ -124,7 +124,7 @@ Remote 路由提供 `create`、`list`、`catalog`、`view`、`history`、`edit`�
 <a id="saved-delivery-records"></a>
 ## 已保存投递记录
 
-回执记录 `scheduledAt`、`deliveredAt`、`messageId` 和 `targetSessionId`；它确认持久 Session 收件箱写入，而非模型完成。定时投递的回执 `scheduledAt` 是所投递发生时点的目标时间。手动与 source 投递的该字段是在目标解析后、入队前采样的时间，而非任务已存发生时点。`deliveredAt` 在 Session 持久化确认后采样。已保存记录还可在 `prompt` 字段携带任务已存指令快照；该值是投递时的 `task.record.prompt`，不是完整已发送消息，且不包含投递时追加的 framing 与 source 数据。旧回执缺少目标 id 时，在任何重新指定目标的编辑之前使用已解析的可复用目标，因此后续目标不会重写其历史。 回执既没有显式目的地也没有已知复用目标时，拒绝解码；新默认预留不能证明历史目的地。
+回执记录 `scheduledAt`、`deliveredAt`、`messageId` 和 `targetSessionId`；它确认持久 Session 收件箱写入，而非模型完成。定时投递的回执 `scheduledAt` 是所投递发生时点的目标时间。手动与 source 投递的该字段是在目标解析后、入队前采样的时间，而非任务已存发生时点。`deliveredAt` 在 Session 持久化确认后采样。已保存记录还可在 `prompt` 字段携带任务已存指令快照；该值是投递时的 `task.record.prompt`，不是完整已发送消息，且不包含投递时追加的 framing 与 source 数据。旧回执缺少目标 id 时，在任何重新指定目标的编辑之前使用已解析的可复用目标，因此后续目标不会重写其历史。 回执既没有显式目的地也没有已知复用目标时，拒绝解码；新默认预留不能证明历史目的地。任务已存的发生时点早于所投递的发生时点时，定时回执带有 `missedFrom`：该时点及其后、`scheduledAt` 之前的每个时点都没有投递，例如宿主当时没有运行，或上一次投递仍占用复用目标。自动化任务页面把这样的记录标为未执行，并把 `deliveredAt` 比 `scheduledAt` 晚五分钟以上的记录标为延迟执行。
 
 新任务从已知的空历史开始。旧行没有 `deliveryHistory` 时，暴露其最新回执（如有），并设置 `earlierRecordsUnavailable: true`；不会编造丢失的历史或指令快照。省略的 `earlierRecordsPruned` 读为 false。消息 id 重复，或最新保存记录与 `lastDelivery` 不一致，均拒绝解码。
 
@@ -133,7 +133,7 @@ Remote 路由提供 `create`、`list`、`catalog`、`view`、`history`、`edit`�
 <a id="host-delivery"></a>
 ## 宿主投递
 
-一个 Host 定时器驱动活动任务。运行时与管理写入共用一个 FIFO。已有和预留 Session 通过 `schedule/resolve-agent` 解析，由嵌入环境拥有激活，已注入的 Web 控制器作为后备。复用 Session 的任务占用执行槽，直到目标 Agent 空闲；期间发生的时点会合并。`new` 目标允许多个执行并行。到期且投向相同已有 Session 的重复记录共享一条消息；`after` 和 `at` 单独投递。
+一个 Host 定时器驱动活动任务。运行时与管理写入共用一个 FIFO。已有和预留 Session 通过 `schedule/resolve-agent` 解析，由嵌入环境拥有激活，已注入的 Web 控制器作为后备。复用 Session 的任务占用执行槽，直到目标 Agent 空闲；期间发生的时点会合并。`new` 目标允许多个执行并行。到期且投向相同已有 Session 的重复记录共享一条消息；`after` 和 `at` 单独投递。定时投递未被确认时发出 `schedule/delivery-failed`，带上这些任务的 id、标题和失败消息；任务仍然到期。
 
 定时、手动与 source 投递共用单任务 60 秒最小间隔。`newSessionIntervalSeconds` 可为 `new` 目标提高间隔，最多一周。任务已存发生时点保持间隔时，下界从最新回执的 `scheduledAt` 计算；否则从上次确认计算，因此投递延迟不会改变重复计划。手动或 source 投递可以延迟下一次定时投递，但不改变其已存发生时点。读取仅在适用时暴露 `executionActive` 和 `deliveryFloorEndsAt`。
 
@@ -308,6 +308,24 @@ Durable task set changed; clients refetch global task and Session-active catalog
  * @mode emit
  */
 'schedule/changed'(): void
+```
+
+Source: [`packages/schedule/schedule/src/types.ts`](../../packages/schedule/schedule/src/types.ts)
+
+<a id="scheduledelivery-failed--emit"></a>
+
+#### `schedule/delivery-failed` — emit
+
+A timed delivery was not acknowledged. The tasks stay stored and due, without a retry timer, until a later management change, wake, or restart drives them again.
+
+```ts cordis-catalog
+/**
+ * A timed delivery was not acknowledged. The tasks stay stored and due, without a retry timer, until a later
+ * management change, wake, or restart drives them again.
+ * @mode emit
+ * @param failure - the tasks of the delivery and the failure's message.
+ */
+'schedule/delivery-failed'(failure: ScheduleDeliveryFailure): void
 ```
 
 Source: [`packages/schedule/schedule/src/types.ts`](../../packages/schedule/schedule/src/types.ts)

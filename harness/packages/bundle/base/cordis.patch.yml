@@ -165,6 +165,13 @@
     - id: bob-acceptance
       name: '@deepseek-ai/dsh-bob-acceptance'
 
+    # Notifications: a system notification when a long task finishes or fails and when a scheduled task fails or does
+    # not run; the results and failures of scheduled tasks sent to the WeCom, Feishu, and DingTalk group robots saved
+    # in the Notifications settings; and a DingTalk robot that lists and stops running tasks. Its `taskDone` and
+    # `scheduleFailures` fields are the Notifications switches.
+    - id: bob-notify
+      name: '@deepseek-ai/dsh-bob-notify'
+
     # Skills of Bob Work: the skills it ships and the Bob API site's signed catalog, installed into `$DSH_HOME/skills`
     # where the skill loader finds them; the `/save-skill` command; and submissions to the site's catalog. The site's
     # catalog is read only once `catalogKeys` holds the public key it is signed with.

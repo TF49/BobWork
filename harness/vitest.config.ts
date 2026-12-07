@@ -209,6 +209,7 @@ const liveshareRemoteBuild = fileURLToPath(new URL('./packages/experimental/live
 const chatImportRemoteBuild = fileURLToPath(new URL('./packages/experimental/deepseek-chat-import/lib/typert.remote-client.js', import.meta.url))
 const bobMemoryRemoteBuild = fileURLToPath(new URL('./packages/account/bob-memory/lib/typert.remote-client.js', import.meta.url))
 const bobUsageRemoteBuild = fileURLToPath(new URL('./packages/account/bob-usage/lib/typert.remote-client.js', import.meta.url))
+const bobNotifyRemoteBuild = fileURLToPath(new URL('./packages/account/bob-notify/lib/typert.remote-client.js', import.meta.url))
 const bobSkillsRemoteBuild = fileURLToPath(new URL('./packages/account/bob-skills/lib/typert.remote-client.js', import.meta.url))
 const hmrRemoteBuild = fileURLToPath(new URL('./packages/client/hmr/lib/typert.remote-client.js', import.meta.url))
 const connectorsRemoteBuild = fileURLToPath(new URL('./packages/experimental/client-ui-connectors/lib/typert.remote-client.js', import.meta.url))
@@ -227,6 +228,9 @@ const generatedRemoteAliases = {
   },
   ...existsSync(bobUsageRemoteBuild) ? {} : {
     '@deepseek-ai/dsh-bob-usage/remote': fileURLToPath(new URL('./packages/account/bob-usage/tests/generated-remote-stub.ts', import.meta.url)),
+  },
+  ...existsSync(bobNotifyRemoteBuild) ? {} : {
+    '@deepseek-ai/dsh-bob-notify/remote': fileURLToPath(new URL('./packages/account/bob-notify/tests/generated-remote-stub.ts', import.meta.url)),
   },
   ...existsSync(bobSkillsRemoteBuild) ? {} : {
     '@deepseek-ai/dsh-bob-skills/remote': fileURLToPath(new URL('./packages/account/bob-skills/tests/generated-remote-stub.ts', import.meta.url)),

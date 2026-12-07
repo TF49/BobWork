@@ -581,7 +581,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Credential seam',
     mode: 'seam',
     implementations: ['credentials-local'],
-    consumers: ['api-settings-controller', 'deepseek-auth', 'llm-pi-ai'],
+    consumers: ['api-settings-controller', 'bob-notify', 'deepseek-auth', 'llm-pi-ai'],
     note: 'Configuration carries references to secrets; providers own the values. Consumers resolve per operation, so a rotated credential reaches the very next request; the settings controller exposes value-free views and write-only storage.',
   },
   {
@@ -601,6 +601,23 @@ const SERVICE_ROLES: ServiceRole[] = [
     implementations: [],
     consumers: [],
     note: 'Memories of each project directory stay as Markdown files on this computer; the service declares the memory tools, adds the memory index before steps, reviews finished turns in the background, and serves the owner-only memory list behind the Session panel section.',
+  },
+  {
+    key: 'bobNotify',
+    pkg: 'bob-notify',
+    title: 'Bob Work notifications',
+    mode: 'service',
+    implementations: [],
+    consumers: [],
+    note: 'The Host follows committed turns and failed scheduled deliveries, shows system notifications through systemNotifier, sends scheduled-task results to the saved group robots, and stops running Agents on commands from a DingTalk robot; the Notifications settings read it through owner-only Remote methods.',
+  },
+  {
+    key: 'systemNotifier',
+    pkg: 'bob-notify',
+    title: 'System notification seam',
+    mode: 'seam',
+    consumers: ['bob-notify'],
+    note: 'An application that can show system notifications, such as Desktop Host, provides it; bob-notify reports finished, failed, and missed tasks through it and shows nothing without a provider.',
   },
   {
     key: 'bobSkills',

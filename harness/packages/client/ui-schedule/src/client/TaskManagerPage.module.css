@@ -1228,6 +1228,30 @@
   font-weight: 500;
 }
 
+/* Skipped and late runs read as notes under the occurrence time. */
+.deliveryMissed,
+.deliveryLate {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.deliveryMissed {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--dsw-alias-state-warn-label);
+}
+
+.deliveryMissedGlyph {
+  flex: none;
+  margin-top: 3px;
+}
+
+.deliveryLate {
+  color: var(--dsw-alias-label-tertiary);
+}
+
 /* Instruction text sits in the row's text column at the mock's 13px/22px and
    shows two lines until its toggle expands it. */
 .savedPrompt {

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Schedule sends instructions at a chosen time or on a repeating schedule. Ask an Agent to create and manage tasks, or use the Automation tasks page. Deliver to an existing conversation, create one conversation and reuse it, or create a new conversation for each run. Tasks survive restarts, but the Host must be running to deliver them. After a restart, a recurring task sends only its latest missed occurrence.
+Schedule sends instructions at a chosen time or on a repeating schedule. Ask an Agent to create and manage tasks, or use the Automation tasks page. Deliver to an existing conversation, create one conversation and reuse it, or create a new conversation for each run. Tasks survive restarts, but the Host must be running to deliver them. After a restart, a recurring task sends only its latest missed occurrence, and its delivery record marks the earlier ones as not run.
 
 ## Table of Contents
 
@@ -337,7 +337,7 @@ Notices append at the next step boundary and preserve the existing request prefi
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The Host must be running. Failed restore, creation, enqueue, or writes retain the task and warn; there is no retry loop. A later management change, wake, or restart can retry it.
+- The Host must be running. Failed restore, creation, enqueue, or writes retain the task and warn, and a failed timed delivery emits `schedule/delivery-failed`; there is no retry loop. A later management change, wake, or restart can retry it.
 - Session flush and task acknowledgment are separate commits, so delivery is at least once. Graceful Agent disposal can discard queued input after a receipt was saved; receipts establish inbox persistence, not execution.
 - Deletion removes saved task history and stops future delivery, retaining Sessions and messages. Session-log reminders require explicit recreation; missing historical instruction snapshots and timestamps cannot be recovered.
 - Management is Host-wide, without task-level authorization. The model tool layer refuses delegated callers; Schedule refuses delegated Session targets. Reads and deletion remain available for unavailable targets.

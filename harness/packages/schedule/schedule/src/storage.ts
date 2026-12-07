@@ -34,6 +34,7 @@ const deliveryReceiptSchema = z.object({
   deliveredAt: instantSchema,
   messageId: messageIdSchema,
   targetSessionId: sessionIdSchema.optional(),
+  missedFrom: instantSchema.exactOptional(),
 }).strict()
 
 const deliveryHistorySchema = z.object({

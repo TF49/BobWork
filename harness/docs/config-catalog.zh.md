@@ -684,6 +684,41 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-memory -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-notify -->
+<a id="deepseek-aidsh-bob-notify"></a>
+
+## `@deepseek-ai/dsh-bob-notify`
+
+- `inject`: `credentials`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/account/bob-notify/src/index.ts:37`](../packages/account/bob-notify/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the notifications. */
+export interface Config {
+  /** Whether a long task that finished or failed shows a system notification; the settings switch edits it. */
+  taskDone: Volatile<boolean>
+  /** Whether a scheduled task that failed or did not run shows a system notification; the settings switch edits it. */
+  scheduleFailures: Volatile<boolean>
+  /** Milliseconds a turn must last before its end shows a system notification. */
+  longTaskMs: number
+  /** Language of notifications, robot messages, and stop-command replies. */
+  language: NotifyLanguage
+  /** Most characters of the agent's last text in the message of a finished scheduled task. */
+  maxReportChars: number
+  /** Time limit of each robot request, in milliseconds. */
+  requestTimeoutMs: number
+  /** Address of DingTalk's Stream mode connection-open API. */
+  dingtalkGateway: string
+  /** Delay before a closed or failed DingTalk connection is opened again, in milliseconds. */
+  reconnectMs: number
+}
+
+/** Languages of the Host's text. */
+export type NotifyLanguage = 'zh' | 'en'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-notify -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-skills -->
 <a id="deepseek-aidsh-bob-skills"></a>
 

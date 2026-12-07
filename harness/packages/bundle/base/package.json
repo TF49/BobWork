@@ -63,6 +63,7 @@
     "@deepseek-ai/dsh-bob-account": "workspace:*",
     "@deepseek-ai/dsh-bob-image": "workspace:*",
     "@deepseek-ai/dsh-bob-memory": "workspace:*",
+    "@deepseek-ai/dsh-bob-notify": "workspace:*",
     "@deepseek-ai/dsh-bob-skills": "workspace:*",
     "@deepseek-ai/dsh-bob-usage": "workspace:*",
     "@deepseek-ai/dsh-local-log": "workspace:*",

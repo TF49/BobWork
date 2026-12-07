@@ -50,7 +50,7 @@ async function setup(tasks: ScheduleTask[], options: Parameters<typeof harness>[
 function task(rule: ScheduleRecord): ScheduleTask {
   return boundTask(ORIGINAL, rule)
 }
-type Delivery = Pick<ScheduleDeliveryReceipt, 'scheduledAt' | 'deliveredAt' | 'messageId'>
+type Delivery = Pick<ScheduleDeliveryReceipt, 'scheduledAt' | 'deliveredAt' | 'messageId' | 'missedFrom'>
 /** Stored task after deliveries to the original Session; its history keeps each delivery with the rule's prompt. */
 function delivered(rule: ScheduleRecord, status: ScheduleTask['status'], deliveries: readonly Delivery[]): ScheduleTask {
   const receipts = deliveries.map(delivery => ({ ...delivery, targetSessionId: ORIGINAL }))
@@ -302,11 +302,14 @@ describe('Host Schedule timer', () => {
   it('keeps a failed enqueue without a retry timer', async () => {
     const tasks = [task(createAfterScheduleRecord(brandString<ScheduleId>('failed'), 'Retry on restart', 1, Date.now() - 2000, 'Retry on restart'))]
     const test = await setup(tasks)
+    const failed = vi.fn()
+    test.ctx.on('schedule/delivery-failed', failed)
     test.followup.mockImplementation(() => { throw new Error('unavailable') })
     test.runtime.requestDrive()
     await vi.advanceTimersByTimeAsync(0)
     expect(test.commit).not.toHaveBeenCalled()
     expect(tasks).toHaveLength(1)
+    expect(failed).toHaveBeenCalledExactlyOnceWith({ tasks: [{ id: 'failed', title: 'Retry on restart' }], message: 'unavailable' })
     await vi.advanceTimersByTimeAsync(86_400_000)
     expect(test.followup).toHaveBeenCalledTimes(1)
   })
@@ -314,7 +317,8 @@ describe('Host Schedule timer', () => {
   it('keeps the task when Session durability fails after enqueue', async () => {
     const tasks = [task(createAfterScheduleRecord(brandString<ScheduleId>('uncertain'), 'Uncertain', 1, Date.now() - 2000, 'Uncertain'))]
     const test = await setup(tasks)
-    test.flush.mockRejectedValue(new Error('disk failure'))
+    test.flush.mockRejectedValue('disk failure')
+    test.ctx.on('schedule/delivery-failed', () => { throw new Error('listener failed') })
     test.runtime.requestDrive()
     await vi.advanceTimersByTimeAsync(0)
     expect(test.followup).toHaveBeenCalledTimes(1)
@@ -425,15 +429,15 @@ describe('Schedule dispatch failures and concurrent changes', () => {
     expect(records.slice(0, 3).map(item => item.lastDelivery)).toEqual([
       {
         scheduledAt: '2026-09-16T00:00:00.000Z', deliveredAt: '2026-09-16T00:00:00.000Z',
-        messageId: firstMessage!.id, targetSessionId: ORIGINAL,
+        messageId: firstMessage!.id, targetSessionId: ORIGINAL, missedFrom: '2026-09-15T23:50:00.000Z',
       },
       {
         scheduledAt: '2026-09-15T23:59:00.000Z', deliveredAt: '2026-09-16T00:00:00.000Z',
-        messageId: firstMessage!.id, targetSessionId: ORIGINAL,
+        messageId: firstMessage!.id, targetSessionId: ORIGINAL, missedFrom: '2026-09-15T23:39:00.000Z',
       },
       {
         scheduledAt: '2026-09-16T00:00:00.000Z', deliveredAt: '2026-09-16T00:00:00.000Z',
-        messageId: otherMessage.id, targetSessionId: brandString<SessionId>('other'),
+        messageId: otherMessage.id, targetSessionId: brandString<SessionId>('other'), missedFrom: '2026-09-15T23:50:00.000Z',
       },
     ])
     expect(otherMessage.id).not.toBe(firstMessage!.id)
@@ -461,9 +465,11 @@ describe('Schedule dispatch failures and concurrent changes', () => {
     expect(records).toEqual([
       delivered({ ...daily, scheduledAt: '2026-09-16T23:59:00.000Z' }, 'active', [{
         scheduledAt: '2026-09-15T23:59:00.000Z', deliveredAt: '2026-09-16T00:00:00.000Z', messageId: message.id,
+        missedFrom: '2026-09-13T23:59:00.000Z',
       }]),
       delivered({ ...every, scheduledAt: '2026-09-16T00:05:00.000Z' }, 'active', [{
         scheduledAt: '2026-09-16T00:00:00.000Z', deliveredAt: '2026-09-16T00:00:00.000Z', messageId: message.id,
+        missedFrom: '2026-09-15T23:50:00.000Z',
       }]),
     ])
   })
@@ -613,7 +619,7 @@ describe('Schedule dispatch failures and concurrent changes', () => {
     expect(test.commit).toHaveBeenCalledTimes(1)
     expect(records).toEqual([delivered({ ...rule, scheduledAt: '9999-12-31T23:59:59.999Z' }, 'ended', [{
       scheduledAt: '9999-12-31T23:59:59.999Z', deliveredAt: '9999-12-31T23:59:59.999Z',
-      messageId: test.followup.mock.calls[0]![0].id,
+      messageId: test.followup.mock.calls[0]![0].id, missedFrom: '9999-12-31T23:54:59.999Z',
     }])])
     expect(vi.getTimerCount()).toBe(0)
   })
@@ -631,7 +637,7 @@ describe('Schedule dispatch failures and concurrent changes', () => {
     expect(test.commit).toHaveBeenCalledTimes(1)
     expect(records).toEqual([delivered({ ...record, scheduledAt: '9999-12-31T23:59:59.999Z' }, 'ended', [{
       scheduledAt: '9999-12-31T23:59:59.999Z', deliveredAt: '9999-12-31T23:59:59.999Z',
-      messageId: test.followup.mock.calls[0]![0].id,
+      messageId: test.followup.mock.calls[0]![0].id, missedFrom: '9999-12-29T23:59:59.999Z',
     }])])
     expect(vi.getTimerCount()).toBe(0)
     test.runtime.requestDrive()

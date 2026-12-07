@@ -1,6 +1,10 @@
-/** The Desktop Host provides the platform trash by asking Main over the child-process channel and settling with its reply. */
+/**
+ * The Desktop Host provides the platform trash and system notifications by asking Main over the child-process channel
+ * and settling with its reply.
+ */
 import { EventEmitter } from 'node:events'
 import { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-bob-notify/types'
 import type {} from '@deepseek-ai/dsh-fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DesktopShellHostMessage } from '../src/types.ts'
@@ -42,4 +46,16 @@ it('moves a file into the trash through Main and fails with Main’s error', asy
   const refused = ctx.fsTrash.trash('/work/locked')
   events.emit('message', { type: 'desktop-shell', requestId: 2, error: 'refused' })
   await expect(refused).rejects.toThrow('refused')
+})
+
+it('shows a notification through Main and reports whether Main showed it', async () => {
+  await ctx.plugin(plugin)
+  const shown = ctx.systemNotifier.notify({ title: 'Done', body: 'Report' })
+  await vi.waitFor(() => { expect(sent).toHaveLength(1) })
+  expect(sent[0]).toEqual({ type: 'desktop-shell', requestId: 1, request: { op: 'notify', title: 'Done', body: 'Report' } })
+  events.emit('message', { type: 'desktop-shell', requestId: 1, value: true })
+  await expect(shown).resolves.toBe(true)
+  const skipped = ctx.systemNotifier.notify({ title: 'Done', body: '' })
+  events.emit('message', { type: 'desktop-shell', requestId: 2, value: false })
+  await expect(skipped).resolves.toBe(false)
 })
