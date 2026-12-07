@@ -113,6 +113,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
 
   'packages/account/deepseek-auth': { kind: 'none', reason: 'Request authentication releases HTTP headers to Host plugins and registers no model context or tools.' },
   'packages/account/bob-account': { kind: 'none', reason: 'Account sign-in and key binding register no model context or tools; the session and the key affect HTTP authentication only.' },
+  'packages/account/bob-skills': { kind: 'indirect', reason: 'Installed skills reach the model through the skill loader and dsh-tool-skill, which also renders the user-invoked save-skill instructions.' },
   'packages/account/bob-usage': { kind: 'none', reason: 'Usage reads, task costs and spending caps register no model context or tools; a step stopped at a cap sends no request.' },
   'packages/account/deepseek-account': { kind: 'none', reason: 'Account authorization registers no model context or tools; credentials affect HTTP authentication only.' },
   'packages/client/ui-settings-account': { kind: 'none', reason: 'Account authorization registers no model context or tools; credentials affect HTTP authentication only.' },

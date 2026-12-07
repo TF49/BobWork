@@ -80,6 +80,8 @@ The session is stored in the `bob-account/session` credential record: the access
 
 `usageContext()` and `readUsage(path, query, signal)` serve [`bob-usage`](../bob-usage/README.md). The first gives the site origin, the name and id of the model key, the currency, the quota units per US dollar, the yuan rate, and each model's price, or `signed-out` or `unavailable`. The second sends one GET with the session's access token to `/api/log/self`, `/api/log/self/stat`, `/api/log/self/export`, `/api/data/self`, or `/api/data/self/daily` and returns the HTTP status, the JSON body, and for an `application/x-ndjson` answer its JSON lines, skipping a line that does not parse; a request without a session answers `signed-out`, and a request the site does not answer answers `unavailable`. Neither returns the token or a cookie.
 
+`skillRequest(request, signal)` serves [`bob-skills`](../bob-skills/README.md) with the session's access token. It reads the skill catalog at `/api/skills/catalog`, the user's submissions at `/api/skills/submissions/self`, or a package at a path under `/api/skills/packages/<id>/<version>`, or posts a submission form to `/api/skills/submissions`. It returns the HTTP status and the JSON body. A package is read as bytes up to the caller's limit; a longer one is cancelled and answers `too-large`. A request without a session answers `signed-out`, and a request the site does not answer answers `unavailable`. A package path outside that pattern throws before any request, and the method never returns the token or a cookie.
+
 `signOut()` tells the site (`POST /api/user/auth/logout`, 5 second timeout), then removes the local session, the stored key, and the model routes whether or not the site answered. It publishes `deepseek-account/signed-out` and cancels Agents running on a Bob route. The key stays on the site and the next sign-in on this installation reuses it.
 
 <a id="model-key-and-model-routes"></a>
@@ -130,7 +132,7 @@ The service writes sign-in, session, key, and model-access steps to the Host log
 <a id="testing-against-a-local-site"></a>
 ## Testing against a local site
 
-`tests/fixtures/mock-bob-site.mjs` is a loopback stand-in for the site: sign-in settings, the slider puzzle with the site's movement rules and proof of work, password encryption, the second step, refresh with cookie rotation, key management with groups, the model list of each group with the context window and answer limit of three models, streaming answers on all three model protocols, and image generation and editing. Each model answer carries an `X-Oneapi-Request-Id` header and adds a billed log at the model's and the key group's ratios, which the request log, its sum, its NDJSON export, and the hourly and daily usage endpoints read. A chat-completions request whose latest user text asks for images is answered with a scripted conversation: a call of `generate_images`, then the saved files shown as Markdown images. Text with “生图” asks for one image, text with “批量” or a count such as “3张” for a batch of up to four, and text with “改图”, “修改”, or “换成” for an edit of the image attached to that message, or else of the latest saved image of the conversation.
+`tests/fixtures/mock-bob-site.mjs` is a loopback stand-in for the site: sign-in settings, the slider puzzle with the site's movement rules and proof of work, password encryption, the second step, refresh with cookie rotation, key management with groups, the model list of each group with the context window and answer limit of three models, streaming answers on all three model protocols, and image generation and editing. Each model answer carries an `X-Oneapi-Request-Id` header and adds a billed log at the model's and the key group's ratios, which the request log, its sum, its NDJSON export, and the hourly and daily usage endpoints read. It serves a skill catalog of three skills signed with the test key in `tests/fixtures/mock-skill-key.json`, their packages, and submissions kept in memory. A chat-completions request whose latest user text asks for images is answered with a scripted conversation: a call of `generate_images`, then the saved files shown as Markdown images. Text with “生图” asks for one image, text with “批量” or a count such as “3张” for a batch of up to four, and text with “改图”, “修改”, or “换成” for an edit of the image attached to that message, or else of the latest saved image of the conversation.
 
 ```sh
 node packages/account/bob-account/tests/fixtures/mock-bob-site.mjs 8799
@@ -153,6 +155,7 @@ Its test accounts and their password are constants at the top of the file. Use a
 | `MOCK_SEED_LOGS=<n>` | The first test account starts with `n` billed requests over the last ten days, half of them with the key Bob Work creates. |
 | `MOCK_NO_EXPORT=1` | `GET /api/log/self/export` answers 403, as on a site where the administrator turned export off. |
 | `MOCK_NO_DAILY=1` | `GET /api/data/self/daily` answers 404, as on a site without that endpoint. |
+| `MOCK_SKILLS=off` | `GET /api/skills/catalog` answers 404, as on a site without the skill catalog. |
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -171,7 +174,7 @@ No model request prefix changes.
 - Site requests send no `Accept-Language`, so a `rejected` message arrives in the site's default language.
 - `getBalance()` reports the account quota from `GET /api/user/self`; [`bob-usage`](../bob-usage/README.md) reads the request log and daily usage.
 - `getNotifications()` always returns null; Bob API publishes no account notifications.
-- The package has no unit tests of the service itself; `tests/models.spec.ts` covers route selection, `tests/pow.spec.ts` the proof of work, and `tests/expiry-hold.spec.ts` the steps held while the session is expired, `tests/pricing.spec.ts` the price of each model, `tests/nodes.spec.ts` the nodes the site lists, and `tests/http.spec.ts` how site answers, NDJSON lines, and `Retry-After` are read. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site, and the prices through the desktop app against the production site.
+- The package has no unit tests of the service itself; `tests/models.spec.ts` covers route selection, `tests/pow.spec.ts` the proof of work, and `tests/expiry-hold.spec.ts` the steps held while the session is expired, `tests/pricing.spec.ts` the price of each model, `tests/nodes.spec.ts` the nodes the site lists, and `tests/http.spec.ts` how site answers, NDJSON lines, `Retry-After`, and bodies capped at a byte limit are read; `tests/bob-skills.e2e.ts` of `bob-skills` exercises the skill requests against the mock site. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site, and the prices through the desktop app against the production site.
 - `listKeys()` stops after 1000 keys and reports `truncated`.
 
 <a id="dev-note"></a>

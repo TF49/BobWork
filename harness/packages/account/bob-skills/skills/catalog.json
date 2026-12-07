@@ -1,0 +1,6 @@
+[
+  { "id": "bob-weekly-report", "title": "周报 / 日报整理", "summary": "把零散的工作记录整理成一份条理清楚的周报或日报。", "category": "办公", "tags": ["周报", "日报", "工作汇报"], "version": "1.0.0" },
+  { "id": "bob-meeting-minutes", "title": "会议纪要", "summary": "把会议记录提炼成结论、待办事项和未决问题。", "category": "办公", "tags": ["会议", "待办整理", "要点提炼"], "version": "1.0.0" },
+  { "id": "bob-code-review", "title": "代码审查", "summary": "按固定清单检查代码改动，按严重程度列出问题。", "category": "编程", "tags": ["代码质量", "提交前检查", "排查隐患"], "version": "1.0.0" },
+  { "id": "bob-commit-message", "title": "提交说明", "summary": "根据当前改动写出规范的 Git 提交说明。", "category": "编程", "tags": ["Git", "提交规范", "写说明"], "version": "1.0.0" }
+]

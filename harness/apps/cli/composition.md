@@ -64,6 +64,8 @@ flowchart LR
   cfg --> plugin_dsh_base_bob_memory
   plugin_dsh_base_bob_usage["bob-usage<br/>@deepseek-ai/dsh-bob-usage"]
   cfg --> plugin_dsh_base_bob_usage
+  plugin_dsh_base_bob_skills["bob-skills<br/>@deepseek-ai/dsh-bob-skills"]
+  cfg --> plugin_dsh_base_bob_skills
   plugin_dsh_base_deepseek_auth["deepseek-auth<br/>@deepseek-ai/dsh-deepseek-auth"]
   cfg --> plugin_dsh_base_deepseek_auth
   plugin_dsh_base_credentials["credentials<br/>@deepseek-ai/dsh-credentials-local"]
@@ -252,6 +254,7 @@ flowchart LR
 | `bob-image` | `@deepseek-ai/dsh-bob-image` |
 | `bob-memory` | `@deepseek-ai/dsh-bob-memory` |
 | `bob-usage` | `@deepseek-ai/dsh-bob-usage` |
+| `bob-skills` | `@deepseek-ai/dsh-bob-skills` |
 | `deepseek-auth` | `@deepseek-ai/dsh-deepseek-auth` |
 | `credentials` | `@deepseek-ai/dsh-credentials-local` |
 | `llm-pi-ai` | `@deepseek-ai/dsh-llm-pi-ai` |

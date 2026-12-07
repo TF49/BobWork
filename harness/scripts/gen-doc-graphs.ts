@@ -590,8 +590,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Bob API account',
     mode: 'service',
     implementations: [],
-    consumers: ['bob-image', 'bob-usage'],
-    note: 'The Host signs in to Bob API with a password, renews the session, and prepares the model key and model routes; image generation asks it for the key of each request, the usage service reads the account\'s usage with the session, and UI consumers receive state without credentials.',
+    consumers: ['bob-image', 'bob-skills', 'bob-usage'],
+    note: 'The Host signs in to Bob API with a password, renews the session, and prepares the model key and model routes; image generation asks it for the key of each request, the usage service reads the account\'s usage and the skills service reads the skill catalog and sends submissions with the session, and UI consumers receive state without credentials.',
   },
   {
     key: 'bobMemory',
@@ -601,6 +601,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     implementations: [],
     consumers: [],
     note: 'Memories of each project directory stay as Markdown files on this computer; the service declares the memory tools, adds the memory index before steps, reviews finished turns in the background, and serves the owner-only memory list behind the Session panel section.',
+  },
+  {
+    key: 'bobSkills',
+    pkg: 'bob-skills',
+    title: 'Bob Work skills',
+    mode: 'service',
+    implementations: [],
+    consumers: [],
+    note: 'The Host lists the shipped skills and the site\'s signed skill catalog, verifies each package against its signed digest, installs, updates and removes marked copies in the skills directory the skill loader scans, registers the user-only save-skill skill, and submits the user\'s own skills; the Skills panel reads it through owner-only Remote methods.',
   },
   {
     key: 'bobUsage',

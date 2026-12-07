@@ -197,6 +197,33 @@ export interface BobApiNodeList {
 /** Account paths the usage plugin may read with the sign-in session; every one is a read. */
 export type BobUsagePath = '/api/log/self' | '/api/log/self/stat' | '/api/log/self/export' | '/api/data/self' | '/api/data/self/daily'
 
+/**
+ * A request of the skills plugin to one of the site's skill paths: the signed catalog, one page of the user's own
+ * submissions, a package download of at most `maxBytes` from a catalog path `/api/skills/packages/<id>/<version>`,
+ * or a new submission as a multipart form.
+ */
+export type BobSkillRequest =
+  | { readonly kind: 'catalog' }
+  | { readonly kind: 'submissions'; readonly page: number }
+  | { readonly kind: 'package'; readonly path: string; readonly maxBytes: number }
+  | { readonly kind: 'submit'; readonly form: FormData }
+
+/** Outcome of one skill request: the site's answer, or why no request was made or answered. */
+export type BobSkillRead =
+  | {
+    readonly status: 'answered'
+    /** HTTP status. */
+    readonly httpStatus: number
+    /** Parsed JSON body; absent for a package download, and when it was empty or not JSON. */
+    readonly body: unknown
+    /** The package's bytes, for a 2xx package download. */
+    readonly bytes?: Uint8Array
+  }
+  | { readonly status: 'signed-out' }
+  | { readonly status: 'unavailable' }
+  /** A package download whose body was longer than its `maxBytes`. */
+  | { readonly status: 'too-large' }
+
 /** Outcome of one usage read: the site's answer, or why no request was made or answered. */
 export type BobUsageRead =
   | {

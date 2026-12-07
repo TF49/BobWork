@@ -61,6 +61,10 @@
 - id: bob-usage
   disabled: true
 
+# The skills plugin reads the account plugin disabled above.
+- id: bob-skills
+  disabled: true
+
 # A one-shot job reports through its own output and keeps no local log.
 - id: local-log
   disabled: true

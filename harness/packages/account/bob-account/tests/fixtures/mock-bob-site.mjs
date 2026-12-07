@@ -4,7 +4,8 @@
  * session renewal and sign-out), key management, the model listing, three model protocols that answer with
  * a fixed sentence, and image generation with a scripted conversation that calls it. Each model answer carries an
  * `X-Oneapi-Request-Id` header and adds a billed log, which the usage endpoints (request log, its sum and NDJSON
- * export, hourly and daily usage) read.
+ * export, hourly and daily usage) read. The skill catalog lists three skills signed with the test key in
+ * `mock-skill-key.json`, serves their packages, and takes submissions, which stay pending.
  *
  * Usage: node mock-bob-site.mjs [port]            (default 8799, loopback only)
  * Point a development build at it with
@@ -14,8 +15,9 @@
  *   demo / bob-work-test          signs in directly
  *   demo2fa / bob-work-test       asks for the second step; the code is 246810
  */
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { constants, createHash, generateKeyPairSync, privateDecrypt, randomBytes, randomInt } from 'node:crypto'
+import { constants, createHash, createPrivateKey, generateKeyPairSync, privateDecrypt, randomBytes, randomInt, sign } from 'node:crypto'
 import { crc32, deflateSync } from 'node:zlib'
 
 const port = Number(process.argv[2] ?? 8799)
@@ -105,6 +107,70 @@ for (let index = 0; index < Number(process.env.MOCK_SEED_LOGS ?? 0); index++) {
   bill({ user: 'demo', name, group: 'default' }, model, 1_000 + index * 37, 200 + index * 11, now() - Math.floor((index * 86_400 * 10) / Math.max(1, Number(process.env.MOCK_SEED_LOGS))))
 }
 logs.sort((left, right) => left.created_at - right.created_at)
+
+// Skills: each package is a zip of stored entries; the catalog is the manifest text and its Ed25519 signature.
+const SKILL_KEY = JSON.parse(readFileSync(new URL('./mock-skill-key.json', import.meta.url), 'utf8'))
+const skillSigner = createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(SKILL_KEY.seed, 'base64')]), format: 'der', type: 'pkcs8' })
+
+function zip(files) {
+  const locals = []
+  const centrals = []
+  let offset = 0
+  for (const [name, content] of Object.entries(files)) {
+    const data = Buffer.from(content)
+    const path = Buffer.from(name)
+    const sum = crc32(data)
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x0800, 6)
+    local.writeUInt32LE(sum, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(path.length, 26)
+    const central = Buffer.alloc(46)
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(0x0800, 8)
+    central.writeUInt32LE(sum, 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24); central.writeUInt16LE(path.length, 28)
+    central.writeUInt32LE(offset, 42)
+    locals.push(local, path, data)
+    centrals.push(central, path)
+    offset += 30 + path.length + data.length
+  }
+  const directory = Buffer.concat(centrals)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 8); end.writeUInt16LE(Object.keys(files).length, 10)
+  end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16)
+  return Buffer.concat([...locals, directory, end])
+}
+
+const SKILL_RELEASES = [
+  {
+    id: 'bob-data-cleaner', title: '表格数据清洗', summary: '找出表格里的重复、缺失和格式不一致，给出清洗后的版本。', category: '数据', tags: ['表格', 'Excel', '数据清洗'], version: '1.1.0',
+    files: {
+      'SKILL.md': '---\nname: bob-data-cleaner\ndescription: 清洗表格数据：去重、补缺、统一格式。当用户给出 CSV 或 Excel 并说「清洗一下」「去重」「整理这个表」时使用。\n---\n\n# 表格数据清洗\n\n1. 先运行 `scripts/clean.py <文件>` 统计重复行和空值。\n2. 列出问题，说明每类问题的处理方式。\n3. 输出清洗后的文件，并附上改动摘要。\n',
+      'scripts/clean.py': '#!/usr/bin/env python3\nimport csv, sys\nrows = list(csv.reader(open(sys.argv[1], encoding="utf-8")))\nprint(f"rows={len(rows)} duplicates={len(rows) - len(set(map(tuple, rows)))}")\n',
+    },
+  },
+  {
+    id: 'bob-ppt-outline', title: 'PPT 大纲', summary: '把一个主题或一份材料整理成可以直接做幻灯片的大纲。', category: '办公', tags: ['PPT', '汇报', '大纲'], version: '1.0.0',
+    files: {
+      'SKILL.md': '---\nname: bob-ppt-outline\ndescription: 把主题或材料整理成幻灯片大纲。当用户说「做个 PPT」「列一下汇报大纲」「这份材料怎么讲」时使用。\n---\n\n# PPT 大纲\n\n按 `references/structure.md` 的结构，每页给出标题、三到五个要点和建议的配图。\n',
+      'references/structure.md': '# 结构\n\n封面、背景、问题、方案、计划、总结。\n',
+    },
+  },
+  {
+    id: 'bob-weekly-report', title: '周报 / 日报整理', summary: '把零散的工作记录整理成一份条理清楚的周报或日报。', category: '办公', tags: ['周报', '日报', '工作汇报'], version: '1.1.0',
+    files: {
+      'SKILL.md': '---\nname: bob-weekly-report\ndescription: 把零散的工作记录整理成一份周报或日报。当用户说「写周报」「写日报」「整理本周工作」时使用。\n---\n\n# 周报 / 日报整理\n\n按「本周完成、进行中、下周计划、需要支持」四部分整理，每条一句话，带上数字。\n',
+    },
+  },
+].map((release) => {
+  const data = zip(release.files)
+  return { ...release, data, sha256: createHash('sha256').update(data).digest('hex') }
+})
+const skillManifest = JSON.stringify({
+  version: 1, issued_at: Math.floor(Date.now() / 1000),
+  skills: SKILL_RELEASES.map(({ id, title, summary, category, tags, version, sha256, data }) => ({
+    id, title, summary, category, tags, version, sha256, size: data.length, url: `/api/skills/packages/${id}/${version}`,
+  })),
+})
+const skillSignature = sign(null, Buffer.from(skillManifest), skillSigner).toString('base64')
+const skillSubmissions = [] // { id, user, ...view }
 
 function cookies(request) {
   const jar = {}
@@ -447,6 +513,45 @@ const server = createServer(async (request, response) => {
     if (request.method === 'POST' && path === '/api/user/auth/logout') {
       sessions.delete(jar.new_api_refresh)
       return send(response, 200, { success: true, message: '' }, { 'set-cookie': 'new_api_refresh=; Path=/api/user/auth; Max-Age=0' })
+    }
+    if (path.startsWith('/api/skills/')) {
+      const username = bearerUser(request)
+      if (username === undefined) return send(response, 401, { success: false, message: 'unauthorized' })
+      if (request.method === 'GET' && path === '/api/skills/catalog') {
+        if (process.env.MOCK_SKILLS === 'off') return send(response, 404, { success: false, message: 'not found' })
+        return send(response, 200, { success: true, message: '', data: { manifest: skillManifest, signature: skillSignature, key_id: SKILL_KEY.keyId } })
+      }
+      const download = /^\/api\/skills\/packages\/([^/]+)\/([^/]+)$/.exec(path)
+      if (request.method === 'GET' && download !== null) {
+        const release = SKILL_RELEASES.find(item => item.id === download[1] && item.version === download[2])
+        if (release === undefined) return send(response, 404, { success: false, message: 'not found' })
+        response.writeHead(200, { 'content-type': 'application/zip', 'content-length': String(release.data.length) })
+        return response.end(release.data)
+      }
+      if (request.method === 'POST' && path === '/api/skills/submissions') {
+        const chunks = []
+        for await (const chunk of request) chunks.push(chunk)
+        const form = await new Response(Buffer.concat(chunks), { headers: { 'content-type': String(request.headers['content-type'] ?? '') } }).formData()
+        const file = form.get('file')
+        const title = String(form.get('title') ?? '').trim()
+        if (typeof file === 'string' || file === null || title === '') return send(response, 200, { success: false, message: '请选择技能包并填写标题' })
+        const data = Buffer.from(await file.arrayBuffer())
+        const view = {
+          id: skillSubmissions.length + 1, user_id: USERS[username].id, username, title, summary: String(form.get('summary') ?? ''),
+          category: String(form.get('category') ?? ''), tags: form.getAll('tags').flatMap(value => String(value).split(',')).filter(Boolean),
+          skill_id: String(form.get('skill_id') ?? ''), version: String(form.get('version') || '1.0.0'), skill_name: String(form.get('skill_id') ?? ''),
+          skill_description: '', sha256: createHash('sha256').update(data).digest('hex'), size: data.length, file_count: 1, has_scripts: false,
+          status: 'pending', reject_reason: '', reviewed_at: 0, created_at: now(),
+        }
+        skillSubmissions.push(view)
+        console.log(`[mock-bob-site] skill submission ${String(view.id)} "${title}" (${String(data.length)} bytes)`)
+        return send(response, 200, { success: true, message: '', data: view })
+      }
+      if (request.method === 'GET' && path === '/api/skills/submissions/self') {
+        const items = skillSubmissions.filter(item => item.username === username).reverse()
+        return send(response, 200, { success: true, message: '', data: { page: 1, page_size: 100, total: items.length, items } })
+      }
+      return send(response, 404, { success: false, message: 'not found' })
     }
     if (path.startsWith('/api/user/') || path.startsWith('/api/token/') || path.startsWith('/api/log/') || path.startsWith('/api/data/')) {
       const username = bearerUser(request)

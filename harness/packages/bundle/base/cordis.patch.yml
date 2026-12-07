@@ -159,6 +159,16 @@
       config:
         root: !!js dshPath('data', 'bob-usage')
 
+    # Skills of Bob Work: the skills it ships and the Bob API site's signed catalog, installed into `$DSH_HOME/skills`
+    # where the skill loader finds them; the `/save-skill` command; and submissions to the site's catalog. The site's
+    # catalog is read only once `catalogKeys` holds the public key it is signed with.
+    - id: bob-skills
+      name: '@deepseek-ai/dsh-bob-skills'
+      config:
+        skillsRoot: !!js dshPath('skills')
+        root: !!js dshPath('data', 'bob-skills')
+        bundledDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-bob-skills/package.json')), 'skills')
+
     # DeepSeek model routes and web providers ask this service for the API key or the account sign-in of each request.
     - id: deepseek-auth
       name: '@deepseek-ai/dsh-deepseek-auth'

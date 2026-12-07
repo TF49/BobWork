@@ -514,7 +514,7 @@ export type Config = LocalConfig
 ## `@deepseek-ai/dsh-bob-account`
 
 - `inject`: `credentials`
-- `source`: [`packages/account/bob-account/src/index.ts:149`](../packages/account/bob-account/src/index.ts)
+- `source`: [`packages/account/bob-account/src/index.ts:152`](../packages/account/bob-account/src/index.ts)
 
 ```ts config-catalog
 /** Deployment choices of the account service. */
@@ -639,6 +639,37 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-memory -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-skills -->
+<a id="deepseek-aidsh-bob-skills"></a>
+
+## `@deepseek-ai/dsh-bob-skills`
+
+- `inject`: `bobAccount` · `skills`
+- `source`: [`packages/account/bob-skills/src/index.ts:46`](../packages/account/bob-skills/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the skills service. */
+export interface Config {
+  /** Absolute directory the skill loader scans; skills are installed into it. */
+  skillsRoot: string
+  /** Absolute directory of staging, backups and the highest catalog version seen, on the file system of `skillsRoot`. */
+  root: string
+  /** Absolute directory of the shipped skills: `catalog.json` and one directory per skill. */
+  bundledDir: string
+  /** Public keys that may sign the site's catalog: key id to base64 raw Ed25519 public key. */
+  catalogKeys: Record<string, string>
+  /** Milliseconds a read of the site's catalog is reused. */
+  catalogMaxAgeMs: number
+  /** Most bytes of one package zip. */
+  maxPackageBytes: number
+  /** Most files of one skill. */
+  maxEntries: number
+  /** Most bytes of all files of one skill. */
+  maxUnpackedBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-skills -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-usage -->
 <a id="deepseek-aidsh-bob-usage"></a>

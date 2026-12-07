@@ -47,7 +47,7 @@ import type { BobModelPrice, BobPricing } from './pricing.ts'
 import type {
   BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaVerification, BobErrorCode, BobFailure, BobKeyList, BobKeySummary,
   BobApiNodeList, BobLoginOptions, BobModelAccess, BobModelAccessReason, BobSignInResult, BobUsageContext, BobUsagePath,
-  BobUsageRead,
+  BobUsageRead, BobSkillRead, BobSkillRequest,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -79,6 +79,9 @@ const SITE_SETTINGS_MAX_AGE_MS = 600_000
 const PRICING_MAX_AGE_MS = 600_000
 /** Deadline of the sign-out request; local sign-out never waits longer for the site. */
 const LOGOUT_TIMEOUT_MS = 5_000
+/** Site paths of skill packages, as the signed catalog lists them. */
+const SKILL_PACKAGE_PATH = /^\/api\/skills\/packages\/[a-z0-9][a-z0-9-]{0,63}\/[0-9A-Za-z.+-]{1,64}$/
+
 /** The only account paths {@link BobAccount.readUsage} sends; each is a read of the signed-in user's own usage. */
 const USAGE_PATHS: ReadonlySet<string> = new Set<BobUsagePath>([
   '/api/log/self', '/api/log/self/stat', '/api/log/self/export', '/api/data/self', '/api/data/self/daily',
@@ -536,6 +539,37 @@ export class BobAccount extends TypertRemoteService {
       const response = await this.authed('GET', target, { repeatable: true, ...signal === undefined ? {} : { signal } })
       if (typeof response === 'string') return { status: response }
       return { status: 'answered', httpStatus: response.status, body: response.body, ...response.lines === undefined ? {} : { lines: response.lines } }
+    } catch (error) {
+      if (error instanceof BobTransportError) return { status: 'unavailable' }
+      throw error
+    }
+  }
+
+  /**
+   * Send one request of the skills plugin with the sign-in session. Only the skill paths are sent: the catalog, the
+   * user's own submissions, a package path of the catalog's form, and a new submission, which is never repeated.
+   * @param request - what to send.
+   * @param signal - cancellation.
+   * @returns the site's answer, or why there was none.
+   * @throws {Error} for a package path that is not of the catalog's form.
+   */
+  async skillRequest(request: BobSkillRequest, signal?: AbortSignal): Promise<BobSkillRead> {
+    if (request.kind === 'package' && !SKILL_PACKAGE_PATH.test(request.path)) {
+      throw new Error(`bob-account: ${request.path} is not a skill package path`)
+    }
+    const target = request.kind === 'catalog' ? '/api/skills/catalog'
+      : request.kind === 'submissions' ? `/api/skills/submissions/self?p=${String(request.page)}&page_size=100`
+        : request.kind === 'package' ? request.path : '/api/skills/submissions'
+    try {
+      const response = await this.authed(request.kind === 'submit' ? 'POST' : 'GET', target, {
+        repeatable: request.kind !== 'submit',
+        ...request.kind === 'submit' ? { body: request.form } : {},
+        ...request.kind === 'package' ? { maxBytes: request.maxBytes } : {},
+        ...signal === undefined ? {} : { signal },
+      })
+      if (typeof response === 'string') return { status: response }
+      if (response.tooLarge === true) return { status: 'too-large' }
+      return { status: 'answered', httpStatus: response.status, body: response.body, ...response.bytes === undefined ? {} : { bytes: response.bytes } }
     } catch (error) {
       if (error instanceof BobTransportError) return { status: 'unavailable' }
       throw error
@@ -1441,6 +1475,7 @@ export class BobAccount extends TypertRemoteService {
 
   private send(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, options: {
     jar?: CookieJar; bearer?: string; body?: unknown; headers?: Record<string, string>; timeout?: number; signal?: AbortSignal
+    maxBytes?: number
     /** Origin of a model API request; others go to the site. */
     origin?: string
   }): Promise<BobResponse> {
@@ -1466,13 +1501,14 @@ export class BobAccount extends TypertRemoteService {
    * the site reports the token expired; one that creates is never repeated.
    */
   private async authed(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string,
-    options: { body?: unknown; repeatable: boolean; signal?: AbortSignal }): Promise<BobResponse | AccessMiss> {
+    options: { body?: unknown; repeatable: boolean; signal?: AbortSignal; maxBytes?: number }): Promise<BobResponse | AccessMiss> {
     for (let round = 0; ; round++) {
       const access = await this.ensureAccess()
       if (typeof access === 'string') return access
       const response = await this.send(method, path, {
         bearer: access.token, ...options.body === undefined ? {} : { body: options.body },
         ...options.signal === undefined ? {} : { signal: options.signal },
+        ...options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes },
       })
       if (response.status !== 401 || round > 0 || !options.repeatable) return response
       if (this.access === access) this.access = undefined
@@ -1549,13 +1585,15 @@ export class BobAccount extends TypertRemoteService {
 
   private async displaySettings(): Promise<BobAccount['siteSettings']> {
     if (this.siteSettings !== undefined && Date.now() - this.siteSettings.at < SITE_SETTINGS_MAX_AGE_MS) return this.siteSettings
+    let response: BobResponse
     try {
-      const response = await this.send('GET', '/api/status', {})
-      const data: unknown = isRecord(response.body) ? response.body.data : undefined
-      if (succeeded(response) && isRecord(data)) this.rememberDisplaySettings(data)
+      response = await this.send('GET', '/api/status', {})
     } catch (_transport) {
       // The last settings, when any, still format the balance.
+      return this.siteSettings
     }
+    const data: unknown = isRecord(response.body) ? response.body.data : undefined
+    if (succeeded(response) && isRecord(data)) this.rememberDisplaySettings(data)
     return this.siteSettings
   }
 

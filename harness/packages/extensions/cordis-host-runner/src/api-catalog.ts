@@ -596,6 +596,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['{Error} for a path that is not a usage path.'],
       },
       {
+        signature: 'async skillRequest(request: BobSkillRequest, signal?: AbortSignal): Promise<BobSkillRead>',
+        description: 'Send one request of the skills plugin with the sign-in session. Only the skill paths are sent: the catalog, the user\'s own submissions, a package path of the catalog\'s form, and a new submission, which is never repeated.',
+        parameters: [{ name: 'request', description: 'what to send.' }, { name: 'signal', description: 'cancellation.' }],
+        returns: 'the site\'s answer, or why there was none.',
+        throws: ['{Error} for a package path that is not of the catalog\'s form.'],
+      },
+      {
         signature: 'async usageContext(): Promise<BobUsageContext | \'signed-out\' | \'unavailable\'>',
         description: 'What reading and pricing the account\'s usage needs: the key in use, the site\'s currency and model prices.',
         parameters: [],
@@ -789,6 +796,67 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Move a memory to the project\'s archive.',
         parameters: [{ name: 'directory', description: 'absolute project directory.' }, { name: 'id', description: 'the memory.' }, { name: 'signal', description: 'Client cancellation.' }],
         throws: ['{RemoteError} `bobMemory/rejected` with reason `MEMORY_NOT_FOUND` when no active memory has the id.'],
+      },
+    ],
+  },
+  {
+    key: 'bobSkills',
+    summary: 'The skill catalog, installs into the skills directory, and submissions.',
+    description: 'The skill catalog, installs into the skills directory, and submissions.',
+    methods: [
+      {
+        signature: 'readonly store: SkillStore',
+        description: 'The skills directory.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote async catalog(options: { readonly refresh: boolean }, signal: AbortSignal): Promise<BobSkillCatalog>',
+        description: 'List the catalog: shipped skills and the site\'s verified catalog, where a skill both list comes from the one of the higher version, each with its state in the skills directory.',
+        parameters: [{ name: 'options', description: '`refresh` reads the site\'s catalog again instead of reusing a recent read.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the catalog and how the site\'s catalog was read.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async preview(id: string, version: string, signal: AbortSignal): Promise<BobSkillPreview | BobSkillFailure>',
+        description: 'List what installing a catalog skill would write.',
+        parameters: [{ name: 'id', description: 'the skill id.' }, { name: 'version', description: 'the catalog version the caller saw.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'every file, marking the ones that could run, or why there is no preview.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id or version.'],
+      },
+      {
+        signature: '@Remote async installSkill(id: string, version: string, signal: AbortSignal): Promise<BobSkillInstalled | BobSkillFailure>',
+        description: 'Install a catalog skill, or update a copy Bob Work installed at an older version and nobody changed since. An entry Bob Work did not install, or one changed since install, is left as it is.',
+        parameters: [{ name: 'id', description: 'the skill id.' }, { name: 'version', description: 'the catalog version the caller previewed.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the installed entry, or why nothing was written.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id or version.'],
+      },
+      {
+        signature: '@Remote async removeSkill(id: string): Promise<BobSkillRemoved | BobSkillFailure>',
+        description: 'Remove a skill Bob Work installed by moving its directory into the backups, changed or not.',
+        parameters: [{ name: 'id', description: 'the skill id.' }],
+        returns: 'the backup path, or why nothing was moved.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id.'],
+      },
+      {
+        signature: '@Remote async userSkills(): Promise<BobUserSkills>',
+        description: 'List the skills the user owns in the skills directory, such as the ones `/save-skill` wrote.',
+        parameters: [],
+        returns: 'them by id.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async submit(input: BobSkillSubmissionInput, signal: AbortSignal): Promise<BobSkillSubmitted | BobSkillFailure>',
+        description: 'Submit a skill the user owns to the site\'s catalog for review: its files zipped, with what the user says about it.',
+        parameters: [{ name: 'input', description: 'the skill\'s directory name, title, summary, category and tags.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the submission, or why it was not made.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for malformed input.'],
+      },
+      {
+        signature: '@Remote async submissions(signal: AbortSignal): Promise<BobSkillSubmissions | BobSkillFailure>',
+        description: 'List the user\'s submissions, newest first.',
+        parameters: [{ name: 'signal', description: 'Client cancellation.' }],
+        returns: 'them, or why they could not be read.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner.'],
       },
     ],
   },
@@ -7725,6 +7793,74 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type BobSignInResult = {\n    readonly status: \'signed-in\';\n} | {\n    readonly status: \'two-factor\';\n    readonly expiresAt: number;\n} | {\n    readonly status: \'captcha-required\';\n} | BobFailure;',
   },
   {
+    name: 'BobSkillCatalog',
+    declaration: 'export interface BobSkillCatalog {\n    readonly status: \'listed\';\n    readonly skills: readonly BobSkillEntry[];\n    readonly online: BobSkillOnline;\n}',
+  },
+  {
+    name: 'BobSkillEntry',
+    declaration: 'export interface BobSkillEntry {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly category: string;\n    readonly tags: readonly string[];\n    readonly version: string;\n    readonly source: BobSkillSource;\n    readonly state: BobSkillState;\n    readonly installedVersion?: string;\n}',
+  },
+  {
+    name: 'BobSkillFailure',
+    declaration: 'export type BobSkillFailure = {\n    readonly status: \'signed-out\' | \'unavailable\' | \'unknown\' | \'conflict\' | \'modified\' | \'current\' | \'not-installed\' | \'too-large\';\n} | {\n    readonly status: \'refused\' | \'unverified\' | \'invalid\';\n    readonly message: string;\n};',
+  },
+  {
+    name: 'BobSkillFile',
+    declaration: 'export interface BobSkillFile {\n    readonly path: string;\n    readonly size: number;\n    readonly script: boolean;\n}',
+  },
+  {
+    name: 'BobSkillInstalled',
+    declaration: 'export interface BobSkillInstalled {\n    readonly status: \'installed\';\n    readonly entry: BobSkillEntry;\n}',
+  },
+  {
+    name: 'BobSkillOnline',
+    declaration: 'export type BobSkillOnline = {\n    readonly status: \'listed\';\n    readonly issuedAt: number;\n} | {\n    readonly status: \'signed-out\' | \'unavailable\';\n} | {\n    readonly status: \'missing\';\n} | {\n    readonly status: \'no-key\';\n} | {\n    readonly status: \'refused\' | \'unverified\';\n    readonly message: string;\n};',
+  },
+  {
+    name: 'BobSkillPreview',
+    declaration: 'export interface BobSkillPreview {\n    readonly status: \'previewed\';\n    readonly id: string;\n    readonly version: string;\n    readonly files: readonly BobSkillFile[];\n    readonly scripts: boolean;\n}',
+  },
+  {
+    name: 'BobSkillRead',
+    declaration: 'export type BobSkillRead = {\n    readonly status: \'answered\';\n    readonly httpStatus: number;\n    readonly body: unknown;\n    readonly bytes?: Uint8Array;\n} | {\n    readonly status: \'signed-out\';\n} | {\n    readonly status: \'unavailable\';\n} | {\n    readonly status: \'too-large\';\n};',
+  },
+  {
+    name: 'BobSkillRemoved',
+    declaration: 'export interface BobSkillRemoved {\n    readonly status: \'removed\';\n    readonly backup: string;\n}',
+  },
+  {
+    name: 'BobSkillRequest',
+    declaration: 'export type BobSkillRequest = {\n    readonly kind: \'catalog\';\n} | {\n    readonly kind: \'submissions\';\n    readonly page: number;\n} | {\n    readonly kind: \'package\';\n    readonly path: string;\n    readonly maxBytes: number;\n} | {\n    readonly kind: \'submit\';\n    readonly form: FormData;\n};',
+  },
+  {
+    name: 'BobSkillSource',
+    declaration: 'export type BobSkillSource = \'bundled\' | \'online\';',
+  },
+  {
+    name: 'BobSkillState',
+    declaration: 'export type BobSkillState = \'not-installed\' | \'installed\' | \'outdated\' | \'modified\' | \'conflict\';',
+  },
+  {
+    name: 'BobSkillSubmission',
+    declaration: 'export interface BobSkillSubmission {\n    readonly id: number;\n    readonly title: string;\n    readonly skillId: string;\n    readonly version: string;\n    readonly status: BobSkillSubmissionStatus;\n    readonly rejectReason?: string;\n    readonly createdAt: number;\n    readonly reviewedAt?: number;\n}',
+  },
+  {
+    name: 'BobSkillSubmissionInput',
+    declaration: 'export interface BobSkillSubmissionInput {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly category: string;\n    readonly tags: readonly string[];\n}',
+  },
+  {
+    name: 'BobSkillSubmissions',
+    declaration: 'export interface BobSkillSubmissions {\n    readonly status: \'listed\';\n    readonly submissions: readonly BobSkillSubmission[];\n}',
+  },
+  {
+    name: 'BobSkillSubmissionStatus',
+    declaration: 'export type BobSkillSubmissionStatus = \'pending\' | \'approved\' | \'rejected\';',
+  },
+  {
+    name: 'BobSkillSubmitted',
+    declaration: 'export interface BobSkillSubmitted {\n    readonly status: \'submitted\';\n    readonly submission: BobSkillSubmission;\n}',
+  },
+  {
     name: 'BobSpendingLimits',
     declaration: 'export interface BobSpendingLimits {\n    readonly task: number | null;\n    readonly daily: number | null;\n    readonly currency: BobUsageCurrency;\n}',
   },
@@ -7795,6 +7931,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BobUsageRead',
     declaration: 'export type BobUsageRead = {\n    readonly status: \'answered\';\n    readonly httpStatus: number;\n    readonly body: unknown;\n    readonly lines?: readonly unknown[];\n} | {\n    readonly status: \'signed-out\';\n} | {\n    readonly status: \'unavailable\';\n};',
+  },
+  {
+    name: 'BobUserSkill',
+    declaration: 'export interface BobUserSkill {\n    readonly id: string;\n    readonly name: string;\n    readonly description: string;\n    readonly files: number;\n    readonly bytes: number;\n    readonly path: string;\n}',
+  },
+  {
+    name: 'BobUserSkills',
+    declaration: 'export interface BobUserSkills {\n    readonly status: \'listed\';\n    readonly skills: readonly BobUserSkill[];\n}',
   },
   {
     name: 'BoxProps',
@@ -10377,6 +10521,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface OwnerShareView {\n    readonly shareId: string;\n    readonly sessionId: string;\n    readonly sessionIds: readonly string[];\n    readonly sessionTitle: string;\n    readonly link: string;\n    readonly createdAt: string;\n    readonly expiresAt?: string;\n    readonly allowsFork: boolean;\n    readonly sessionMode: \'view\' | \'write\';\n    readonly viewerPluginAccess?: ViewerPluginAccess;\n    readonly viewerPlugins: readonly ViewerPluginPolicy[];\n    readonly online: boolean;\n    readonly reconnectStopped?: boolean;\n    readonly access?: ShareAccess;\n}',
   },
   {
+    name: 'PackageLimits',
+    declaration: 'export interface PackageLimits {\n    readonly maxEntries: number;\n    readonly maxUnpackedBytes: number;\n}',
+  },
+  {
     name: 'PackageResult',
     declaration: 'export interface PackageResult {\n    exitCode: number;\n    output: string;\n    truncated: boolean;\n    logPath: string;\n    kind?: PluginInstallFailureKind;\n    timedOut?: boolean;\n    incompatible?: IncompatiblePlugin[];\n    unmet?: \'unexpected-package\' | \'not-bundle\';\n}',
   },
@@ -12141,6 +12289,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SkillEntry {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly modelInvocable: boolean;\n}',
   },
   {
+    name: 'SkillFiles',
+    declaration: 'export type SkillFiles = ReadonlyMap<string, Uint8Array>;',
+  },
+  {
     name: 'SkillInvocationPolicy',
     declaration: 'export interface SkillInvocationPolicy {\n    readonly modelInvocable: boolean;\n    readonly userInvocable: boolean;\n}',
   },
@@ -12179,6 +12331,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillSource',
     declaration: 'export type SkillSource = \'project-dsh\' | \'project-agents\' | \'runtime\' | \'user-dsh\' | \'user-agents\' | \'custom\' | \'bundled\' | (string & {});',
+  },
+  {
+    name: 'SkillStore',
+    declaration: 'export class SkillStore {\n    constructor(readonly skillsRoot: string, readonly dataRoot: string, private readonly limits: PackageLimits);\n    async inspect(id: string): Promise<Inspection>;\n    async install(id: string, version: string, files: SkillFiles, replace: boolean): Promise<void>;\n    async remove(id: string, now: Date): Promise<string>;\n    async userSkills(): Promise<BobUserSkill[]>;\n    async userSkill(id: string): Promise<BobUserSkill | undefined>;\n    async userFiles(id: string): Promise<Map<string, Uint8Array> | \'link\'>;\n}',
   },
   {
     name: 'SkillSummary',

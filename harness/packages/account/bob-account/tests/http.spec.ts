@@ -1,4 +1,4 @@
-/** One site request: JSON and newline-delimited JSON bodies, plain-text answers, and the retry delay. */
+/** One site request: JSON and newline-delimited JSON bodies, plain-text answers, the retry delay, and byte bodies up to a limit. */
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -13,10 +13,12 @@ afterEach(async () => {
   server = undefined
 })
 
-async function site(status: number, headers: Record<string, string>, body: string): Promise<string> {
+async function site(status: number, headers: Record<string, string>, body: string | readonly string[]): Promise<string> {
   server = createServer((_request, response) => {
     response.writeHead(status, headers)
-    response.end(body)
+    // Several parts go out as separate chunks of a body without a declared length.
+    for (const part of typeof body === 'string' ? [] : body) response.write(part)
+    response.end(typeof body === 'string' ? body : undefined)
   })
   await new Promise<void>((resolve) => { server?.listen(0, '127.0.0.1', resolve) })
   return `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`
@@ -39,5 +41,22 @@ describe('site requests', () => {
   it('keeps the status of an answer that is not JSON', async () => {
     const origin = await site(502, { 'content-type': 'text/html' }, '<h1>Bad gateway</h1>')
     expect(await bobRequest(origin, 'GET', '/api/log/self', options())).toEqual({ status: 502, body: undefined })
+  })
+
+  it('reads a body as bytes up to a limit, and stops at a longer one', async () => {
+    const zip = { 'content-type': 'application/zip' }
+    expect(await bobRequest(await site(200, zip, 'PK12'), 'GET', '/api/skills/packages/a/1.0.0', { ...options(), maxBytes: 4 }))
+      .toEqual({ status: 200, body: undefined, bytes: new TextEncoder().encode('PK12') })
+    expect(await bobRequest(await site(200, { ...zip, 'content-length': '5' }, 'PK123'), 'GET', '/p', { ...options(), maxBytes: 4 }))
+      .toEqual({ status: 200, body: undefined, tooLarge: true })
+    expect(await bobRequest(await site(200, zip, ['PK', '12', '3']), 'GET', '/p', { ...options(), maxBytes: 4 }))
+      .toEqual({ status: 200, body: undefined, tooLarge: true })
+    expect(await bobRequest(await site(204, {}, ''), 'GET', '/p', { ...options(), maxBytes: 4 }))
+      .toEqual({ status: 204, body: undefined, bytes: new Uint8Array() })
+  })
+
+  it('reads a refusal as JSON when a limit is set', async () => {
+    const origin = await site(404, { 'content-type': 'application/json' }, '{"success":false,"message":"gone"}')
+    expect(await bobRequest(origin, 'GET', '/p', { ...options(), maxBytes: 4 })).toEqual({ status: 404, body: { success: false, message: 'gone' } })
   })
 })

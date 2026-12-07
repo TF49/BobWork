@@ -67,6 +67,16 @@ Password sign-in, session renewal, model key and model routes of one Bob API acc
 async readUsage(path: BobUsagePath, query: Readonly<Record<string, string | number | undefined>>, signal?: AbortSignal): Promise<BobUsageRead>
 
 /**
+ * Send one request of the skills plugin with the sign-in session. Only the skill paths are sent: the catalog, the
+ * user's own submissions, a package path of the catalog's form, and a new submission, which is never repeated.
+ * @param request - what to send.
+ * @param signal - cancellation.
+ * @returns the site's answer, or why there was none.
+ * @throws {Error} for a package path that is not of the catalog's form.
+ */
+async skillRequest(request: BobSkillRequest, signal?: AbortSignal): Promise<BobSkillRead>
+
+/**
  * What reading and pricing the account's usage needs: the key in use, the site's currency and model prices.
  * @returns the context; `signed-out` without a session, `unavailable` while the site's display settings cannot be read.
  */
@@ -308,6 +318,81 @@ projectOf(session: Session): Promise<BobMemoryProject>
 Types: [Session](session.zh.md)
 
 Source: [`packages/account/bob-memory/src/index.ts`](../../packages/account/bob-memory/src/index.ts)
+
+<a id="ctxbobskills--bobskillsservice"></a>
+
+### `ctx.bobSkills` — `BobSkillsService`
+
+The skill catalog, installs into the skills directory, and submissions.
+
+```ts cordis-catalog
+/**
+ * List the catalog: shipped skills and the site's verified catalog, where a skill both list comes from the one of
+ * the higher version, each with its state in the skills directory.
+ * @param options - `refresh` reads the site's catalog again instead of reusing a recent read.
+ * @param signal - Client cancellation.
+ * @returns the catalog and how the site's catalog was read.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner.
+ */
+@Remote async catalog(options: { readonly refresh: boolean }, signal: AbortSignal): Promise<BobSkillCatalog>
+
+/**
+ * List what installing a catalog skill would write.
+ * @param id - the skill id.
+ * @param version - the catalog version the caller saw.
+ * @param signal - Client cancellation.
+ * @returns every file, marking the ones that could run, or why there is no preview.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed
+ * id or version.
+ */
+@Remote async preview(id: string, version: string, signal: AbortSignal): Promise<BobSkillPreview | BobSkillFailure>
+
+/**
+ * Install a catalog skill, or update a copy Bob Work installed at an older version and nobody changed since. An
+ * entry Bob Work did not install, or one changed since install, is left as it is.
+ * @param id - the skill id.
+ * @param version - the catalog version the caller previewed.
+ * @param signal - Client cancellation.
+ * @returns the installed entry, or why nothing was written.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed
+ * id or version.
+ */
+@Remote async installSkill(id: string, version: string, signal: AbortSignal): Promise<BobSkillInstalled | BobSkillFailure>
+
+/**
+ * Remove a skill Bob Work installed by moving its directory into the backups, changed or not.
+ * @param id - the skill id.
+ * @returns the backup path, or why nothing was moved.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id.
+ */
+@Remote async removeSkill(id: string): Promise<BobSkillRemoved | BobSkillFailure>
+
+/**
+ * List the skills the user owns in the skills directory, such as the ones `/save-skill` wrote.
+ * @returns them by id.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner.
+ */
+@Remote async userSkills(): Promise<BobUserSkills>
+
+/**
+ * Submit a skill the user owns to the site's catalog for review: its files zipped, with what the user says about it.
+ * @param input - the skill's directory name, title, summary, category and tags.
+ * @param signal - Client cancellation.
+ * @returns the submission, or why it was not made.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for malformed input.
+ */
+@Remote async submit(input: BobSkillSubmissionInput, signal: AbortSignal): Promise<BobSkillSubmitted | BobSkillFailure>
+
+/**
+ * List the user's submissions, newest first.
+ * @param signal - Client cancellation.
+ * @returns them, or why they could not be read.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner.
+ */
+@Remote async submissions(signal: AbortSignal): Promise<BobSkillSubmissions | BobSkillFailure>
+```
+
+Source: [`packages/account/bob-skills/src/index.ts`](../../packages/account/bob-skills/src/index.ts)
 
 <a id="ctxbobusage--bobusageservice"></a>
 

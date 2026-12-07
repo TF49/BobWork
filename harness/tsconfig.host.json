@@ -418,6 +418,7 @@
     { "path": "./packages/account/bob-account" },
     { "path": "./packages/account/bob-image" },
     { "path": "./packages/account/bob-memory/tsconfig.host.json" },
+    { "path": "./packages/account/bob-skills/tsconfig.host.json" },
     { "path": "./packages/account/bob-usage/tsconfig.host.json" },
     { "path": "./packages/account/deepseek-account" },
     { "path": "./packages/account/deepseek-auth" },
