@@ -1,0 +1,32 @@
+/** Acceptance card: a title row with the verdict, the summary or state, the findings, and the note. */
+.card { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin-top: 4px; padding: 10px 14px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; }
+.header { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.title { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.verdict, .result { flex: none; padding: 0 6px; border-radius: var(--dsw-radius-xs); font-size: 11px; line-height: 18px; white-space: nowrap; }
+.verdict[data-verdict='pass'], .result[data-result='met'] { background: var(--dsw-alias-state-success-tertiary); color: var(--dsw-alias-state-success-primary); }
+.verdict[data-verdict='partial'], .result[data-result='partial'] { background: var(--dsw-alias-state-warn-tertiary); color: var(--dsw-alias-state-warn-label); }
+.verdict[data-verdict='fail'], .result[data-result='unmet'] { background: var(--dsw-alias-state-error-secondary); color: var(--dsw-alias-state-error-primary); }
+.result[data-result='unknown'] { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-tertiary); }
+.text { margin: 0; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.text[data-muted] { color: var(--dsw-alias-label-tertiary); }
+.toggle { align-self: flex-start; margin: 0; padding: 2px 0; border: 0; background: transparent; color: var(--dsw-alias-label-tertiary); cursor: pointer; font: inherit; font-size: 12px; line-height: 18px; }
+@media (hover: hover) {
+  .toggle:hover { color: var(--dsw-alias-label-secondary); }
+}
+.toggle:focus-visible, .sourceLink:focus-visible { outline: none; border-radius: 4px; box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }
+.checks { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.check { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 8px; border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.checkHead { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.requirement { min-width: 0; overflow-wrap: anywhere; }
+.evidence { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 11px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
+.sourcesLabel { flex: none; }
+.source, .sourceLink { min-width: 0; font-family: var(--ds-font-family-code); font-size: 11px; overflow-wrap: anywhere; }
+.sourceLink { margin: 0; padding: 0; border: 0; background: transparent; color: var(--dsw-alias-state-business-primary); cursor: pointer; text-align: left; }
+@media (hover: hover) {
+  .sourceLink:hover { text-decoration: underline; }
+}
+@media (pointer: coarse) {
+  .toggle, .sourceLink { min-height: 44px; }
+}
+.note { margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 16px; }

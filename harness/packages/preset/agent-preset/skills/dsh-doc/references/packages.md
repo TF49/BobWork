@@ -8,9 +8,12 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@deepseek-ai/dsh-bob-acceptance` | yes | Delivery acceptance for Bob Work: after a turn delivers files, a separate model checks them against the request and the conversation shows its findings |
 | `@deepseek-ai/dsh-bob-account` | yes | Sign in to Bob API with a password, keep the session, and prepare the model key and model routes |
 | `@deepseek-ai/dsh-bob-image` | yes | Image generation through the Bob API model key: the image-generation skill and the generate_image tool |
 | `@deepseek-ai/dsh-bob-memory` | yes | Long-term memory for each project: memory files on this computer, memory tools, the memory index in each request, and a Memory section in the Session panel |
+| `@deepseek-ai/dsh-bob-skills` | yes | Bob Work skills: the catalog of bundled and signed online skills with install, update and removal, saving a task as a skill, and submitting a skill to the Bob API catalog |
+| `@deepseek-ai/dsh-bob-usage` | yes | Bob API usage: the account's request log, daily usage and CSV export, the cost of each task, and spending caps checked before each model step |
 | `@deepseek-ai/dsh-deepseek-account` | yes | Sign in to DeepSeek and manage account credentials and notifications |
 | `@deepseek-ai/dsh-deepseek-auth` | no | DeepSeek request authentication (ctx.deepseekAuth): choose between the API key and the account sign-in for one DeepSeek API request and release its headers |
 

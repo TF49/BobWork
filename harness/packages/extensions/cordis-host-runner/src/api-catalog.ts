@@ -931,6 +931,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the saved caps.',
         throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for caps that are not positive amounts of at most a million.'],
       },
+      {
+        signature: 'async allowsSpending(sessionId: SessionId, provider: string): Promise<boolean>',
+        description: 'Whether a request outside the agent loop, such as a background check, may spend under the caps. It never asks the user: a reached cap the user has not continued past for this task or today refuses the request.',
+        parameters: [{ name: 'sessionId', description: 'the conversation the request is made for; it counts toward that conversation\'s task.' }, { name: 'provider', description: 'the request\'s provider.' }],
+        returns: 'false when the provider is a Bob API route and spending reached a cap; otherwise true.',
+      },
     ],
   },
   {

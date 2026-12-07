@@ -508,6 +508,48 @@ export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bash-sandbox -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-acceptance -->
+<a id="deepseek-aidsh-bob-acceptance"></a>
+
+## `@deepseek-ai/dsh-bob-acceptance`
+
+- `inject`: `llm` · `workingDirectory`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/account/bob-acceptance/src/index.ts:43`](../packages/account/bob-acceptance/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the checks. */
+export interface Config {
+  /** Whether completed turns with delivered files are checked; the general settings switch edits it. */
+  enabled: Volatile<boolean>
+  /** Milliseconds after a completed turn before it is checked, so the turn's changed-file summary is recorded. */
+  delayMs: number
+  /** Most delivered files one check lists. */
+  maxFiles: number
+  /** Most bytes read of one delivered file. */
+  maxFileBytes: number
+  /** Most bytes read of all delivered files of one check. */
+  maxTotalBytes: number
+  /** Most characters kept of the request, of each earlier request, and of the agent's closing report. */
+  maxMessageChars: number
+  /** Most earlier user messages shown as context. */
+  maxEarlierRequests: number
+  /** Most requirements one answer lists. */
+  maxChecks: number
+  /** Most characters kept of the summary and of each text of a requirement. */
+  maxTextChars: number
+  /** Output-token cap of a check request. */
+  maxOutputTokens: number
+  /** Time limit of one check request, in milliseconds. */
+  timeoutMs: number
+  /** Provider of check requests; set together with `model`. Absent: the route of the Session's latest request. */
+  provider?: string
+  /** Model of check requests; set together with `provider`. */
+  model?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-acceptance -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-account -->
 <a id="deepseek-aidsh-bob-account"></a>
 

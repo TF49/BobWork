@@ -59,6 +59,7 @@
     "@deepseek-ai/dsh-compaction-tool-result-pruner": "workspace:*",
     "@deepseek-ai/dsh-config-editor": "workspace:*",
     "@deepseek-ai/dsh-credentials-local": "workspace:*",
+    "@deepseek-ai/dsh-bob-acceptance": "workspace:*",
     "@deepseek-ai/dsh-bob-account": "workspace:*",
     "@deepseek-ai/dsh-bob-image": "workspace:*",
     "@deepseek-ai/dsh-bob-memory": "workspace:*",

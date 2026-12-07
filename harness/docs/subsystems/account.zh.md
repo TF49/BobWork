@@ -480,6 +480,15 @@ async match(task: string): Promise<boolean>
  *   are not positive amounts of at most a million.
  */
 @Remote async setLimits(limits: BobSpendingLimits): Promise<BobSpendingLimits>
+
+/**
+ * Whether a request outside the agent loop, such as a background check, may spend under the caps. It never asks
+ * the user: a reached cap the user has not continued past for this task or today refuses the request.
+ * @param sessionId - the conversation the request is made for; it counts toward that conversation's task.
+ * @param provider - the request's provider.
+ * @returns false when the provider is a Bob API route and spending reached a cap; otherwise true.
+ */
+async allowsSpending(sessionId: SessionId, provider: string): Promise<boolean>
 ```
 
 Types: [SessionId](core.zh.md)

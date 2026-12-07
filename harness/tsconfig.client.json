@@ -169,6 +169,7 @@
     { "path": "./packages/client/ui-settings-web-search" },
     { "path": "./packages/client/ui-user-questions" },
     { "path": "./packages/client/ui-trajectory/tsconfig.client.json" },
+    { "path": "./packages/account/bob-acceptance/tsconfig.client.json" },
     { "path": "./packages/account/bob-memory/tsconfig.client.json" },
     { "path": "./packages/account/bob-skills/tsconfig.client.json" },
     { "path": "./packages/account/bob-usage/tsconfig.client.json" },

@@ -101,6 +101,13 @@ const headerSchema = (columns: number) => zod.array(zod.string().min(1).max(60))
 
 type Answer = { readonly data: unknown }
 
+/** A cap spending reached: which one, the amount spent in the caps' currency, and the caps. */
+interface ReachedCap {
+  readonly kind: CapKind
+  readonly spent: number
+  readonly limits: BobSpendingLimits
+}
+
 function header(headers: Readonly<Record<string, string>>, name: string): string | undefined {
   for (const [key, value] of Object.entries(headers)) if (key.toLowerCase() === name) return value
   return undefined
@@ -582,24 +589,47 @@ export default class BobUsageService extends TypertRemoteService {
     return tidy((counted === undefined ? 0 : amountOf(counted.quota, site)) + local)
   }
 
-  /** Whether a model step of a Bob API route may go on under the caps, asking the user when spending reached one. */
-  private async allowStep(agent: Agent, provider: string, signal: AbortSignal): Promise<boolean> {
-    if (!this.ctx.bobAccount.routeProviders.has(provider)) return true
+  /**
+   * Whether a request outside the agent loop, such as a background check, may spend under the caps. It never asks
+   * the user: a reached cap the user has not continued past for this task or today refuses the request.
+   * @param sessionId - the conversation the request is made for; it counts toward that conversation's task.
+   * @param provider - the request's provider.
+   * @returns false when the provider is a Bob API route and spending reached a cap; otherwise true.
+   */
+  async allowsSpending(sessionId: SessionId, provider: string): Promise<boolean> {
+    return await this.reachedCap(this.taskOf(sessionId), provider) === undefined
+  }
+
+  /**
+   * The first cap a request of `provider` for `task` would pass, unless the user continued past it; `only` limits the
+   * check to one cap.
+   */
+  private async reachedCap(task: SessionId, provider: string, only?: CapKind): Promise<ReachedCap | undefined> {
+    if (!this.ctx.bobAccount.routeProviders.has(provider)) return undefined
     const limits = await this.currentLimits()
-    if (limits.task === null && limits.daily === null) return true
+    if (limits.task === null && limits.daily === null) return undefined
     const site = await this.site()
-    if ('status' in site) return true
-    const task = this.taskOf(agent.session.header.id)
-    if (limits.task !== null && !this.continued.has(task)) {
+    if ('status' in site) return undefined
+    if (only !== 'daily' && limits.task !== null && !this.continued.has(task)) {
       const spent = convert(await this.taskSpent(task, site), site.currency, limits.currency, site.rate)
-      if (spent >= limits.task && !await this.askCap('task', spent, limits, agent, task, signal)) return false
+      if (spent >= limits.task) return { kind: 'task', spent, limits }
     }
-    const day = localMidnight(Date.now())
-    if (limits.daily !== null && this.dayContinued !== day) {
+    if (limits.daily !== null && this.dayContinued !== localMidnight(Date.now())) {
       const spent = convert(await this.todaySpent(site), site.currency, limits.currency, site.rate)
-      if (spent >= limits.daily && !await this.askCap('daily', spent, limits, agent, task, signal)) return false
+      if (spent >= limits.daily) return { kind: 'daily', spent, limits }
     }
-    return true
+    return undefined
+  }
+
+  /** Whether a model step of a Bob API route may go on under the caps, asking the user for each cap spending reached. */
+  private async allowStep(agent: Agent, provider: string, signal: AbortSignal): Promise<boolean> {
+    const task = this.taskOf(agent.session.header.id)
+    const first = await this.reachedCap(task, provider)
+    if (first === undefined) return true
+    if (!await this.askCap(first.kind, first.spent, first.limits, agent, task, signal)) return false
+    if (first.kind === 'daily') return true
+    const daily = await this.reachedCap(task, provider, 'daily')
+    return daily === undefined || await this.askCap(daily.kind, daily.spent, daily.limits, agent, task, signal)
   }
 
   private async askCap(kind: CapKind, spent: number, limits: BobSpendingLimits, agent: Agent, task: string,

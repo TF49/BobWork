@@ -617,8 +617,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Bob API usage',
     mode: 'service',
     implementations: [],
-    consumers: [],
-    note: 'The Host reads the account\'s request log and daily usage from Bob API, records each task\'s requests from the request ids in the answers and matches them with the log, and checks the spending caps before each model step of a Bob API route; the Usage panel and the Cost section read it through owner-only Remote methods.',
+    consumers: ['bob-acceptance'],
+    note: 'The Host reads the account\'s request log and daily usage from Bob API, records each task\'s requests from the request ids in the answers and matches them with the log, and checks the spending caps before each model step of a Bob API route; delivery checks ask it whether their request may spend, and the Usage panel and the Cost section read it through owner-only Remote methods.',
   },
   {
     key: 'deepseekAccount',

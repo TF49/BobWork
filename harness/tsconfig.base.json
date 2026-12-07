@@ -505,6 +505,8 @@
       // bare name; the browser half needs this explicit subpath for source-mode dynamic imports.
       "@deepseek-ai/dsh-session-log-export/client": ["./packages/session-query/session-log-export/src/client"],
       "@deepseek-ai/dsh-bob-account/types": ["./packages/account/bob-account/src/types.ts"],
+      "@deepseek-ai/dsh-bob-acceptance/client": ["./packages/account/bob-acceptance/src/client/index.ts"],
+      "@deepseek-ai/dsh-bob-acceptance/types": ["./packages/account/bob-acceptance/src/types.ts"],
       "@deepseek-ai/dsh-bob-memory/client": ["./packages/account/bob-memory/src/client/index.ts"],
       "@deepseek-ai/dsh-bob-memory/types": ["./packages/account/bob-memory/src/types.ts"],
       "@deepseek-ai/dsh-bob-skills/client": ["./packages/account/bob-skills/src/client/index.ts"],
@@ -542,6 +544,7 @@
       "@deepseek-ai/dsh-base": ["./packages/bundle/base/src"],
       "@deepseek-ai/dsh-bash-local": ["./packages/shell/bash-local/src"],
       "@deepseek-ai/dsh-bash-sandbox": ["./packages/shell/bash-sandbox/src"],
+      "@deepseek-ai/dsh-bob-acceptance": ["./packages/account/bob-acceptance/src"],
       "@deepseek-ai/dsh-bob-account": ["./packages/account/bob-account/src"],
       "@deepseek-ai/dsh-bob-image": ["./packages/account/bob-image/src"],
       "@deepseek-ai/dsh-bob-memory": ["./packages/account/bob-memory/src"],

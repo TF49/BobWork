@@ -762,6 +762,38 @@ describe('spending caps', () => {
     expect(cancelled.logs.warn).not.toHaveBeenCalledWith('bob-usage: the %s cap question failed: %s', 'task', expect.anything())
   })
 
+  it('asks about the daily cap after the user continued past the task cap', async () => {
+    const test = await setup(() => answered({}, 500), { script: [textResponse('one')], ask: () => Promise.resolve(answer([CAP_OPTIONS.continue])) })
+    const agent = await newAgent(test.ctx)
+    await test.ctx.bobUsage.setLimits({ task: 0.005, daily: 0.005, currency: 'CNY' })
+    await spend(test, agent, 'a')
+    await turn(agent)
+    expect(test.asked).toMatchObject([{ id: 'bob-usage-task-limit' }, { id: 'bob-usage-daily-limit' }])
+    expect(test.adapter.requests).toHaveLength(1)
+  })
+
+  it('tells a request outside the loop whether it may spend, without asking', async () => {
+    const test = await setup(() => answered({}, 500), { script: [textResponse('one')], ask: () => Promise.resolve(answer([CAP_OPTIONS.continue])) })
+    const agent = await newAgent(test.ctx)
+    const child = await newSubagent(test.ctx, agent)
+    const id = agent.session.header.id
+    expect(await test.ctx.bobUsage.allowsSpending(id, 'bob-test')).toBe(true)
+    await test.ctx.bobUsage.setLimits({ task: 0.005, daily: null, currency: 'CNY' })
+    expect(await test.ctx.bobUsage.allowsSpending(id, 'bob-test')).toBe(true)
+    await spend(test, agent, 'a')
+    expect(await test.ctx.bobUsage.allowsSpending(id, 'bob-test')).toBe(false)
+    expect(await test.ctx.bobUsage.allowsSpending(child.session.header.id, 'bob-test')).toBe(false)
+    expect(await test.ctx.bobUsage.allowsSpending(id, 'other')).toBe(true)
+    test.site.context = 'signed-out'
+    expect(await test.ctx.bobUsage.allowsSpending(id, 'bob-test')).toBe(true)
+    test.site.context = CONTEXT
+    await turn(agent)
+    expect(await test.ctx.bobUsage.allowsSpending(id, 'bob-test')).toBe(true)
+    await test.ctx.bobUsage.setLimits({ task: null, daily: 0.005, currency: 'CNY' })
+    expect(await test.ctx.bobUsage.allowsSpending(id, 'bob-test')).toBe(false)
+    expect(test.asked).toHaveLength(1)
+  })
+
   it('checks only Bob API routes without caps reached, signed in, and steps no other plugin refused', async () => {
     const test = await setup(undefined, { script: [textResponse('one'), textResponse('two'), textResponse('three')], ask: () => Promise.resolve(answer([CAP_OPTIONS.stop])) })
     const other = await newAgent(test.ctx, 'other')

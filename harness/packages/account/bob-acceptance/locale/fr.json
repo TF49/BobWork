@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Vérification de la livraison",
+    "description": "Après chaque tour qui produit des fichiers, un autre modèle vérifie de son côté si les livrables répondent à la demande et affiche dans la conversation ses constats et leurs sources."
+  }
+}

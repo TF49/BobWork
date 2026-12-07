@@ -159,6 +159,12 @@
       config:
         root: !!js dshPath('data', 'bob-usage')
 
+    # Delivery checks: after a turn delivers files, a separate request to the Session's model checks them against the
+    # user's request, recorded in the Session log and shown as a card under the turn. The request is counted in the
+    # task's cost and skipped once a spending cap is reached; its `enabled` field is the general Settings switch.
+    - id: bob-acceptance
+      name: '@deepseek-ai/dsh-bob-acceptance'
+
     # Skills of Bob Work: the skills it ships and the Bob API site's signed catalog, installed into `$DSH_HOME/skills`
     # where the skill loader finds them; the `/save-skill` command; and submissions to the site's catalog. The site's
     # catalog is read only once `catalogKeys` holds the public key it is signed with.

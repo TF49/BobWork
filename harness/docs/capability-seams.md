@@ -185,6 +185,7 @@ flowchart LR
   svc_bobMemory["ctx.bobMemory<br/>Project memory"]
   svc_bobSkills["ctx.bobSkills<br/>Bob Work skills"]
   svc_bobUsage["ctx.bobUsage<br/>Bob API usage"]
+  pkg_bob_acceptance["bob-acceptance"]
   pkg_deepseek_account["deepseek-account"]
   svc_deepseekAccount["ctx.deepseekAccount<br/>DeepSeek account"]
   pkg_llm_deepseek_account["llm-deepseek-account"]
@@ -591,6 +592,7 @@ flowchart LR
   svc_bobAccount --> pkg_bob_image
   svc_bobAccount --> pkg_bob_skills
   svc_bobAccount --> pkg_bob_usage
+  svc_bobUsage --> pkg_bob_acceptance
   svc_browserUse --> pkg_experimental_browser_use_chrome_devtools_mcp
   svc_browserUse --> pkg_experimental_browser_use_playwright_mcp
   svc_browserUse --> pkg_experimental_browser_use_stagehand_native
@@ -829,7 +831,7 @@ flowchart LR
 | `ctx.bobAccount` | `service` | [`bob-account`](../packages/account/bob-account) | - | [`bob-image`](../packages/account/bob-image), [`bob-skills`](../packages/account/bob-skills), [`bob-usage`](../packages/account/bob-usage) | - | The Host signs in to Bob API with a password, renews the session, and prepares the model key and model routes; image generation asks it for the key of each request, the usage service reads the account's usage and the skills service reads the skill catalog and sends submissions with the session, and UI consumers receive state without credentials. |
 | `ctx.bobMemory` | `service` | [`bob-memory`](../packages/account/bob-memory) | - | - | - | Memories of each project directory stay as Markdown files on this computer; the service declares the memory tools, adds the memory index before steps, reviews finished turns in the background, and serves the owner-only memory list behind the Session panel section. |
 | `ctx.bobSkills` | `service` | [`bob-skills`](../packages/account/bob-skills) | - | - | - | The Host lists the shipped skills and the site's signed skill catalog, verifies each package against its signed digest, installs, updates and removes marked copies in the skills directory the skill loader scans, registers the user-only save-skill skill, and submits the user's own skills; the Skills panel reads it through owner-only Remote methods. |
-| `ctx.bobUsage` | `service` | [`bob-usage`](../packages/account/bob-usage) | - | - | - | The Host reads the account's request log and daily usage from Bob API, records each task's requests from the request ids in the answers and matches them with the log, and checks the spending caps before each model step of a Bob API route; the Usage panel and the Cost section read it through owner-only Remote methods. |
+| `ctx.bobUsage` | `service` | [`bob-usage`](../packages/account/bob-usage) | - | [`bob-acceptance`](../packages/account/bob-acceptance) | - | The Host reads the account's request log and daily usage from Bob API, records each task's requests from the request ids in the answers and matches them with the log, and checks the spending caps before each model step of a Bob API route; delivery checks ask it whether their request may spend, and the Usage panel and the Cost section read it through owner-only Remote methods. |
 | `ctx.deepseekAccount` | `service` | [`deepseek-account`](../packages/account/deepseek-account) | - | [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-deepseek-account`](../packages/llm/llm-deepseek-account) | - | The Host owns browser authorization and local credentials and releases per-request credentials to DeepSeek request authentication; the account model route registers its running-task report, and UI consumers receive state without tokens. |
 | `ctx.deepseekAuth` | `service` | [`deepseek-auth`](../packages/account/deepseek-auth) | - | [`llm-deepseek-account`](../packages/llm/llm-deepseek-account), [`llm-deepseek-api-key`](../packages/llm/llm-deepseek-api-key), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-search-deepseek`](../packages/web/web-search-deepseek) | - | Every DeepSeek API consumer names the credential kinds its API accepts; the service orders the API key and the account sign-in by billing, binds each to its deployment, and releases request headers. |
 | `ctx.authorization` | `seam` | [`authorization`](../packages/credentials/authorization) | - | [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | Flows are registered by the plugin that knows how to obtain one credential and keyed by the record they write; the seam owns the conversation and the one-attempt-per-key lifecycle, never the protocol. |

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Lieferprüfung",
+    "description": "Nach jeder Runde, die Dateien erzeugt, prüft ein anderes Modell eigenständig, ob die Ergebnisse die Anfrage erfüllen, und zeigt Befunde und Quellen im Gespräch."
+  }
+}

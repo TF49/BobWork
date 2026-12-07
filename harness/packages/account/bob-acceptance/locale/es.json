@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Revisión de la entrega",
+    "description": "Tras cada turno que crea archivos, otro modelo comprueba por su cuenta si lo entregado cumple la solicitud y muestra en la conversación los hallazgos y sus fuentes."
+  }
+}
