@@ -506,6 +506,7 @@
       "@deepseek-ai/dsh-session-log-export/client": ["./packages/session-query/session-log-export/src/client"],
       "@deepseek-ai/dsh-bob-memory/client": ["./packages/account/bob-memory/src/client/index.ts"],
       "@deepseek-ai/dsh-bob-memory/types": ["./packages/account/bob-memory/src/types.ts"],
+      "@deepseek-ai/dsh-local-log/file": ["./packages/host/local-log/src/file.ts"],
       "@deepseek-ai/dsh-deepseek-chat-import/client": ["./packages/experimental/deepseek-chat-import/src/client/index.ts"],
       "@deepseek-ai/dsh-deepseek-chat-import/types": ["./packages/experimental/deepseek-chat-import/src/types.ts"],
       "@deepseek-ai/dsh-compaction-image-offload/projection": ["./packages/compaction/compaction-image-offload/src/projection.ts"],
