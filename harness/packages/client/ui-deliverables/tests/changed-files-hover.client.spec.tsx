@@ -26,6 +26,7 @@ function mount(fileCount = 2) {
   const changes = { seq: 5, cwd: '/workspace', files: files.slice(0, fileCount), total: fileCount, added: fileCount, deleted: fileCount }
   const view = render(<ChangedFiles changes={changes}
     sessionId={sessionId} t={makeTranslate(en)} openReview={openReview}
+    restoreState={undefined} restore={vi.fn()} dismissRestore={vi.fn()}
     loadChangesDiff={loadChangesDiff}
     useChangesDiff={select => select(useSyncExternalStore(subscribe, getSnapshot))} />)
   return { view, diffs, loadChangesDiff, openReview, row: screen.getByRole('button', { name: 'View changes to main.ts' }) }

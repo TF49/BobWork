@@ -87,7 +87,7 @@ describe('workspace-changes in a repository', () => {
 
     const events = session.snapshotEvents().filter(event => event.type === 'workspace/changes')
     expect(events.map(event => event.data)).toEqual([{ turn: 1 }])
-    const [recorded, ...rest] = changes(ctx, session)
+    const [recorded, ...rest] = (await changes(ctx, session))
     expect(rest).toEqual([])
     expect(recorded).toMatchObject({ turn: 1, cwd, total: 5, added: 7, deleted: 1 })
     expect(recorded!.snapshot!.before).toMatch(/^[0-9a-f]{40,64}$/)
@@ -106,11 +106,11 @@ describe('workspace-changes in a repository', () => {
     expect(looseObjects(cwd)).toBe(repositoryObjects)
     // Summaries are served by session and event sequence only while the Session lives.
     const seq = events[0]!.seq
-    expect(ctx.workspaceChanges.summary(session.id, seq)).toBe(recorded)
-    expect(ctx.workspaceChanges.summary(session.id, seq + 1)).toBeUndefined()
-    expect(ctx.workspaceChanges.summary(brandString<SessionId>('elsewhere'), seq)).toBeUndefined()
+    expect(await ctx.workspaceChanges.summary(session.id, seq)).toEqual(recorded)
+    expect(await ctx.workspaceChanges.summary(session.id, seq + 1)).toBeUndefined()
+    expect(await ctx.workspaceChanges.summary(brandString<SessionId>('elsewhere'), seq)).toBeUndefined()
     ctx.emit('session/disposed', session)
-    expect(ctx.workspaceChanges.summary(session.id, seq)).toBeUndefined()
+    expect(await ctx.workspaceChanges.summary(session.id, seq)).toBeUndefined()
   })
 
   it('serves each listed file’s comparison from the snapshots or the captured copies', async () => {
@@ -132,7 +132,7 @@ describe('workspace-changes in a repository', () => {
     endTurn(session, 1)
     await settle(ctx, session)
     const seq = announcedSeq(session)
-    const [recorded] = changes(ctx, session)
+    const [recorded] = (await changes(ctx, session))
     expect(recorded!.files.map(file => file.display)).toEqual(['.env', 'a.txt', 'b.txt', 'bin.dat', 'long.txt', 'moved.txt', 'new.txt'])
     const diff = (index: number) => ctx.workspaceChanges.diff(session.id, seq, index, signal)
     expect(await diff(0)).toEqual({
@@ -175,7 +175,7 @@ describe('workspace-changes in a repository', () => {
     await mutate(ctx, session, 1, 'write', { file_path: 'w.txt', content: 'w\n' }, 'w.txt', () => Promise.resolve())
     endTurn(session, 1)
     await settle(ctx, session)
-    expect(changes(ctx, session)).toEqual([])
+    expect((await changes(ctx, session))).toEqual([])
     expect(warn.mock.calls.filter(call => String(call[0]).startsWith('workspace-changes:'))).toHaveLength(1)
   })
 
@@ -195,7 +195,7 @@ describe('workspace-changes in a repository', () => {
       join(outside, 'note.txt'), () => writeFile(join(outside, 'note.txt'), 'one\ntwo\nthree\n'))
     endTurn(session, 1, 'blocked')
     await settle(ctx, session)
-    const [recorded] = changes(ctx, session)
+    const [recorded] = (await changes(ctx, session))
     expect(recorded!.files).toEqual([
       { path: join(await realpath(root), 'a.txt'), display: '../a.txt', added: 1, deleted: 3 },
       { path: 'inner.txt', display: 'inner.txt', added: 1, deleted: 0 },
@@ -211,16 +211,16 @@ describe('workspace-changes in a repository', () => {
     const agent = { session } as never
     startTurn(session, 1)
     await ctx.serial('agent/turn-stopping', { agent, turn: 1, signal })
-    expect(changes(ctx, session)).toEqual([])
+    expect((await changes(ctx, session))).toEqual([])
     await writeFile(join(cwd, 'one.txt'), '1\n')
     toolCall(session, 1, 'bash', { command: 'x' })
     await ctx.serial('agent/turn-stopping', { agent, turn: 7, signal })
     await ctx.serial('agent/turn-stopping', { agent, turn: 1, signal })
     const inTurn = session.snapshotEvents().find(event => event.type === 'workspace/changes')
-    expect(ctx.workspaceChanges.summary(session.id, inTurn!.seq)).toMatchObject({ turn: 1, total: 1 })
+    expect(await ctx.workspaceChanges.summary(session.id, inTurn!.seq)).toMatchObject({ turn: 1, total: 1 })
     endTurn(session, 1)
     await settle(ctx, session)
-    expect(changes(ctx, session)).toHaveLength(1)
+    expect((await changes(ctx, session))).toHaveLength(1)
     expect(session.snapshotEvents().find(event => event.type === 'turn/end')!.seq).toBeGreaterThan(inTurn!.seq)
 
     startTurn(session, 2)
@@ -232,7 +232,7 @@ describe('workspace-changes in a repository', () => {
     toolCall(session, 2, 'bash', { command: 'steered' })
     endTurn(session, 2)
     await settle(ctx, session)
-    const second = changes(ctx, session).filter(data => data.turn === 2)
+    const second = (await changes(ctx, session)).filter(data => data.turn === 2)
     expect(second.map(data => data.files.map(file => file.path))).toEqual([['two.txt'], []])
     expect(second[1]).toMatchObject({ total: 0 })
 
@@ -241,7 +241,7 @@ describe('workspace-changes in a repository', () => {
     toolCall(session, 3, 'read', { file_path: 'a.txt' })
     endTurn(session, 3)
     await settle(ctx, session)
-    expect(changes(ctx, session).filter(data => data.turn === 3)).toEqual([])
+    expect((await changes(ctx, session)).filter(data => data.turn === 3)).toEqual([])
   })
 
   it('keeps an interrupted turn’s record when the next turn starts before it settles', async () => {
@@ -259,7 +259,7 @@ describe('workspace-changes in a repository', () => {
     toolCall(session, 2, 'bash', { command: 'x' })
     endTurn(session, 2)
     await settle(ctx, session)
-    expect(changes(ctx, session).map(data => [data.turn, data.files.map(file => file.display)])).toEqual([[1, ['one.txt']], [2, ['two.txt']]])
+    expect((await changes(ctx, session)).map(data => [data.turn, data.files.map(file => file.display)])).toEqual([[1, ['one.txt']], [2, ['two.txt']]])
   })
 
   it('caps the file list while reporting the complete count', async () => {
@@ -273,7 +273,7 @@ describe('workspace-changes in a repository', () => {
     await mutate(ctx, session, 1, 'edit', { file_path: 'a.txt', old_string: 'l1', new_string: 'l1' }, 'a.txt', () => Promise.resolve())
     endTurn(session, 1)
     await settle(ctx, session)
-    const [recorded] = changes(ctx, session)
+    const [recorded] = (await changes(ctx, session))
     expect(recorded!.total).toBe(3)
     expect(recorded!.files.map(file => file.display)).toEqual(['c.txt', 'd.txt'])
     expect(await ctx.workspaceChanges.diff(session.id, announcedSeq(session), 2, signal)).toBeUndefined()
@@ -293,7 +293,7 @@ describe('workspace-changes in a repository', () => {
     await mutate(ctx, session, 1, 'write', { file_path: 'y.txt', content: 'y\n' }, 'y.txt', () => writeFile(join(cwd, 'y.txt'), 'y\n'))
     endTurn(session, 1)
     await settle(ctx, session)
-    expect(changes(ctx, session)).toEqual([])
+    expect((await changes(ctx, session))).toEqual([])
     const own = warn.mock.calls.map(call => String(call[0])).filter(message => message.startsWith('workspace-changes:'))
     expect(own).toHaveLength(1)
     expect(own[0]).toContain('missing-git')
@@ -317,7 +317,7 @@ describe('workspace-changes in a repository', () => {
     await mutate(ctx, session, 1, 'write', { file_path: 'same.txt', content: 'same\n' }, 'same.txt', () => writeFile(join(cwd, 'same.txt'), 'same\n'))
     endTurn(session, 1)
     await settle(ctx, session)
-    expect(changes(ctx, session).map(summary => summary.files.map(file => file.display))).toEqual([['top.txt']])
+    expect((await changes(ctx, session)).map(summary => summary.files.map(file => file.display))).toEqual([['top.txt']])
   })
 
   it('rejects non-positive bounds at load', async () => {
@@ -357,7 +357,7 @@ describe('workspace-changes without a repository', () => {
     toolCall(session, 1, 'bash', { command: 'x' })
     endTurn(session, 1)
     await settle(ctx, session)
-    expect(changes(ctx, session)).toEqual([{
+    expect((await changes(ctx, session))).toEqual([{
       turn: 1, cwd, total: 3, added: 7, deleted: 1,
       files: [
         { path: 'existing.txt', display: 'existing.txt', added: 3, deleted: 1 },
@@ -408,7 +408,7 @@ describe('workspace-changes without a repository', () => {
     await mutate(ctx, session, 1, 'write', { file_path: 'already-dir', content: 'x' }, 'already-dir', () => Promise.resolve())
     endTurn(session, 1)
     await settle(ctx, session)
-    const [recorded] = changes(ctx, session)
+    const [recorded] = (await changes(ctx, session))
     expect(recorded!.files).toEqual([
       { path: 'bin.dat', display: 'bin.dat', added: 0, deleted: 0, binary: true },
       { path: 'grows.txt', display: 'grows.txt', added: 0, deleted: 0, oversized: true },
@@ -442,14 +442,14 @@ describe('workspace-changes without a repository', () => {
     toolCall(session, 1, 'bash', { command: 'x' })
     endTurn(session, 1)
     await settle(ctx, session)
-    expect(changes(ctx, session)).toEqual([])
+    expect((await changes(ctx, session))).toEqual([])
     startTurn(session, 2)
     await settle(ctx, session)
     await writeFile(join(cwd, 'two.txt'), '2\n')
     toolCall(session, 2, 'bash', { command: 'x' })
     endTurn(session, 2)
     await settle(ctx, session)
-    expect(changes(ctx, session).map(data => data.files.map(file => file.display))).toEqual([['two.txt']])
+    expect((await changes(ctx, session)).map(data => data.files.map(file => file.display))).toEqual([['two.txt']])
 
     startTurn(session, 3)
     await settle(ctx, session)
@@ -475,7 +475,7 @@ describe('workspace-changes without a repository', () => {
       await mutate(ctx, session, 1, 'write', { file_path: 'w.txt', content: 'w\n' }, 'w.txt', () => writeFile(join(cwd, 'w.txt'), 'w\n'))
       endTurn(session, 1)
       await settle(ctx, session)
-      expect(changes(ctx, session)).toEqual([])
+      expect((await changes(ctx, session))).toEqual([])
       await rm(join(cwd, 'w.txt'))
     }
     await ctx.waterfall('tools/pre-execute', {} as never, () => Promise.resolve(undefined as never))
@@ -498,7 +498,7 @@ describe('workspace-changes without git', () => {
       endTurn(session, turn)
       await settle(ctx, session)
     }
-    expect(changes(ctx, session)).toEqual([{ turn: 2, cwd, total: 1, added: 1, deleted: 0, files: [{ path: 'w.txt', display: 'w.txt', added: 1, deleted: 0 }] }])
+    expect((await changes(ctx, session))).toEqual([{ turn: 2, cwd, total: 1, added: 1, deleted: 0, files: [{ path: 'w.txt', display: 'w.txt', added: 1, deleted: 0 }] }])
     expect(await ctx.workspaceChanges.diff(session.id, announcedSeq(session), 0, signal)).toMatchObject({ kind: 'text', before: false, after: true, hunks: [{ lines: ['+w'] }] })
     expect(info).toHaveBeenCalledTimes(1)
     expect(info.mock.calls[0]![0]).toContain('git is unavailable')

@@ -1,28 +1,31 @@
 /** Per-Session turn recorder: snapshots, captures around file-tool edits, the turn-end diff, and the records kept until disposal. */
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import { captureFile, sameCapture, type Capture } from './capture.ts'
 import { compareText } from './compare.ts'
-import {
-  blobText, diffTrees, gitlinkPaths, ignoredPaths, locateGitWorkspace, snapshotTree, treeBlob, type GitRunner, type GitWorkspace,
-} from './git.ts'
+import { diffTrees, gitlinkPaths, ignoredPaths, locateGitWorkspace, snapshotTree, type GitRunner, type GitWorkspace } from './git.ts'
 import { canonicalPath, compareDisplay, displayPathOf, durablePathOf, isInside, isTemporaryPath, temporaryRoots, toPosix } from './paths.ts'
-import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceFileDiff } from './types.ts'
+import {
+  diffRecord, RecordSet, RECORDS_FILE, sessionStoreDir, type FileSources, type ReadEnvironment,
+} from './records.ts'
+import { restoreRecords, type RestoreEnvironment } from './restore.ts'
+import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceFileDiff, WorkspaceRestoreResult } from './types.ts'
 
 /** Facts shared by every recorder of one plugin instance. */
-export interface RecorderEnvironment {
+export interface RecorderEnvironment extends ReadEnvironment, RestoreEnvironment {
   /** Resolves to the runner, or null when git is unavailable and no snapshot is taken. */
   git: Promise<GitRunner | null>
-  /** Directory that receives each Session's temporary directory. */
+  /** Directory that receives each Session's temporary directory when nothing is persisted. */
   tempRoot: string
+  /**
+   * Directory holding each Session's store directory, which keeps its snapshot objects, captured copies, and
+   * `records.json` after disposal; undefined keeps everything in a temporary directory that disposal removes.
+   */
+  storeRoot: string | undefined
   /** Maximum files carried by one summary. */
   maxFiles: number
-  /** Inclusive byte cap on a captured copy and on a snapshot blob read for a comparison. */
-  maxFileBytes: number
-  /** Milliseconds a line comparison may run before it degrades to whole-file replacement. */
-  diffTimeoutMs: number
   /** Failure reporter; a failed turn records nothing and the next turn retries. */
   warn: (message: string) => void
 }
@@ -45,26 +48,6 @@ interface Repository {
 
 /** The turn-start snapshot of a located repository. */
 interface Baseline extends Repository { tree: string }
-
-/** Where one readable side of a listed file's content lives. */
-type ContentSource =
-  /** A path in a snapshot tree; absence, size, and text are read from git when asked for. */
-  | { kind: 'snapshot'; repository: Repository; tree: string; path: string }
-  | Exclude<Capture, { kind: 'oversized' }>
-
-/**
- * What a listed file's comparison is served from: a refusal decided when the
- * turn was recorded, or the two sides to read and compare when asked for.
- */
-type FileSources =
-  | { refusal: 'binary' | 'oversized' }
-  | { refusal?: undefined; before: ContentSource; after: ContentSource }
-
-/** A served summary with the content sources of its listed files, index-aligned with `summary.files`. */
-interface TurnRecord {
-  summary: WorkspaceChangesSummary
-  sources: FileSources[]
-}
 
 /** Everything one turn accumulates; a new turn gets a new object so queued work for an older turn keeps its own. */
 interface TurnState {
@@ -96,16 +79,15 @@ function freshState(turn: number, cwd: string): TurnState {
 /** A listed file with the sources of its two sides. */
 interface Listed { file: WorkspaceChangedFile; sources: FileSources }
 
-/** A snapshot side larger than the byte cap. */
-const OVERSIZED = Symbol('oversized')
-
 /**
  * Serializes one Session's recording work: the turn-start snapshot, the
  * whole-file capture before each file-tool mutation, the turn-end snapshot
  * with its diff, and the appended `workspace/changes` event whose summary and
  * comparisons this recorder keeps. Snapshot objects and captured copies live in
- * a temporary directory owned by the recorder; disposal removes it together
- * with the summaries. Tool execution waits for pending work so a snapshot or
+ * a temporary directory owned by the recorder, which disposal removes together
+ * with the summaries; with a store root they live in the Session's store
+ * directory beside `records.json`, which outlive the recorder and are read back
+ * by the next one. Tool execution waits for pending work so a snapshot or
  * capture never races a mutation. A working directory outside any repository,
  * or a Host without git, gets no snapshot; its summary lists the files the file
  * tools changed. {@link moveTo} tells the recorder that the Session works in
@@ -121,17 +103,27 @@ export class TurnRecorder {
   private host: Pick<Paths, 'home' | 'temporaryRoots'> | undefined
   /** Located repositories by canonical Session directory, reused across turns; an absent entry keeps retrying each turn. */
   private readonly repositories = new Map<string, Repository>()
-  /** Temporary directory holding this Session's snapshot objects, scratch indexes, and captured copies. */
+  /** Directory holding this Session's snapshot objects, scratch indexes, and captured copies. */
   private scratch: Promise<string> | undefined
-  /** Records by the sequence of the event that announced them. */
-  private readonly records = new Map<number, TurnRecord>()
+  /** Records by the sequence of the event that announced them, with the ones an earlier recorder persisted. */
+  private readonly records: Promise<RecordSet>
+  /** Whether a turn has started and not ended; a restoration waits for the Session to be idle. */
+  private open = false
   private readonly lifetime = new AbortController()
 
   constructor(
     private readonly session: Session,
     private cwd: string,
     private readonly env: RecorderEnvironment,
-  ) {}
+  ) {
+    const { storeRoot } = env
+    this.records = storeRoot === undefined
+      ? Promise.resolve(new RecordSet(undefined))
+      : RecordSet.load(join(sessionStoreDir(storeRoot, session.id), RECORDS_FILE)).catch((error: unknown) => {
+        env.warn(`workspace-changes: earlier records of ${session.id} are unreadable: ${String(error)}`)
+        return new RecordSet(undefined)
+      })
+  }
 
   /**
    * Record that the Session works in another directory from now on. Turns that
@@ -151,6 +143,7 @@ export class TurnRecorder {
     const cwd = this.cwd
     const state = freshState(turn, cwd)
     this.state = state
+    this.open = true
     void this.enqueue(async (signal) => {
       try {
         this.host ??= { home: await canonicalPath(homedir()), temporaryRoots: await temporaryRoots() }
@@ -210,7 +203,9 @@ export class TurnRecorder {
    */
   end(turn: number): void {
     const state = this.state
-    if (turn !== state.turn || state.attemptedAfterSeq >= state.lastToolResultSeq) return
+    if (turn !== state.turn) return
+    this.open = false
+    if (state.attemptedAfterSeq >= state.lastToolResultSeq) return
     void this.enqueue(signal => this.record(state, signal))
   }
 
@@ -222,10 +217,11 @@ export class TurnRecorder {
   /**
    * The summary announced by one `workspace/changes` event of this Session.
    * @param seq - the event's sequence number.
-   * @returns the summary, or undefined for a sequence this recorder did not announce.
+   * @returns the summary, or undefined for a sequence neither this recorder nor an earlier one announced, or once disposed.
    */
-  summary(seq: number): WorkspaceChangesSummary | undefined {
-    return this.records.get(seq)?.summary
+  async summary(seq: number): Promise<WorkspaceChangesSummary | undefined> {
+    const records = await this.records
+    return this.lifetime.signal.aborted ? undefined : records.get(seq)?.summary
   }
 
   /**
@@ -237,18 +233,10 @@ export class TurnRecorder {
    * @throws when a read fails while the recorder lives.
    */
   async diff(seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined> {
-    const record = this.records.get(seq)
-    const file = record?.summary.files[index]
-    const sources = record?.sources[index]
-    if (file === undefined || sources === undefined) return undefined
-    const { path, display } = file
-    if (sources.refusal !== undefined) return { kind: sources.refusal, path, display }
-    const combined = AbortSignal.any([signal, this.lifetime.signal])
+    const record = (await this.records).get(seq)
+    if (record === undefined) return undefined
     try {
-      const [before, after] = await Promise.all([this.readSide(sources.before, combined), this.readSide(sources.after, combined)])
-      if (before === OVERSIZED || after === OVERSIZED) return { kind: 'oversized', path, display }
-      const { hunks, coarse } = compareText(before, after, this.env.diffTimeoutMs)
-      return { kind: 'text', path, display, before: before !== null, after: after !== null, hunks, coarse }
+      return await diffRecord(record, index, this.env, AbortSignal.any([signal, this.lifetime.signal]))
     } catch (error: unknown) {
       // Disposal removes the temporary directory under a running read; the Session is gone either way.
       if (this.lifetime.signal.aborted) return undefined
@@ -257,14 +245,33 @@ export class TurnRecorder {
   }
 
   /**
-   * Abort queued work, forget every record, and remove the temporary directory.
-   * @returns once the temporary directory is gone.
+   * Restore the files the announced turn and every later turn changed, after queued recording work settles.
+   * @param seq - the announcing event's sequence number.
+   * @param force - restore over files that changed after the last of those turns.
+   * @param signal - cancels the checks before anything is written.
+   * @returns the outcome, `busy` while a turn runs, or undefined for a sequence no recorder announced.
+   * @throws when a check, a read, or a write fails.
+   */
+  async restore(seq: number, force: boolean, signal: AbortSignal): Promise<WorkspaceRestoreResult | undefined> {
+    const records = await this.records
+    const record = records.get(seq)
+    if (record === undefined) return undefined
+    if (this.open) return { status: 'busy' }
+    const run = this.chain.then(() => restoreRecords(records.from(record.summary.turn), force, this.env, signal))
+    this.chain = run.then(() => undefined, () => undefined)
+    return run
+  }
+
+  /**
+   * Abort queued work and forget every record. Without a store root the temporary directory is removed; a store
+   * directory stays for the next recorder and the service's reads.
+   * @returns once queued work settled and the temporary directory is gone.
    */
   async dispose(): Promise<void> {
     this.lifetime.abort()
-    this.records.clear()
+    ;(await this.records).clear()
     await this.chain
-    if (this.scratch !== undefined) await rm(await this.scratch, { recursive: true, force: true })
+    if (this.scratch !== undefined && this.env.storeRoot === undefined) await rm(await this.scratch, { recursive: true, force: true })
   }
 
   private enqueue(task: (signal: AbortSignal) => Promise<void>): Promise<void> {
@@ -285,9 +292,12 @@ export class TurnRecorder {
     if (!this.lifetime.signal.aborted) this.env.warn(`workspace-changes: ${String(error)}`)
   }
 
-  /** This Session's temporary directory, created on first use. */
+  /** This Session's store directory, or its temporary directory without a store root, created on first use. */
   private scratchDir(): Promise<string> {
-    this.scratch ??= mkdtemp(join(this.env.tempRoot, 'dsh-workspace-changes-'))
+    const { storeRoot } = this.env
+    this.scratch ??= storeRoot === undefined
+      ? mkdtemp(join(this.env.tempRoot, 'dsh-workspace-changes-'))
+      : mkdir(sessionStoreDir(storeRoot, this.session.id), { recursive: true }).then(() => sessionStoreDir(storeRoot, this.session.id))
     return this.scratch
   }
 
@@ -304,25 +314,11 @@ export class TurnRecorder {
     return repository
   }
 
-  /** One side's text, null for an absent file, or {@link OVERSIZED} for a snapshot side beyond the byte cap. */
-  private async readSide(source: ContentSource, signal: AbortSignal): Promise<string | null | typeof OVERSIZED> {
-    switch (source.kind) {
-      case 'absent': return null
-      case 'file': return readFile(source.file, { encoding: 'utf8', signal })
-      case 'snapshot': {
-        const { git, workspace } = source.repository
-        const blob = await treeBlob(git, workspace, source.tree, source.path, signal)
-        if (blob === null) return null
-        if (blob.size > this.env.maxFileBytes) return OVERSIZED
-        return blobText(git, workspace, blob.oid, this.env.maxFileBytes, signal)
-      }
-    }
-  }
-
   private async record(state: TurnState, signal: AbortSignal): Promise<void> {
     const { paths } = state
     const { baseline } = state
     if (paths === undefined || baseline === 'failed' || state.lastToolResultSeq < 0) return
+    const records = await this.records
     state.attemptedAfterSeq = state.lastToolResultSeq
     // Without a snapshot the working directory itself bounds the workspace.
     const root = baseline?.workspace.root ?? paths.cwd
@@ -331,14 +327,15 @@ export class TurnRecorder {
     if (baseline !== null) {
       const after = await snapshotTree(baseline.git, baseline.workspace, signal)
       snapshot = { before: baseline.tree, after }
-      const repository: Repository = { git: baseline.git, workspace: baseline.workspace }
-      for (const entry of await diffTrees(baseline.git, baseline.workspace, baseline.tree, after, signal)) {
+      const { workspace } = baseline
+      for (const entry of await diffTrees(baseline.git, workspace, baseline.tree, after, signal)) {
         const absolute = resolve(root, entry.path)
         listed.set(absolute, {
           file: changedFile(paths, root, absolute, entry),
-          sources: entry.binary ? { refusal: 'binary' } : {
-            before: { kind: 'snapshot', repository, tree: baseline.tree, path: entry.oldPath ?? entry.path },
-            after: { kind: 'snapshot', repository, tree: after, path: entry.path },
+          sources: {
+            ...entry.binary ? { refusal: 'binary' as const } : {},
+            before: { kind: 'snapshot', workspace, tree: baseline.tree, path: entry.oldPath ?? entry.path },
+            after: { kind: 'snapshot', workspace, tree: after, path: entry.path },
           },
         })
       }
@@ -372,7 +369,8 @@ export class TurnRecorder {
     if (sorted.length === 0 && state.recordedAfterSeq < 0) return
     const event = this.session.append('workspace/changes', { turn: state.turn })
     const kept = sorted.slice(0, this.env.maxFiles)
-    this.records.set(event.seq, {
+    state.recordedAfterSeq = event.seq
+    await records.put(event.seq, {
       summary: {
         turn: state.turn,
         cwd: state.cwd,
@@ -384,7 +382,6 @@ export class TurnRecorder {
       },
       sources: kept.map(entry => entry.sources),
     })
-    state.recordedAfterSeq = event.seq
   }
 
   /**
@@ -395,13 +392,18 @@ export class TurnRecorder {
   private async compared(paths: Paths, root: string, absolute: string, before: Capture, after: Capture): Promise<Listed> {
     const list = (counts: Counts, sources: FileSources): Listed => ({ file: changedFile(paths, root, absolute, counts), sources })
     if (before.kind === 'oversized' || after.kind === 'oversized') {
-      return list({ added: 0, deleted: 0, binary: false, oversized: true }, { refusal: 'oversized' })
+      return list({ added: 0, deleted: 0, binary: false, oversized: true }, { refusal: 'oversized', before: stored(before), after: stored(after) })
     }
-    if (isBinary(before) || isBinary(after)) return list({ added: 0, deleted: 0, binary: true }, { refusal: 'binary' })
-    const text = async (side: typeof before): Promise<string | null> => side.kind === 'file' ? readFile(side.file, 'utf8') : null
+    if (isBinary(before) || isBinary(after)) return list({ added: 0, deleted: 0, binary: true }, { refusal: 'binary', before, after })
+    const text = async (side: Capture): Promise<string | null> => side.kind === 'file' ? readFile(side.file, 'utf8') : null
     const { added, deleted } = compareText(await text(before), await text(after), this.env.diffTimeoutMs)
     return list({ added, deleted, binary: false }, { before, after })
   }
+}
+
+/** A captured side as a content source, or null when it was too large to store. */
+function stored(capture: Capture): FileSources['before'] | null {
+  return capture.kind === 'oversized' ? null : capture
 }
 
 /** Whether a captured side holds binary content. */

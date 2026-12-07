@@ -6365,7 +6365,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-workspace-changes`
 
 - `inject`: `subprocess` · `fs`
-- `source`: [`packages/deliverables/workspace-changes/src/index.ts:35`](../packages/deliverables/workspace-changes/src/index.ts)
+- `source`: [`packages/deliverables/workspace-changes/src/index.ts:43`](../packages/deliverables/workspace-changes/src/index.ts)
 
 ```ts config-catalog
 /** Snapshot, capture, and comparison bounds. Invalid values fail plugin load. */
@@ -6383,6 +6383,17 @@ export interface Config {
   maxFileBytes: number
   /** Milliseconds a line comparison may run before it degrades to whole-file replacement. */
   diffTimeoutMs: number
+  /**
+   * Absolute directory keeping each Session's snapshot objects, captured copies, and records after disposal and
+   * across Host restarts. Without it they live in a temporary directory that Session disposal removes.
+   */
+  storeRoot?: string
+  /** Days after its last record that a Session's store directory is removed. */
+  retentionDays: number
+  /** Bytes all store directories may hold together; the oldest are removed until they fit. */
+  maxStoreBytes: number
+  /** Milliseconds between pruning passes over `storeRoot`; the first runs at load. */
+  pruneIntervalMs: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->

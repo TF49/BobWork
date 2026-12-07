@@ -277,3 +277,48 @@ export async function ignoredPaths(
   if (result.exitCode === 1) return new Set()
   return new Set(ok(result, 'git check-ignore').stdout.split('\0').filter(path => path !== ''))
 }
+
+/**
+ * The blob id the repository would store for a work-tree file, through the same filters `git add` applies.
+ * @param git - command runner.
+ * @param workspace - addressed repository.
+ * @param path - slash-separated path of an existing file relative to the repository root.
+ * @param signal - cancellation.
+ * @returns the blob id.
+ */
+export async function hashWorkTreeFile(git: GitRunner, workspace: GitWorkspace, path: string, signal: AbortSignal): Promise<string> {
+  return ok(await git.run(['hash-object', '--', path], { cwd: workspace.root, env: workspace.env, signal }), 'git hash-object').stdout.trim()
+}
+
+/**
+ * Load a snapshot tree into a private index, so its files can be checked out without touching the repository's own.
+ * @param git - command runner.
+ * @param workspace - addressed repository.
+ * @param tree - snapshot tree id.
+ * @param index - path of the private index file to write.
+ * @param signal - cancellation.
+ */
+export async function readTreeInto(
+  git: GitRunner, workspace: GitWorkspace, tree: string, index: string, signal: AbortSignal,
+): Promise<void> {
+  ok(await git.run(['read-tree', tree], { cwd: workspace.root, env: { ...workspace.env, GIT_INDEX_FILE: index }, signal }), 'git read-tree')
+}
+
+/**
+ * Write one file of a private index below a directory, with the bytes and executable bit git would check out.
+ * @param git - command runner.
+ * @param workspace - addressed repository.
+ * @param index - private index filled by {@link readTreeInto}.
+ * @param directory - absolute directory the file is written below, at its repository-relative path.
+ * @param path - slash-separated path relative to the repository root.
+ * @param signal - cancellation.
+ * @returns the absolute path of the written file.
+ */
+export async function checkoutInto(
+  git: GitRunner, workspace: GitWorkspace, index: string, directory: string, path: string, signal: AbortSignal,
+): Promise<string> {
+  ok(await git.run(['checkout-index', '--force', `--prefix=${directory}/`, '--', path], {
+    cwd: workspace.root, env: { ...workspace.env, GIT_INDEX_FILE: index }, signal,
+  }), 'git checkout-index')
+  return join(directory, path)
+}

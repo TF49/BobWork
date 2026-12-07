@@ -84,3 +84,36 @@ export interface WebSearchMainReply {
   value?: unknown
   error?: string
 }
+
+/** A Host request Main runs against the desktop shell. */
+export type DesktopShellHostRequest =
+  | {
+    op: 'trash'
+    /** Absolute path of an existing file Main moves into the platform trash. */
+    path: string
+  }
+  | {
+    op: 'notify'
+    /** Notification title. */
+    title: string
+    /** Notification text. */
+    body: string
+  }
+
+/** Host → Main desktop shell message; `requestId` is a positive safe integer unique per Host. */
+export interface DesktopShellHostMessage {
+  type: 'desktop-shell'
+  requestId: number
+  request: DesktopShellHostRequest
+}
+
+/**
+ * Main → Host reply correlated by `requestId`; exactly one of `value` and `error` is present. A trash request's value
+ * is absent; a notification's value is whether Main showed it, which it does not while the app's window has focus.
+ */
+export interface DesktopShellMainReply {
+  type: 'desktop-shell'
+  requestId: number
+  value?: unknown
+  error?: string
+}

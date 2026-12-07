@@ -5,8 +5,9 @@
  */
 import { z } from 'zod'
 import { isSearchEngineUrl } from '@deepseek-ai/dsh-web-search-local/domains'
-import type { WebSearchHostMessage, WebSearchHostRequest, WebSearchMainReply } from '@deepseek-ai/dsh-desktop-host/types'
+import type { WebSearchHostMessage, WebSearchHostRequest } from '@deepseek-ai/dsh-desktop-host/types'
 import type { DesktopHostChannel } from '../host-process.ts'
+import { createHostRequestChannel } from '../host-request-channel.ts'
 
 const WEB_SEARCH_MESSAGE = 'web-search' satisfies WebSearchHostMessage['type']
 
@@ -39,30 +40,5 @@ export function parseWebSearchHostRequest(value: unknown): WebSearchHostRequest 
  *   error reply.
  */
 export function createWebSearchChannel(handle: (request: WebSearchHostRequest) => Promise<unknown>): DesktopHostChannel {
-  return {
-    attach(child, host) {
-      const reply = (message: WebSearchMainReply): void => {
-        if (child.connected) child.send(message, (error) => { if (error !== null) host.fail(error) })
-      }
-      const run = async (requestId: number, request: unknown): Promise<void> => {
-        try {
-          if (host.stopping()) throw new Error('Desktop web search is unavailable while the Host stops')
-          reply({ type: WEB_SEARCH_MESSAGE, requestId, value: await handle(parseWebSearchHostRequest(request)) })
-        } catch (error) {
-          reply({ type: WEB_SEARCH_MESSAGE, requestId, error: error instanceof Error ? error.message : String(error) })
-        }
-      }
-      return (message) => {
-        if (typeof message !== 'object' || message === null || !('type' in message) || message.type !== WEB_SEARCH_MESSAGE) return false
-        const requestId = 'requestId' in message ? message.requestId : undefined
-        if (typeof requestId !== 'number' || !Number.isSafeInteger(requestId) || requestId < 1 || !('request' in message)) {
-          host.fail(new Error('dsh desktop host sent an invalid web-search request'))
-          child.kill('SIGTERM')
-          return true
-        }
-        void run(requestId, message.request)
-        return true
-      }
-    },
-  }
+  return createHostRequestChannel({ type: WEB_SEARCH_MESSAGE, label: 'Desktop web search', parse: parseWebSearchHostRequest, handle })
 }

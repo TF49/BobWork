@@ -5,10 +5,14 @@
  * listed file's before-and-after comparison on demand. Each summary is
  * announced by a `workspace/changes` Session event that carries only the turn
  * number; summaries and comparisons are served through the `workspaceChanges`
- * service until the Session is disposed. Outside a git repository, or without
- * git, the summary lists file-tool edits only.
+ * service until the Session is disposed or, with a `storeRoot`, until the
+ * Session's store directory is pruned, across Host restarts. The service also
+ * restores the files a turn and its later turns changed. Outside a git
+ * repository, or without git, the summary lists file-tool edits only.
  */
+import { rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-agent'
@@ -19,10 +23,14 @@ import type {} from '@deepseek-ai/dsh-working-directory'
 import type { FsTarget } from '@deepseek-ai/dsh-fs'
 import { GitRunner } from './git.ts'
 import { TurnRecorder } from './recorder.ts'
+import { diffRecord, RecordSet, RECORDS_FILE, sessionStoreDir, type ReadEnvironment } from './records.ts'
+import { restoreRecords, type RestoreEnvironment } from './restore.ts'
+import { pruneStore } from './retention.ts'
 import type { WorkspaceChanges } from './types.ts'
 
 export type {
   WorkspaceChangedFile, WorkspaceChanges, WorkspaceChangesSummary, WorkspaceDiffHunk, WorkspaceFileDiff,
+  WorkspaceRestoreConflict, WorkspaceRestoreResult,
 } from './types.ts'
 
 /** Stable Loader identity. */
@@ -46,6 +54,17 @@ export interface Config {
   maxFileBytes: number
   /** Milliseconds a line comparison may run before it degrades to whole-file replacement. */
   diffTimeoutMs: number
+  /**
+   * Absolute directory keeping each Session's snapshot objects, captured copies, and records after disposal and
+   * across Host restarts. Without it they live in a temporary directory that Session disposal removes.
+   */
+  storeRoot?: string
+  /** Days after its last record that a Session's store directory is removed. */
+  retentionDays: number
+  /** Bytes all store directories may hold together; the oldest are removed until they fit. */
+  maxStoreBytes: number
+  /** Milliseconds between pruning passes over `storeRoot`; the first runs at load. */
+  pruneIntervalMs: number
 }
 
 /** Schemastery validation for {@link Config}. */
@@ -55,7 +74,14 @@ export const Config: z<Config> = z.object({
   maxFiles: z.number().default(500),
   maxFileBytes: z.number().default(2 * 1024 * 1024),
   diffTimeoutMs: z.number().default(100),
+  storeRoot: z.string(),
+  retentionDays: z.number().default(7),
+  maxStoreBytes: z.number().default(1024 * 1024 * 1024),
+  pruneIntervalMs: z.number().default(6 * 60 * 60 * 1000),
 })
+
+/** Milliseconds in a day, for {@link Config.retentionDays}. */
+const DAY_MS = 24 * 60 * 60 * 1000
 
 /** The original directory of a summarized Session: a top-level Session with a recorded directory. */
 function eligible(session: Session): string | undefined {
@@ -97,10 +123,12 @@ async function resolveGit(ctx: Context, signal: AbortSignal): Promise<string | n
 export function apply(ctx: Context, config: Config): void {
   for (const [field, value] of [
     ['timeoutMs', config.timeoutMs], ['outputMaxBytes', config.outputMaxBytes], ['maxFiles', config.maxFiles],
-    ['maxFileBytes', config.maxFileBytes], ['diffTimeoutMs', config.diffTimeoutMs],
+    ['maxFileBytes', config.maxFileBytes], ['diffTimeoutMs', config.diffTimeoutMs], ['retentionDays', config.retentionDays],
+    ['maxStoreBytes', config.maxStoreBytes], ['pruneIntervalMs', config.pruneIntervalMs],
   ] as const) {
     if (!Number.isSafeInteger(value) || value < 1) throw new Error(`workspace-changes requires a positive integer ${field}`)
   }
+  const { storeRoot } = config
   const lifetime = new AbortController()
   const recorders = new Map<Session, TurnRecorder>()
   const mutations = new WeakMap<object, TurnRecorder>()
@@ -115,11 +143,6 @@ export function apply(ctx: Context, config: Config): void {
     lifetime.abort()
     await Promise.all([...recorders.keys()].map(forget))
   })
-  const service: WorkspaceChanges = {
-    summary: (sessionId, seq) => byId.get(sessionId)?.summary(seq),
-    diff: (sessionId, seq, index, signal) => byId.get(sessionId)?.diff(seq, index, signal) ?? Promise.resolve(undefined),
-  }
-  ctx.provide('workspaceChanges', service)
   let runner: Promise<GitRunner | null> | undefined
   const gitRunner = (): Promise<GitRunner | null> => {
     runner ??= resolveGit(ctx, lifetime.signal).then((executable) => {
@@ -131,13 +154,59 @@ export function apply(ctx: Context, config: Config): void {
     })
     return runner
   }
+  // A file the turns created leaves through the platform trash when the Host has one.
+  const remove = async (path: string): Promise<void> => {
+    const trash = ctx.get('fsTrash')
+    await (trash === undefined ? rm(path, { force: true }) : trash.trash(path))
+  }
+  const reading: ReadEnvironment & RestoreEnvironment = {
+    get git() { return gitRunner() },
+    maxFileBytes: config.maxFileBytes, diffTimeoutMs: config.diffTimeoutMs, remove,
+  }
+  /** Records of a Session without a live recorder, read back from its store directory. */
+  const stored = async (sessionId: SessionId): Promise<RecordSet | undefined> =>
+    storeRoot === undefined ? undefined : RecordSet.load(join(sessionStoreDir(storeRoot, sessionId), RECORDS_FILE))
+  const service: WorkspaceChanges = {
+    summary: async (sessionId, seq) => {
+      const live = byId.get(sessionId)
+      return live === undefined ? (await stored(sessionId))?.get(seq)?.summary : live.summary(seq)
+    },
+    diff: async (sessionId, seq, index, signal) => {
+      const live = byId.get(sessionId)
+      if (live !== undefined) return live.diff(seq, index, signal)
+      const record = (await stored(sessionId))?.get(seq)
+      return record === undefined ? undefined : diffRecord(record, index, reading, AbortSignal.any([signal, lifetime.signal]))
+    },
+    restore: async (sessionId, seq, { force }, signal) => {
+      const live = byId.get(sessionId)
+      if (live !== undefined) return live.restore(seq, force, signal)
+      const records = await stored(sessionId)
+      const record = records?.get(seq)
+      if (records === undefined || record === undefined) return undefined
+      return restoreRecords(records.from(record.summary.turn), force, reading, AbortSignal.any([signal, lifetime.signal]))
+    },
+  }
+  ctx.provide('workspaceChanges', service)
+  if (storeRoot !== undefined) {
+    ctx.effect(() => {
+      const prune = (): void => {
+        const keep = new Set([...byId.keys()].map(sessionId => basename(sessionStoreDir(storeRoot, sessionId))))
+        pruneStore(storeRoot, { maxAgeMs: config.retentionDays * DAY_MS, maxBytes: config.maxStoreBytes, keep, now: Date.now() })
+          .catch((error: unknown) => { ctx.logger.warn(`workspace-changes: pruning ${storeRoot} failed: ${String(error)}`) })
+      }
+      prune()
+      const timer = setInterval(prune, config.pruneIntervalMs)
+      timer.unref()
+      return () => { clearInterval(timer) }
+    })
+  }
   const recorderFor = (session: Session, original: string): TurnRecorder => {
     let recorder = recorders.get(session)
     if (recorder === undefined) {
       // The Session's directory now; `workspace-root/change` events report later moves.
       recorder = new TurnRecorder(session, ctx.get('workingDirectory')?.get(session) ?? original, {
-        git: gitRunner(), tempRoot: tmpdir(), maxFiles: config.maxFiles,
-        maxFileBytes: config.maxFileBytes, diffTimeoutMs: config.diffTimeoutMs,
+        git: gitRunner(), tempRoot: tmpdir(), storeRoot, maxFiles: config.maxFiles,
+        maxFileBytes: config.maxFileBytes, diffTimeoutMs: config.diffTimeoutMs, remove,
         warn: (message) => { ctx.logger.warn(message) },
       })
       recorders.set(session, recorder)

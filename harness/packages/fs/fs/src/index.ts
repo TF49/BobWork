@@ -53,9 +53,24 @@ export type {
   FsWriteOutcome,
 } from './types.ts'
 
+/**
+ * Moves files into the platform's trash, where the user can still recover them, in place of deleting them. A Host
+ * that can reach the trash provides it as the optional `fsTrash` service; removals fall back to deletion without it.
+ */
+export interface FsTrash {
+  /**
+   * Move one file into the platform's trash.
+   * @param path - absolute Host path of an existing file.
+   * @throws when the platform refuses the move; the file then stays where it was.
+   */
+  trash(path: string): Promise<void>
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     fs: FileSystem
+    /** The platform trash, when the Host can reach one; read it with `ctx.get('fsTrash')`. */
+    fsTrash: FsTrash
   }
 
   interface Events {

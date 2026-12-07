@@ -9,12 +9,12 @@ import { ConnectionAuthentication, HostConnectionService } from '@deepseek-ai/ds
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { SessionQueryError } from '@deepseek-ai/dsh-session-query'
 import type { SessionEventReadRequest } from '@deepseek-ai/dsh-session-query'
-import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceFileDiff } from '@deepseek-ai/dsh-workspace-changes/types'
+import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceFileDiff, WorkspaceRestoreResult } from '@deepseek-ai/dsh-workspace-changes/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as deliverables from '../src/index.ts'
 import {
-  changedFileUrl, changesDiffUrl, changesSummaryUrl, CHANGES_DIFF_PATH, CHANGES_OPEN_PATH, CHANGED_FILES_PATH, isChangedFile, isChangesDiff,
-  isChangesEvent, isChangesSummary,
+  changedFileUrl, changesDiffUrl, changesSummaryUrl, CHANGES_DIFF_PATH, CHANGES_OPEN_PATH, CHANGES_RESTORE_PATH, CHANGED_FILES_PATH,
+  isChangedFile, isChangesDiff, isChangesEvent, isChangesSummary,
 } from '../src/changes.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
@@ -60,14 +60,17 @@ async function fixture() {
     throw new SessionQueryError('missing', 'SESSION_QUERY_EVENT_NOT_FOUND')
   })
   ctx.provide('sessionQuery', { readEvent } as never)
-  const summary = vi.fn((sessionId: SessionId, seq: number) => sessionId === 'owner' && seq === 9 ? data : undefined)
+  const summary = vi.fn(async (sessionId: SessionId, seq: number) => sessionId === 'owner' && seq === 9 ? data : undefined)
   const comparison: WorkspaceFileDiff = {
     kind: 'text', path: 'src/lib/a.ts', display: 'src/lib/a.ts', before: true, after: true, coarse: false,
     hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-a', '+b'] }],
   }
   const diff = vi.fn(async (sessionId: SessionId, seq: number, index: number, _signal: AbortSignal) =>
     sessionId === 'owner' && seq === 9 && index === 0 ? comparison : undefined)
-  ctx.provide('workspaceChanges', { summary, diff })
+  const restored: WorkspaceRestoreResult = { status: 'restored', restored: ['src/lib/a.ts'], removed: [], unavailable: [], omitted: 0 }
+  const restore = vi.fn(async (sessionId: SessionId, seq: number, _options: { force: boolean }, _signal: AbortSignal) =>
+    sessionId === 'owner' && seq === 9 ? restored : undefined)
+  ctx.provide('workspaceChanges', { summary, diff, restore })
   const opener = vi.fn(async (_request: { path: string; action?: 'reveal' }, _signal: AbortSignal) => ({ opened: true as const }))
   const applications = vi.fn(async () => [{ id: 'player', name: 'Player', default: true, icon: null }])
   ctx.provide('sessionController', { workspacePathApplications: applications, openWorkspacePath: opener, workspaceDesktop: () => ({ name: 'desktop', available: true, fileManager: 'finder' }) } as never)
@@ -78,9 +81,11 @@ async function fixture() {
   const open = (query = '?sessionId=owner&seq=9&index=0') => handler.fetch(new Request(`http://localhost${CHANGES_OPEN_PATH}${query}`, { method: 'POST' }), connection.browserPeer)
   const read = (query = '?sessionId=owner&seq=9') => handler.fetch(new Request(`http://localhost${CHANGED_FILES_PATH}${query}`), connection.browserPeer)
   const compare = (query = '?sessionId=owner&seq=9&index=0') => handler.fetch(new Request(`http://localhost${CHANGES_DIFF_PATH}${query}`), connection.browserPeer)
+  const restoreTurn = (query = '?sessionId=owner&seq=9&force=0', method = 'POST') =>
+    handler.fetch(new Request(`http://localhost${CHANGES_RESTORE_PATH}${query}`, { method }), connection.browserPeer)
   return {
     browserPeer: connection.browserPeer, handler, applications, root, cwd, ctx, data, readEvent, open, read, compare, comparison, diff,
-    opener, outside, summary,
+    opener, outside, summary, restore, restored, restoreTurn,
   }
 }
 
@@ -99,6 +104,37 @@ describe('change summary route', () => {
       expect((await read(bad)).status).toBe(400)
     }
     expect(summary).toHaveBeenCalledTimes(3)
+    summary.mockRejectedValueOnce(Object.assign(new Error('/private/records.json'), { code: 'EACCES' }))
+    const failed = await read()
+    expect(failed.status).toBe(500)
+    expect(await failed.text()).not.toContain('/private')
+  })
+})
+
+describe('change restore route', () => {
+  it('restores through the Host service with the requested force, 404 once the summary is gone, and 500 when it fails', async () => {
+    const { restoreTurn, restore, restored } = await fixture()
+    const response = await restoreTurn()
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual(restored)
+    expect(restore).toHaveBeenLastCalledWith('owner', 9, { force: false }, expect.any(AbortSignal))
+    await restoreTurn('?sessionId=owner&seq=9&force=1')
+    expect(restore).toHaveBeenLastCalledWith('owner', 9, { force: true }, expect.any(AbortSignal))
+    await restoreTurn('?sessionId=owner&seq=9')
+    expect(restore).toHaveBeenLastCalledWith('owner', 9, { force: false }, expect.any(AbortSignal))
+    expect((await restoreTurn('?sessionId=owner&seq=8&force=0')).status).toBe(404)
+    for (const bad of ['', '?seq=9', '?sessionId=owner&seq=x', '?sessionId=owner&seq=9&force=yes']) {
+      expect((await restoreTurn(bad)).status).toBe(400)
+    }
+    const calls = restore.mock.calls.length
+    // Only POST restores; the connection does not route a GET to the handler.
+    expect((await restoreTurn(undefined, 'GET')).status).toBe(404)
+    expect(restore).toHaveBeenCalledTimes(calls)
+    restore.mockRejectedValueOnce(new Error('/private/objects'))
+    const failed = await restoreTurn()
+    expect(failed.status).toBe(500)
+    expect(await failed.text()).not.toContain('/private/objects')
   })
 })
 

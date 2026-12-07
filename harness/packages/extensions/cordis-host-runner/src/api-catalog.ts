@@ -2666,6 +2666,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'fsTrash',
+    summary: 'Moves files into the platform\'s trash, where the user can still recover them, in place of deleting them.',
+    description: 'Moves files into the platform\'s trash, where the user can still recover them, in place of deleting them. A Host that can reach the trash provides it as the optional `fsTrash` service; removals fall back to deletion without it.',
+    methods: [
+      {
+        signature: 'trash(path: string): Promise<void>',
+        description: 'Move one file into the platform\'s trash.',
+        parameters: [{ name: 'path', description: 'absolute Host path of an existing file.' }],
+        throws: ['when the platform refuses the move; the file then stays where it was.'],
+      },
+    ],
+  },
+  {
     key: 'goals',
     summary: 'Goal service (`ctx.goals`) backed exclusively by the owning session log.',
     description: 'Goal service (`ctx.goals`) backed exclusively by the owning session log.',
@@ -6096,21 +6109,28 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'workspaceChanges',
-    summary: 'Serves the summaries and file comparisons the recorder keeps for live Sessions.',
-    description: 'Serves the summaries and file comparisons the recorder keeps for live Sessions.',
+    summary: 'Serves the summaries and file comparisons the recorder keeps, and restores the files they list.',
+    description: 'Serves the summaries and file comparisons the recorder keeps, and restores the files they list. Without a `storeRoot` they live while their Session does; with one they are read back from it after disposal and restarts.',
     methods: [
       {
-        signature: 'summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined',
+        signature: 'summary(sessionId: SessionId, seq: number): Promise<WorkspaceChangesSummary | undefined>',
         description: 'The summary announced by one `workspace/changes` event.',
         parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }],
-        returns: 'the summary, or undefined once its Session was disposed or when this Host never recorded it.',
+        returns: 'the summary, or undefined when it is no longer kept or this Host never recorded it.',
       },
       {
         signature: 'diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>',
         description: 'Compare one listed file\'s contents at turn start and turn end.',
         parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }, { name: 'index', description: 'the file\'s index in the summary\'s `files`.' }, { name: 'signal', description: 'cancels the reads.' }],
-        returns: 'the comparison, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.',
-        throws: ['when a snapshot read fails for a live Session.'],
+        returns: 'the comparison, or undefined when the summary is no longer kept, this Host never recorded it, or no file has that index.',
+        throws: ['when a snapshot read fails.'],
+      },
+      {
+        signature: 'restore(sessionId: SessionId, seq: number, options: { force: boolean }, signal: AbortSignal): Promise<WorkspaceRestoreResult | undefined>',
+        description: 'Restore every file the announced turn and the Session\'s later turns changed to its content from before that turn. A file the turns created is removed, through the system trash when the Host provides one. Unless `force` is set, nothing is written while any file differs from what the last of those turns left there.',
+        parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the announcing event\'s sequence number.' }, { name: 'options', description: '`force` restores over files that changed afterwards.' }, { name: 'signal', description: 'cancels the reads before anything is written.' }],
+        returns: 'the outcome, or undefined when the summary is no longer kept or this Host never recorded it.',
+        throws: ['when reading a stored side or writing a file fails; files written before the failure stay restored.'],
       },
     ],
   },
@@ -13727,6 +13747,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceRenameRequest',
     declaration: 'export interface WorkspaceRenameRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly title: string;\n}',
+  },
+  {
+    name: 'WorkspaceRestoreConflict',
+    declaration: 'export interface WorkspaceRestoreConflict {\n    display: string;\n    reason: \'changed\' | \'unverifiable\';\n}',
+  },
+  {
+    name: 'WorkspaceRestoreResult',
+    declaration: 'export type WorkspaceRestoreResult = {\n    status: \'restored\';\n    restored: string[];\n    removed: string[];\n    unavailable: string[];\n    omitted: number;\n} | {\n    status: \'conflict\';\n    conflicts: WorkspaceRestoreConflict[];\n} | {\n    status: \'busy\';\n};',
   },
   {
     name: 'WorkspaceUnarchiveSessionRequest',

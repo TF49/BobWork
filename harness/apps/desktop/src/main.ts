@@ -37,6 +37,8 @@ import { resolveDesktopPaths } from './paths.ts'
 import { DesktopProjectManager } from './project-manager.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
 import { createWebSearchChannel } from './web-search/channel.ts'
+import { createDesktopShellChannel } from './desktop-shell/channel.ts'
+import { showDesktopNotification } from './desktop-shell/notifier.ts'
 import { DesktopSearchWindows } from './web-search/windows.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
@@ -582,6 +584,11 @@ async function main(): Promise<void> {
     verificationTitle: () => locale.messages.webSearchVerifyTitle,
   })
   const webSearchChannel = createWebSearchChannel(request => searchWindows.handle(request))
+  const desktopShellChannel = createDesktopShellChannel({
+    trash: path => shell.trashItem(path),
+    notify: notification => Promise.resolve(showDesktopNotification(notification,
+      () => BrowserWindow.getFocusedWindow() !== null, () => { focusPrimaryWindow() })),
+  })
   app.on('child-process-gone', (_event, details) => {
     // A new GPU process can composite on another adapter.
     if (details.type === 'GPU') void textures.reset({ gpuProcessGone: true }).catch((error: unknown) => {
@@ -613,7 +620,7 @@ async function main(): Promise<void> {
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
-      channels: [textures.channel, webSearchChannel],
+      channels: [textures.channel, webSearchChannel, desktopShellChannel],
       ...(credentialSealingKey === undefined ? {} : { credentialSealingKey }),
       onFailure(error) {
         void textures.dispose().catch((closeError: unknown) => { console.error('Shared texture cleanup failed', closeError) })

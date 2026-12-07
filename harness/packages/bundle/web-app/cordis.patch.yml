@@ -439,9 +439,12 @@
       name: '@deepseek-ai/dsh-client-ui-deliverables'
 
     # Records each top-level turn's changed files from git working-tree
-    # snapshots; the changed-files card above renders its events.
+    # snapshots; the changed-files card above renders its events and restores
+    # them. Records persist under the data directory across restarts.
     - id: workspace-changes
       name: '@deepseek-ai/dsh-workspace-changes'
+      config:
+        storeRoot: !!js dshPath('data', 'workspace-changes')
 
     # Personalized recommendations: one optional card below an answer that
     # offers a new personalized page or an official plugin. The two kinds

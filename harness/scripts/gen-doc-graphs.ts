@@ -986,6 +986,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'tool-fs executes read/write/edit through ctx.fs; fs-sandbox fences mutations by the shared sandbox mode; fs-observation-policy contributes observed-state checks through the fs/* event gate.',
   },
   {
+    key: 'fsTrash',
+    pkg: 'fs',
+    title: 'System trash seam',
+    mode: 'seam',
+    consumers: ['fs-local', 'workspace-changes'],
+    note: 'An application with a system trash, such as Desktop Host, provides it; fs-local deletions and workspace-changes restores then move files into the trash instead of removing them.',
+  },
+  {
     key: 'compaction',
     pkg: 'compaction',
     title: 'Compaction seam',

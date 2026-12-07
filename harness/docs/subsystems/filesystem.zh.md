@@ -652,6 +652,23 @@ Types: [SandboxExecutionPolicy](sandbox.zh.md)
 
 Source: [`packages/fs/fs/src/index.ts`](../../packages/fs/fs/src/index.ts)
 
+<a id="ctxfstrash--fstrash"></a>
+
+### `ctx.fsTrash` — `FsTrash`
+
+Moves files into the platform's trash, where the user can still recover them, in place of deleting them. A Host that can reach the trash provides it as the optional `fsTrash` service; removals fall back to deletion without it.
+
+```ts cordis-catalog
+/**
+ * Move one file into the platform's trash.
+ * @param path - absolute Host path of an existing file.
+ * @throws when the platform refuses the move; the file then stays where it was.
+ */
+trash(path: string): Promise<void>
+```
+
+Source: [`packages/fs/fs/src/index.ts`](../../packages/fs/fs/src/index.ts)
+
 <a id="fs-events"></a>
 
 ### `fs/*` events
