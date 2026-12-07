@@ -1,23 +1,25 @@
 /**
  * The web search and fetch settings page: one section per capability, each
- * with a provider menu and its explanation. The selected provider's settings
- * below the menu sit in one gray panel: the result count and billing for the
- * DeepSeek Search API, billing for the DeepSeek Fetch API, and the key,
- * endpoint, and search limit for legacy Messages search. A provider with no
- * settings here shows no panel.
+ * with a provider menu and its explanation. The Search section starts with the
+ * switch that gives the model web search or takes it away. The selected
+ * provider's settings below the menu sit in one gray panel: the result count
+ * and billing for the DeepSeek Search API, the engines for local search,
+ * billing for the DeepSeek Fetch API, and the key, endpoint, and search limit
+ * for legacy Messages search. A provider with no settings here shows no panel.
  */
 
 import { useRef, useState, type ReactNode } from 'react'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import {
-  Button, IconChevronDownOutlineRegular, Menu, SettingsForm, SettingsSecretField, SettingsValueField, Tag,
+  Button, Checkbox, IconChevronDownOutlineRegular, Menu, SettingsForm, SettingsSecretField, SettingsValueField, Switch, Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { formLabels, type WebSearchSettingsLocaleKey } from './locales.ts'
 import styles from './WebSearchCard.module.css'
 import {
-  PROVIDER_IDS, type WebBilling, type WebBillingState, type WebProviderOption, type WebProviderSelection,
-  type WebSearchCardFace, type WebSearchCardState,
+  LOCAL_SEARCH_ENGINES, PROVIDER_IDS, type LocalSearchEngine, type WebBilling, type WebBillingState, type WebProviderOption,
+  type WebProviderSelection, type WebSearchCardFace, type WebSearchCardState, type WebSearchEnginesState,
+  type WebSearchSwitchState,
 } from './web-search-card-controller.ts'
 
 /** Props the renderer binds for the web search and fetch page. */
@@ -32,6 +34,7 @@ type T = WebSearchCardProps['t']
 const PROVIDER_LABELS: Record<string, WebSearchSettingsLocaleKey> = {
   [PROVIDER_IDS.apiSearch]: 'providerDeepSeek',
   [PROVIDER_IDS.legacySearch]: 'providerLegacy',
+  [PROVIDER_IDS.localSearch]: 'providerLocalSearch',
   [PROVIDER_IDS.localFetch]: 'providerLocal',
   [PROVIDER_IDS.apiFetch]: 'providerDeepSeekFetch',
 }
@@ -71,6 +74,9 @@ export function WebSearchCard(props: WebSearchCardProps) {
     <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
       <section className={styles.section} aria-labelledby="plugin-config-web-search-section">
         <h4 id="plugin-config-web-search-section" className={styles.sectionTitle}>{t('searchSection')}</h4>
+        {state.searchSwitch !== undefined && (
+          <SearchSwitch t={t} state={state.searchSwitch} disabled={disabled} onChange={props.setSearchEnabled} />
+        )}
         <ProviderSelect id="plugin-config-web-search-provider" labelledBy="plugin-config-web-search-section" t={t}
           section={search} disabled={menuDisabled} field="searchProvider" onSelect={props.selectProvider}
           providersFailed={state.providersFailed} onRetry={props.retryProviders}
@@ -88,6 +94,12 @@ export function WebSearchCard(props: WebSearchCardProps) {
               <BillingField capability="search" t={t} billing={state.searchBilling} disabled={disabled}
                 onSelect={props.selectBilling} resolveText={props.resolveText} />
             )}
+          </div>
+        )}
+        {search.kind === 'local' && state.engines !== undefined && (
+          <div className={styles.panel}>
+            <EngineField t={t} engines={state.engines} disabled={disabled} onToggle={props.toggleEngine}
+              onReset={props.resetEngines} />
           </div>
         )}
         {search.kind === 'legacy' && state.legacyKey !== undefined && (
@@ -129,6 +141,69 @@ export function WebSearchCard(props: WebSearchCardProps) {
         )}
       </section>
     </SettingsForm>
+  )
+}
+
+/**
+ * The switch that gives the model web search, with what turning it on or off means.
+ * @param props - locale copy, the switch state, the settings lock, and the change callback.
+ * @returns the labelled switch row.
+ */
+function SearchSwitch(props: { t: T; state: WebSearchSwitchState; disabled: boolean; onChange: (enabled: boolean) => void }) {
+  const { t, state } = props
+  const hintId = 'plugin-config-web-search-switch-hint'
+  return (
+    <div className={styles.switchRow}>
+      <div className={styles.switchText}>
+        <span className={styles.panelLabel}>{t('searchSwitch')}</span>
+        <p id={hintId} className={styles.hint}>{t(state.enabled ? 'searchSwitchOnHint' : 'searchSwitchOffHint')}</p>
+      </div>
+      {state.overridden && <Tag tone="neutral">{t('overridden')}</Tag>}
+      <Switch checked={state.enabled} label={t('searchSwitch')} describedBy={hintId} disabled={props.disabled}
+        onChange={props.onChange} />
+    </div>
+  )
+}
+
+/** Dictionary names of the engines local search can try. */
+const ENGINE_LABELS = {
+  baidu: 'engineBaidu', bing: 'engineBing', sogou: 'engineSogou', duckduckgo: 'engineDuckduckgo',
+} as const satisfies Record<LocalSearchEngine, WebSearchSettingsLocaleKey>
+
+/**
+ * The engines local search tries, one checkbox each, with the reset of an overridden list.
+ * @param props - locale copy, the engine state, the settings lock, and the toggle and reset callbacks.
+ * @returns the labelled engine group.
+ */
+function EngineField(props: {
+  t: T
+  engines: WebSearchEnginesState
+  disabled: boolean
+  onToggle: WebSearchCardFace['toggleEngine']
+  onReset: WebSearchCardFace['resetEngines']
+}) {
+  const { t, engines } = props
+  const labelId = 'plugin-config-web-search-engines-label'
+  return (
+    <div className={styles.panelField}>
+      <div className={styles.panelHead}>
+        <span id={labelId} className={styles.panelLabel}>{t('engines')}</span>
+        {engines.overridden && (
+          <>
+            <Tag tone="neutral">{t('overridden')}</Tag>
+            <button type="button" className={styles.reset} disabled={props.disabled} onClick={props.onReset}>{t('reset')}</button>
+          </>
+        )}
+      </div>
+      <div role="group" aria-labelledby={labelId} className={styles.engines}>
+        {LOCAL_SEARCH_ENGINES.map(engine => (
+          <Checkbox key={engine} label={t(ENGINE_LABELS[engine])} checked={engines.selected.includes(engine)}
+            disabled={props.disabled} onChange={(checked) => { props.onToggle(engine, checked) }} />
+        ))}
+      </div>
+      <p className={styles.hint}>{t('enginesHint')}</p>
+      {engines.invalid && <p className={styles.invalid} role="alert">{t('invalidEngines')}</p>}
+    </div>
   )
 }
 

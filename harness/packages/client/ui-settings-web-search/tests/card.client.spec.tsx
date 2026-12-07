@@ -59,6 +59,8 @@ function shipped(): WebSearchCardState {
     messagesBaseURL: field(''),
     maxUses: field('5'),
     legacyKey: undefined,
+    searchSwitch: undefined,
+    engines: undefined,
   }
 }
 
@@ -95,7 +97,7 @@ function plugins(): WebSearchCardState {
 function cardActions() {
   return {
     edit: vi.fn(), resetField: vi.fn(), selectProvider: vi.fn(), selectBilling: vi.fn(), retryProviders: vi.fn(), save: vi.fn(),
-    discard: vi.fn(),
+    discard: vi.fn(), setSearchEnabled: vi.fn(), toggleEngine: vi.fn(), resetEngines: vi.fn(),
   }
 }
 
@@ -484,3 +486,64 @@ describe('WebSearchCard', () => {
     expect(screen.getByRole('button', { name: en.save })).toHaveProperty('disabled', true)
   })
 })
+
+/** Local search selected with the web search switch served, as Bob Work composes it. */
+function localSearch(state: Partial<WebSearchCardState> = {}): WebSearchCardState {
+  const base = shipped()
+  return {
+    ...base,
+    search: { selected: 'local', kind: 'local', auto: false, options: [...SEARCH_OPTIONS, { id: 'local', missing: false }] },
+    searchBilling: undefined,
+    searchSwitch: { enabled: true, overridden: false },
+    engines: { selected: ['baidu', 'bing', 'sogou'], overridden: false, invalid: false },
+    ...state,
+  }
+}
+
+describe('WebSearchCard web search switch and local engines', () => {
+  it('turns web search off and explains what each state means', () => {
+    const { actions, store } = renderPage(localSearch())
+    const toggle = screen.getByRole('switch', { name: en.searchSwitch })
+    expect(region(en.searchSection).getByText(en.searchSwitchOnHint, { exact: true })).toBeTruthy()
+    fireEvent.click(toggle)
+    expect(actions.setSearchEnabled).toHaveBeenCalledExactlyOnceWith(false)
+    act(() => { store.set(localSearch({ searchSwitch: { enabled: false, overridden: true } })) })
+    expect(region(en.searchSection).getByText(en.searchSwitchOffHint, { exact: true })).toBeTruthy()
+    expect(region(en.searchSection).getByText(en.overridden, { exact: true })).toBeTruthy()
+  })
+
+  it('names local search and lists its engines in the page order, checked as tried', () => {
+    renderPage(localSearch({ engines: { selected: ['sogou', 'bing'], overridden: false, invalid: false } }))
+    expect(searchMenu().textContent).toBe(en.providerLocalSearch)
+    const group = within(screen.getByRole('group', { name: en.engines }))
+    const boxes = group.getAllByRole('checkbox')
+    expect(boxes.map(box => box.closest('label')?.textContent)).toEqual(['Baidu', 'Bing', 'Sogou', 'DuckDuckGo'])
+    expect(boxes.map(box => (box as HTMLInputElement).checked)).toEqual([false, true, true, false])
+    expect(region(en.searchSection).getByText(en.enginesHint, { exact: true })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en.reset })).toBeNull()
+  })
+
+  it('toggles one engine and resets an overridden list', () => {
+    const { actions } = renderPage(localSearch({ engines: { selected: ['bing'], overridden: true, invalid: false } }))
+    const group = within(screen.getByRole('group', { name: en.engines }))
+    fireEvent.click(group.getByRole('checkbox', { name: 'DuckDuckGo' }))
+    fireEvent.click(group.getByRole('checkbox', { name: 'Bing' }))
+    expect(actions.toggleEngine.mock.calls).toEqual([['duckduckgo', true], ['bing', false]])
+    fireEvent.click(screen.getByRole('button', { name: en.reset }))
+    expect(actions.resetEngines).toHaveBeenCalledOnce()
+  })
+
+  it('reports an empty engine list and locks both controls while saving', () => {
+    renderPage(localSearch({ saving: true, engines: { selected: [], overridden: true, invalid: true } }))
+    expect(screen.getByRole('alert').textContent).toBe(en.invalidEngines)
+    expect(screen.getByRole('switch', { name: en.searchSwitch }).matches(':disabled')).toBe(true)
+    expect(within(screen.getByRole('group', { name: en.engines })).getAllByRole('checkbox')
+      .every(box => box.matches(':disabled'))).toBe(true)
+  })
+
+  it('carries the switch and engine copy in Chinese', () => {
+    expect([zh.searchSwitch, zh.providerLocalSearch, zh.engines, zh.engineBaidu, zh.engineSogou])
+      .toEqual(['联网搜索', '本机搜索', '搜索引擎', '百度', '搜狗'])
+  })
+})
+

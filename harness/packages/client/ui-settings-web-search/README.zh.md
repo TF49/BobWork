@@ -1,5 +1,5 @@
 ---
-description: "dsh Web 客户端插件页上的网页搜索与获取设置页：Search 与 Fetch 提供方下拉框、DeepSeek Search API 的结果数、DeepSeek Search 与 Fetch API 的计费方式，以及旧版 Messages 搜索的设置。"
+description: "dsh Web 客户端插件页上的网页搜索与获取设置页：联网搜索开关、Search 与 Fetch 提供方下拉框、本机搜索的搜索引擎、DeepSeek Search API 的结果数、DeepSeek Search 与 Fetch API 的计费方式，以及旧版 Messages 搜索的设置。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-在侧栏打开**插件**，在官方分组里选择**网页搜索与获取**，即可选择网页搜索和网页获取使用的提供方、设置 Search API 的结果数，或配置旧版 Messages 搜索。DeepSeek Search 与 Fetch API 不填写密钥，而是各选一种**计费方式**：自动、已登录的 DeepSeek 账号或 DeepSeek API Key。页面只在保存时写入；旧版搜索的密钥经凭据域写入。页面在 Host 服务 `web` 命名空间期间存在；各官方提供方的控件只在 Host 服务该提供方命名空间时显示。
+在侧栏打开**插件**，在官方分组里选择**网页搜索与获取**，即可关闭联网搜索，选择网页搜索和网页获取使用的提供方以及本机搜索尝试的搜索引擎，设置 Search API 的结果数，或配置旧版 Messages 搜索。DeepSeek Search 与 Fetch API 不填写密钥，而是各选一种**计费方式**。页面只在保存时写入；旧版搜索的密钥经凭据域写入。页面在 Host 服务 `web` 命名空间期间存在；各提供方的控件只在 Host 服务该提供方命名空间时显示。
 
 ## 目录
 
@@ -30,6 +30,8 @@ kind: "package-reference"
 **网页搜索提供方**一节中，DeepSeek Search API 在说明之后显示 DeepSeek 网页搜索与获取指南链接，下拉框下方的灰色面板中是**每次搜索结果数**（1–50 的整数，默认 10；无效值阻止保存）。DeepSeek Fetch API 所在节显示提供方下拉框及说明。每个 API 的面板中有一个**计费方式**下拉框，写入 `web-deepseek-api.searchBilling` 或 `fetchBilling`，下方显示所选计费方式的说明：**自动**（`auto`，默认）在会话使用 DeepSeek 模型时沿用其账号或 API Key，否则依次使用 DeepSeek API Key、已登录的 DeepSeek 账号；**已登录的 DeepSeek 账号**（`account`）和 **DeepSeek API Key**（`api-key`）只使用该凭据。选择部署组合的计费方式（未组合时为 `auto`）会清除已存的计费方式。页面不显示所选凭据当前是否可用。两个 API 单独配置的端点字段只能在 YAML 中设置，并优先于计费方式（[web-deepseek-api 鉴权](../../web/web-deepseek-api/README.zh.md#authentication)）；某一能力的 `*BaseURL` 或 `*ApiKeyEnv` 非空时，其**计费方式**标题旁显示**已被…覆盖**标签并列出已设置的字段，下拉框不可用。页面只读取这些字段，从不写入或清除。在本页没有设置项的提供方（例如本机直接获取或插件提供方）不显示面板。所有控件直接位于所在节中，没有折叠区。
 
 **DeepSeek 服务端搜索**在同样的面板布局中显示 API Key、独立的 Messages Base URL 与**单次请求最多搜索次数**（`maxUses`，正整数，默认 5）。密钥写入 `web-search-deepseek.apiKeyEnv` 指向的引用（默认 `DEEPSEEK_API_KEY`）；端点和次数上限写入 `web-search-deepseek`，与 API 设置分开。切换其他提供方会丢弃未保存的密钥，但保留端点和次数设置。
+
+Host 服务 `tool-web` 时，**网页搜索提供方**一节以**联网搜索**开关开头，写入 `tool-web.search`。关闭后模型不再有 `web_search` 工具，网页获取不受影响。开关下方的说明随状态变化，已保存的值带**已覆盖**标签；切回组合配置的状态会清除它。Search 下拉框选中**本机搜索**（`local`）且 Host 服务 `web-search-local` 时，面板列出**搜索引擎**：百度、必应、搜狗和 DuckDuckGo，每个一个复选框，写入 `web-search-local.browserEngines`。搜索引擎按勾选的先后顺序尝试：取消勾选一个时其余的顺序不变，新勾选的排到最后。列表为空时不能保存。**恢复默认**清除已保存的列表；组合配置没有列表时，页面显示提供方的默认值：百度、必应和搜狗。该列表在应用提供浏览器时生效（桌面版即如此）；通过 HTTP 搜索时仍使用配置中的 `httpEngines`。
 
 数值字段显示生效值，一旦被覆盖就带**已覆盖**标签和**恢复默认**，清空后保存等于重置；填写部署默认值则作为覆盖值保存。暂存了无效编辑或保存失败时提供方下拉框不可用，以免切换后隐藏的字段不再可见。
 

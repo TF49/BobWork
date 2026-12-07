@@ -16,6 +16,9 @@ export type WebSearchSettingsLocaleKey =
   | 'save' | 'saving' | 'saveFailed' | 'invalidNumber' | 'invalidCount'
   | 'billing' | 'billingAuto' | 'billingAutoHint' | 'billingAccount' | 'billingAccountHint' | 'billingApiKey' | 'billingApiKeyHint'
   | 'billingAdvancedOverride'
+  | 'searchSwitch' | 'searchSwitchOnHint' | 'searchSwitchOffHint'
+  | 'providerLocalSearch' | 'engines' | 'enginesHint' | 'invalidEngines'
+  | 'engineBaidu' | 'engineBing' | 'engineSogou' | 'engineDuckduckgo'
 
 /** English copy. */
 export const en: Record<WebSearchSettingsLocaleKey, string> = {
@@ -63,6 +66,17 @@ export const en: Record<WebSearchSettingsLocaleKey, string> = {
   billingApiKey: 'DeepSeek API key',
   billingApiKeyHint: 'Uses the API key from the Models page; set one first.',
   billingAdvancedOverride: 'Overridden by {fields}',
+  searchSwitch: 'Web search',
+  searchSwitchOnHint: 'The model can search the web. Search text goes to the provider selected below.',
+  searchSwitchOffHint: 'The model cannot search the web. Web fetch is not affected.',
+  providerLocalSearch: 'Local search',
+  engines: 'Search engines',
+  enginesHint: 'Used when the application has its own browser, as the desktop app does. Engines are tried in the order checked; search text goes to each engine tried.',
+  invalidEngines: 'Choose at least one search engine.',
+  engineBaidu: 'Baidu',
+  engineBing: 'Bing',
+  engineSogou: 'Sogou',
+  engineDuckduckgo: 'DuckDuckGo',
 }
 
 /** Simplified Chinese copy. */
@@ -111,6 +125,17 @@ export const zh: Record<WebSearchSettingsLocaleKey, string> = {
   billingApiKey: 'DeepSeek API Key',
   billingApiKeyHint: '使用「模型」页配置的 API Key，需要先配置。',
   billingAdvancedOverride: '已被 {fields} 覆盖',
+  searchSwitch: '联网搜索',
+  searchSwitchOnHint: '模型可以联网搜索。搜索词会发送给下面选择的搜索提供方。',
+  searchSwitchOffHint: '模型无法联网搜索；网页获取不受影响。',
+  providerLocalSearch: '本机搜索',
+  engines: '搜索引擎',
+  enginesHint: '应用自带浏览器时使用（桌面版即如此）。按勾选的先后顺序依次尝试，搜索词会发送给每个被尝试的搜索引擎。',
+  invalidEngines: '请至少选择一个搜索引擎',
+  engineBaidu: '百度',
+  engineBing: '必应',
+  engineSogou: '搜狗',
+  engineDuckduckgo: 'DuckDuckGo',
 }
 
 /**
@@ -168,6 +193,17 @@ export const ja = {
   'billingApiKey': 'DeepSeek API キー',
   'billingApiKeyHint': 'モデルページの API キーを使います。先に設定してください。',
   'billingAdvancedOverride': '{fields} により上書き済み',
+  'searchSwitch': 'Web 検索',
+  'searchSwitchOnHint': 'モデルは Web を検索できます。検索語句は下で選択したプロバイダーに送信されます。',
+  'searchSwitchOffHint': 'モデルは Web を検索できません。Web 取得には影響しません。',
+  'providerLocalSearch': 'ローカル検索',
+  'engines': '検索エンジン',
+  'enginesHint': 'デスクトップアプリのように、アプリが独自のブラウザーを持つ場合に使用します。チェックした順に試し、検索語句は試した各エンジンに送信されます。',
+  'invalidEngines': '検索エンジンを 1 つ以上選択してください。',
+  'engineBaidu': 'Baidu',
+  'engineBing': 'Bing',
+  'engineSogou': 'Sogou',
+  'engineDuckduckgo': 'DuckDuckGo',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -216,6 +252,17 @@ export const es = {
   billingApiKey: 'Clave de API de DeepSeek',
   billingApiKeyHint: 'Usa la clave de API de la página Modelos; configúrela primero.',
   billingAdvancedOverride: 'Anulado por {fields}',
+  searchSwitch: 'Búsqueda web',
+  searchSwitchOnHint: 'El modelo puede buscar en la web. El texto de búsqueda se envía al proveedor seleccionado abajo.',
+  searchSwitchOffHint: 'El modelo no puede buscar en la web. La obtención web no se ve afectada.',
+  providerLocalSearch: 'Búsqueda local',
+  engines: 'Motores de búsqueda',
+  enginesHint: 'Se usan cuando la aplicación tiene su propio navegador, como la app de escritorio. Se prueban en el orden en que se marcaron; el texto de búsqueda se envía a cada motor probado.',
+  invalidEngines: 'Elige al menos un motor de búsqueda.',
+  engineBaidu: 'Baidu',
+  engineBing: 'Bing',
+  engineSogou: 'Sogou',
+  engineDuckduckgo: 'DuckDuckGo',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -264,6 +311,17 @@ export const fr = {
   billingApiKey: 'Clé API DeepSeek',
   billingApiKeyHint: "Utilise la clé API de la page Modèles ; définissez-en une d'abord.",
   billingAdvancedOverride: 'Remplacé par {fields}',
+  searchSwitch: 'Recherche web',
+  searchSwitchOnHint: 'Le modèle peut effectuer des recherches sur le web. Le texte recherché est envoyé au fournisseur sélectionné ci-dessous.',
+  searchSwitchOffHint: 'Le modèle ne peut pas effectuer de recherches sur le web. La récupération web n’est pas concernée.',
+  providerLocalSearch: 'Recherche locale',
+  engines: 'Moteurs de recherche',
+  enginesHint: 'Utilisés lorsque l’application dispose de son propre navigateur, comme l’application de bureau. Ils sont essayés dans l’ordre où ils ont été cochés ; le texte recherché est envoyé à chaque moteur essayé.',
+  invalidEngines: 'Choisissez au moins un moteur de recherche.',
+  engineBaidu: 'Baidu',
+  engineBing: 'Bing',
+  engineSogou: 'Sogou',
+  engineDuckduckgo: 'DuckDuckGo',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -312,6 +370,17 @@ export const de = {
   billingApiKey: 'DeepSeek-API-Schlüssel',
   billingApiKeyHint: 'Verwendet den API-Schlüssel der Seite Modelle; legen Sie zuerst einen fest.',
   billingAdvancedOverride: 'Überschrieben durch {fields}',
+  searchSwitch: 'Websuche',
+  searchSwitchOnHint: 'Das Modell kann im Web suchen. Der Suchtext geht an den unten ausgewählten Anbieter.',
+  searchSwitchOffHint: 'Das Modell kann nicht im Web suchen. Der Webabruf ist nicht betroffen.',
+  providerLocalSearch: 'Lokale Suche',
+  engines: 'Suchmaschinen',
+  enginesHint: 'Werden verwendet, wenn die Anwendung einen eigenen Browser hat, wie die Desktop-App. Sie werden in der Reihenfolge des Ankreuzens versucht; der Suchtext geht an jede versuchte Suchmaschine.',
+  invalidEngines: 'Wählen Sie mindestens eine Suchmaschine aus.',
+  engineBaidu: 'Baidu',
+  engineBing: 'Bing',
+  engineSogou: 'Sogou',
+  engineDuckduckgo: 'DuckDuckGo',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -360,6 +429,17 @@ export const ru = {
   billingApiKey: 'Ключ API DeepSeek',
   billingApiKeyHint: 'Использует ключ API со страницы моделей; сначала задайте его.',
   billingAdvancedOverride: 'Переопределено: {fields}',
+  searchSwitch: 'Веб-поиск',
+  searchSwitchOnHint: 'Модель может искать в интернете. Текст запроса отправляется выбранному ниже поставщику.',
+  searchSwitchOffHint: 'Модель не может искать в интернете. Загрузка веб-страниц не затрагивается.',
+  providerLocalSearch: 'Локальный поиск',
+  engines: 'Поисковые системы',
+  enginesHint: 'Используются, когда у приложения есть собственный браузер, как у настольного приложения. Системы пробуются в порядке, в котором отмечены; текст запроса отправляется каждой опробованной системе.',
+  invalidEngines: 'Выберите хотя бы одну поисковую систему.',
+  engineBaidu: 'Baidu',
+  engineBing: 'Bing',
+  engineSogou: 'Sogou',
+  engineDuckduckgo: 'DuckDuckGo',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -408,4 +488,15 @@ export const pt = {
   billingApiKey: 'Chave de API da DeepSeek',
   billingApiKeyHint: 'Usa a chave de API da página Modelos; defina uma primeiro.',
   billingAdvancedOverride: 'Substituído por {fields}',
+  searchSwitch: 'Pesquisa na web',
+  searchSwitchOnHint: 'O modelo pode pesquisar na web. O texto da pesquisa vai para o provedor selecionado abaixo.',
+  searchSwitchOffHint: 'O modelo não pode pesquisar na web. A obtenção web não é afetada.',
+  providerLocalSearch: 'Pesquisa local',
+  engines: 'Mecanismos de pesquisa',
+  enginesHint: 'Usados quando o aplicativo tem o próprio navegador, como o app para desktop. São tentados na ordem em que foram marcados; o texto da pesquisa vai para cada mecanismo tentado.',
+  invalidEngines: 'Escolha pelo menos um mecanismo de pesquisa.',
+  engineBaidu: 'Baidu',
+  engineBing: 'Bing',
+  engineSogou: 'Sogou',
+  engineDuckduckgo: 'DuckDuckGo',
 } satisfies Record<keyof typeof en, string>

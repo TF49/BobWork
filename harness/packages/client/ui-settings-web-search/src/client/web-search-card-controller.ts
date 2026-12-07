@@ -1,8 +1,10 @@
 /**
- * The web search and fetch page's staged form over three settings namespaces:
+ * The web search and fetch page's staged form over five settings namespaces:
  * `web`, whose `searchProvider` and `fetchProvider` the two provider menus
- * write, `web-deepseek-api` for the DeepSeek Search and Fetch APIs, and
- * `web-search-deepseek` for legacy Messages search.
+ * write, `web-deepseek-api` for the DeepSeek Search and Fetch APIs,
+ * `web-search-deepseek` for legacy Messages search, `tool-web`, whose
+ * `search` switch decides whether the model gets the `web_search` tool, and
+ * `web-search-local` for the engines local search tries.
  *
  * A selection equal to the deployment's composed value clears the override
  * instead of storing a copy of it, and while the deployment composes no
@@ -46,11 +48,28 @@ export const WEB_SEARCH_NS = 'web-search-deepseek'
 export const WEB_API_NS = 'web-deepseek-api'
 /** Namespace of the web service's provider selection. */
 export const WEB_NS = 'web'
+/** Namespace of the model-facing web tools. */
+export const TOOL_WEB_NS = 'tool-web'
+/** Namespace of the local search provider. */
+export const LOCAL_SEARCH_NS = 'web-search-local'
+
+/** Engines local search can try, in the order the page lists them; spelled here for the same reason as the namespaces. */
+export const LOCAL_SEARCH_ENGINES = ['baidu', 'bing', 'sogou', 'duckduckgo'] as const
+
+/** A search engine local search can try. */
+export type LocalSearchEngine = typeof LOCAL_SEARCH_ENGINES[number]
+
+/**
+ * Engines local search tries while neither the composition nor the user names any: its schema default, spelled here
+ * because a cleared draft carries only the composition layer.
+ */
+const LOCAL_SEARCH_DEFAULT_ENGINES: readonly LocalSearchEngine[] = ['baidu', 'bing', 'sogou']
 
 /** Provider ids of the official providers whose settings this page edits. */
 export const PROVIDER_IDS = {
   apiSearch: 'deepseek-search-api',
   legacySearch: 'deepseek-official',
+  localSearch: 'local',
   localFetch: 'http',
   apiFetch: 'deepseek-fetch-api',
 } as const
@@ -95,6 +114,18 @@ export interface WebLegacySettings {
   baseURL?: string
   /** Maximum Messages server-tool uses. */
   maxUses?: number
+}
+
+/** The model-facing web tool field this page edits. */
+export interface WebToolSettings {
+  /** Whether the model gets the `web_search` tool. */
+  search?: boolean
+}
+
+/** The local search field this page edits. */
+export interface WebLocalSearchSettings {
+  /** Engines tried in order while the application provides a browser. */
+  browserEngines?: string[]
 }
 
 /** Credential a DeepSeek Search or Fetch API capability sends, as `web-deepseek-api` names it. */
@@ -144,7 +175,7 @@ export interface WebProviderOption {
 }
 
 /** What the Search section shows for its selected provider. */
-export type WebSearchKind = 'deepseek' | 'legacy' | 'plugin' | 'none'
+export type WebSearchKind = 'deepseek' | 'legacy' | 'local' | 'plugin' | 'none'
 /** What the Fetch section shows for its selected provider. */
 export type WebFetchKind = 'local' | 'deepseek' | 'plugin' | 'none'
 
@@ -156,6 +187,24 @@ export interface WebApiKeyState extends SettingsFieldState {
   writable: boolean
   /** The credential reference the control writes: `web-search-deepseek.apiKeyEnv`, or its default. */
   ref: string
+}
+
+/** The web search switch. */
+export interface WebSearchSwitchState {
+  /** The staged state. */
+  enabled: boolean
+  /** Whether saving would leave a user-layer entry for this field. */
+  overridden: boolean
+}
+
+/** The engines local search tries. */
+export interface WebSearchEnginesState {
+  /** The staged engines, in the order they are tried. */
+  selected: readonly string[]
+  /** Whether saving would leave a user-layer entry for this field. */
+  overridden: boolean
+  /** Whether no engine is staged, which blocks saving. */
+  invalid: boolean
 }
 
 /** One provider section: its menu and the controls its selection shows. */
@@ -196,6 +245,10 @@ export interface WebSearchCardState extends SettingsFormShell {
   maxUses: SettingsFieldState
   /** Legacy key control, present only while the legacy provider is selected. */
   legacyKey: WebApiKeyState | undefined
+  /** The web search switch, present while the Host serves the web tools' namespace. */
+  searchSwitch: WebSearchSwitchState | undefined
+  /** Local search engines, present only while the Search section selects local search. */
+  engines: WebSearchEnginesState | undefined
 }
 
 /** The registration-side face the page's slot entry injects. */
@@ -212,6 +265,12 @@ export interface WebSearchCardFace extends Pick<SettingsFormActions, 'save' | 'd
   selectProvider: (field: keyof WebProviderSelection, id: string) => void
   /** Stage one capability's billing; the composed billing clears the override. */
   selectBilling: (capability: WebBillingCapability, billing: WebBilling) => void
+  /** Stage the web search switch; the composed state clears the override. */
+  setSearchEnabled: (enabled: boolean) => void
+  /** Stage adding an engine to the end of the local search list, or removing it. */
+  toggleEngine: (engine: LocalSearchEngine, checked: boolean) => void
+  /** Stage a clear of the local search engines, so the composed list applies. */
+  resetEngines: () => void
   /** Re-read the registered providers after a failed read. */
   retryProviders: () => void
   /** Resolve a provider description to the active language. */
@@ -237,6 +296,10 @@ export interface WebSearchCardScopes {
   api: SettingsFormScope<WebApiSettings>
   /** Legacy Messages search settings. */
   legacy: SettingsFormScope<WebLegacySettings>
+  /** The model-facing web tools. */
+  tools: SettingsFormScope<WebToolSettings>
+  /** Local search settings. */
+  local: SettingsFormScope<WebLocalSearchSettings>
 }
 
 /** What the credentials domain last reported for the legacy key control. */
@@ -257,6 +320,8 @@ export class WebSearchCardController {
   private readonly selection: SettingsFormModel<WebProviderSelection>
   private readonly api: SettingsFormModel<WebApiSettings>
   private readonly legacy: SettingsFormModel<WebLegacySettings>
+  private readonly tools: SettingsFormModel<WebToolSettings>
+  private readonly local: SettingsFormModel<WebLocalSearchSettings>
   private readonly store: SnapshotStore<WebSearchCardState>
   private readonly unsubscribe: (() => void)[]
   private credential: CredentialState
@@ -309,10 +374,25 @@ export class WebSearchCardController {
         return Number.isInteger(value) && value >= 1 ? { kind: 'set', value } : undefined
       } },
     ])
+    this.tools = new SettingsFormModel(scopes.tools, [{
+      field: 'search',
+      format: value => value === false ? 'false' : 'true',
+      // Drafts come only from setSearchEnabled, which stages `true` or `false`.
+      parse: text => ({ kind: 'set', value: text !== 'false' }),
+    }])
+    this.local = new SettingsFormModel(scopes.local, [{
+      field: 'browserEngines',
+      format: value => Array.isArray(value) ? value.filter(item => typeof item === 'string').join(',') : '',
+      // The provider refuses an empty list, so an empty draft blocks the save instead of clearing.
+      parse: (text) => {
+        const engines = engineList(text)
+        return engines.length === 0 ? undefined : { kind: 'set', value: engines }
+      },
+    }])
     this.selectionServed = this.selection.shell().available
     this.store = createSnapshotStore(this.projection())
     this.unsubscribe = [
-      ...[this.selection, this.api, this.legacy].map(form => form.bind(() => form.shell()).subscribe(() => { this.publish() })),
+      ...this.forms().map(form => form.bind(() => form.shell()).subscribe(() => { this.publish() })),
       ...[scopes.web, scopes.api, scopes.legacy].map(scope => scope.subscribe(() => { this.queueCredentialRead() })),
       scopes.web.subscribe(() => {
         // The provider list comes from the web service; a Host that starts
@@ -341,6 +421,11 @@ export class WebSearchCardController {
       this.queueCredentialRead()
     }
     this.store.set(this.projection())
+  }
+
+  /** Every form the page stages, in save order: the selection last. */
+  private forms(): readonly SettingsFormModel<unknown>[] {
+    return [this.api, this.legacy, this.local, this.tools, this.selection] as readonly SettingsFormModel<unknown>[]
   }
 
   /** The provider id a selection field stages. */
@@ -382,6 +467,7 @@ export class WebSearchCardController {
     if (id === '' || !this.registered('search', id)) return 'none'
     if (id === PROVIDER_IDS.apiSearch) return this.api.shell().available ? 'deepseek' : 'none'
     if (id === PROVIDER_IDS.legacySearch) return this.legacy.shell().available ? 'legacy' : 'none'
+    if (id === PROVIDER_IDS.localSearch) return this.local.shell().available ? 'local' : 'none'
     return this.providers === undefined ? 'none' : 'plugin'
   }
 
@@ -432,7 +518,7 @@ export class WebSearchCardController {
 
   private projection(): WebSearchCardState {
     const primary = this.selection.shell()
-    const served = [primary, this.api.shell(), this.legacy.shell()].filter(item => item.available)
+    const served = this.forms().map(form => form.shell()).filter(item => item.available)
     const shell: SettingsFormShell = {
       available: primary.available,
       writable: served.every(item => item.writable),
@@ -466,7 +552,22 @@ export class WebSearchCardController {
       messagesBaseURL: this.legacy.field('baseURL'),
       maxUses: this.legacy.field('maxUses'),
       legacyKey: this.keyShown() ? { ...this.selection.field(API_KEY_FIELD), ...this.credential } : undefined,
+      searchSwitch: this.tools.shell().available
+        ? { enabled: this.tools.field('search').text !== 'false', overridden: this.tools.field('search').overridden }
+        : undefined,
+      engines: this.searchKind() === 'local' ? this.engines() : undefined,
     }
+  }
+
+  /**
+   * The local search engines as the page renders them. A valid empty draft is a cleared field whose composition names
+   * no list, so the provider's default applies.
+   */
+  private engines(): WebSearchEnginesState {
+    const field = this.local.field('browserEngines')
+    const listed = engineList(field.text)
+    const selected = listed.length > 0 || field.invalid ? listed : LOCAL_SEARCH_DEFAULT_ENGINES
+    return { selected, overridden: field.overridden, invalid: field.invalid }
   }
 
   /** One capability's billing as its menu renders it. */
@@ -589,11 +690,14 @@ export class WebSearchCardController {
       },
       selectProvider: (field, id) => { this.select(field, id) },
       selectBilling: (capability, billing) => { this.selectBilling(capability, billing) },
+      setSearchEnabled: (enabled) => { this.setSearchEnabled(enabled) },
+      toggleEngine: (engine, checked) => { this.toggleEngine(engine, checked) },
+      resetEngines: () => { this.local.actions().resetField('browserEngines') },
       retryProviders: () => { this.refreshProviders() },
       resolveText: text => this.ctx.locale.resolveText(text),
       save: () => { void this.save() },
       discard: () => {
-        for (const form of [this.selection, this.api, this.legacy]) form.actions().discard()
+        for (const form of this.forms()) form.actions().discard()
       },
     }
   }
@@ -625,7 +729,27 @@ export class WebSearchCardController {
   }
 
   /**
-   * Save the API section before the selection, so a selection takes effect
+   * Stage the web search switch. The composed state, on when the deployment composes none, clears the override.
+   * @param enabled - whether the model gets the `web_search` tool.
+   */
+  private setSearchEnabled(enabled: boolean): void {
+    const composed = (this.scopes.tools.getSnapshot().base as WebToolSettings | undefined)?.search ?? true
+    if (composed === enabled) this.tools.actions().resetField('search')
+    else this.tools.actions().edit('search', String(enabled))
+  }
+
+  /**
+   * Stage one engine change, keeping the order of the others: a checked engine joins the end of the list.
+   * @param engine - the engine.
+   * @param checked - whether local search tries it.
+   */
+  private toggleEngine(engine: LocalSearchEngine, checked: boolean): void {
+    const current = this.engines().selected.filter(item => item !== engine)
+    this.local.actions().edit('browserEngines', (checked ? [...current, engine] : current).join(','))
+  }
+
+  /**
+   * Save the provider sections before the selection, so a selection takes effect
    * only after the settings it uses have landed. A refused section stops the
    * selection from saving and keeps every remaining draft for correction. The
    * key draft's reference is fixed when the selection save plans its writes,
@@ -636,7 +760,7 @@ export class WebSearchCardController {
   private async save(): Promise<void> {
     const state = this.projection()
     if (!state.available || state.invalid || state.saving) return
-    for (const form of [this.api, this.legacy]) {
+    for (const form of [this.api, this.legacy, this.local, this.tools]) {
       if (!form.shell().available || !form.shell().dirty) continue
       await form.save()
       if (form.shell().failed) return
@@ -664,6 +788,20 @@ export class WebSearchCardController {
   dispose(): void {
     this.disposed = true
     for (const off of this.unsubscribe) off()
-    for (const form of [this.selection, this.api, this.legacy]) form.dispose()
+    for (const form of this.forms()) form.dispose()
   }
+}
+
+/**
+ * Read a staged engine list: the engines the page offers, without repeats, in the staged order.
+ * @param text - the comma-separated draft.
+ * @returns the engines.
+ */
+function engineList(text: string): LocalSearchEngine[] {
+  const engines: LocalSearchEngine[] = []
+  for (const item of text.split(',')) {
+    const engine = LOCAL_SEARCH_ENGINES.find(candidate => candidate === item.trim())
+    if (engine !== undefined && !engines.includes(engine)) engines.push(engine)
+  }
+  return engines
 }

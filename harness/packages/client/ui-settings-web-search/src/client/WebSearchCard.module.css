@@ -1,9 +1,10 @@
 /*
  * Web search and fetch page: two provider sections, each a title and a menu
- * with its hints. Under Search, the DeepSeek Search API shows its result count
- * and billing, and the legacy DeepSeek search its API key, base URL, and
- * searches per request, in a gray panel; under Fetch, the DeepSeek Fetch API
- * shows its billing in the same panel. The sections are told apart by spacing
+ * with its hints. Search starts with the web search switch row. Under Search,
+ * the DeepSeek Search API shows its result count and billing, local search its
+ * engines, and the legacy DeepSeek search its API key, base URL, and searches
+ * per request, in a gray panel; under Fetch, the DeepSeek Fetch API shows its
+ * billing in the same panel. The sections are told apart by spacing
  * and the panel; the only hairlines are the dividers between the fields inside
  * the panel.
  */
@@ -147,4 +148,56 @@
   .link:hover {
     text-decoration: underline;
   }
+}
+
+/* The web search switch: its label and explanation, then the switch at the end. */
+.switchRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 4px;
+}
+
+.switchText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Local search engines: one checkbox each, wrapping on narrow pages. */
+.engines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+
+/* Matches the settings fields' reset action. */
+.reset {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .reset:hover:not(:disabled) {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.reset:disabled {
+  cursor: default;
+}
+
+.invalid {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-state-error-primary);
 }
