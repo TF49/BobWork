@@ -211,6 +211,11 @@ export interface PiAiProviderProfile {
   requestImageMaxBytes?: number
   /** Provider-owned model-request retry policy; omission uses normal mode with five retries. */
   retryPolicy?: RetryPolicyConfig
+  /**
+   * Who pays for this route's requests. `account`: a signed-in account's balance pays, so a quota failure reports
+   * `ACCOUNT_QUOTA` and the account's top-up notice can claim it. Omission reports `QUOTA`.
+   */
+  billing?: 'account'
 }
 
 /** Validated profile with its route stamped and every adapter-owned default resolved. */
@@ -397,6 +402,7 @@ const profile = z.object({
   requestImageMaxDimension: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER),
   requestImageMaxBytes: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER),
   retryPolicy: RetryPolicySchema,
+  billing: z.const('account'),
 })
 
 /** Runtime schema for {@link Config}. */

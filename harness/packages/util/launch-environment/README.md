@@ -55,6 +55,10 @@ Names match the way the platform matches them: exactly on POSIX, case-insensitiv
 
 `launchEnvironmentOf(ctx)` returns the launcher's snapshot when the product CLI booted the tree, and otherwise the inherited environment as the only layer. The fallback does not weaken the rules: an SDK host or a bare `cordis.yml` discovered no files, so everything it has is the environment it was launched with.
 
+### Credential sealing key
+
+A launcher that protects credentials at rest fills `ctx.credentialSealing` with a 32-byte key before any entry mounts; `credentialSealingOf(ctx)` returns it, or `undefined` when credentials stay plaintext. Bob Work desktop passes the key from its OS keychain through the private Host handoff, never through the environment that agent processes inherit. `SEALED_CREDENTIALS_PREFIX` and `isSealedCredentialsDocument` let a launcher that lost its key recognize a document it can no longer open.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -69,7 +73,7 @@ The snapshot is built on one separation: the launcher owns which files exist, an
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `createLaunchEnvironmentSnapshot`, `launchEnvironmentOf`, and the `ctx.launchEnvironment` slot |
+| [`src/index.ts`](src/index.ts) | `createLaunchEnvironmentSnapshot`, `launchEnvironmentOf`, the `ctx.launchEnvironment` slot, and the `ctx.credentialSealing` slot with its document marker |
 
 ### How the snapshot stays frozen
 

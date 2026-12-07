@@ -43,7 +43,13 @@ import { dirname, join, resolve } from 'node:path'
 import { Document, isMap, isScalar, parseDocument, type YAMLError } from 'yaml'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { canonicalizeWatchPath, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
-import { launchEnvironmentOf } from '@deepseek-ai/dsh-launch-environment'
+import {
+  credentialSealingOf,
+  isSealedCredentialsDocument,
+  launchEnvironmentOf,
+  type CredentialSealing,
+} from '@deepseek-ai/dsh-launch-environment'
+import { openDocument, sealDocument } from './sealing.ts'
 import { CredentialProvider, credentialRef, parseCredentialKey } from '@deepseek-ai/dsh-credentials'
 import type {
   ApiKeyRecord,
@@ -538,11 +544,18 @@ export class LocalCredentialProvider extends CredentialProvider {
 
   private readonly spec: ResolvedSpec
   /**
-   * Raw text of the last read or persisted document; `undefined` while the
-   * file is absent. Watcher events whose content equals this cache are no-ops,
-   * which is also the self-write suppression.
+   * Plaintext of the last read or persisted document; `undefined` while the
+   * file is absent. Line edits render from it.
    */
   private text: string | undefined
+  /**
+   * The document as last read or persisted, sealed or not. Watcher events
+   * whose content equals this cache are no-ops, which is also the self-write
+   * suppression.
+   */
+  private raw: string | undefined
+  /** Launcher key; when present every write is sealed, and a plaintext document is sealed at boot. */
+  private readonly sealing: CredentialSealing | undefined
   /** Parsed reference snapshot; replaced wholesale on every reload. */
   private values = new Map<string, string>()
   /** Parsed record snapshot; replaced wholesale on every reload. */
@@ -566,6 +579,7 @@ export class LocalCredentialProvider extends CredentialProvider {
     // Programmatic construction may bypass Schemastery normalization; resolve
     // the same defaults in one explicit step either way.
     this.spec = resolveSpec(config)
+    this.sealing = credentialSealingOf(ctx)
   }
 
   /** The inherited-environment value for a reference, or `undefined` when empty or unset. */
@@ -712,10 +726,7 @@ export class LocalCredentialProvider extends CredentialProvider {
         // next boot rejects, and a value refused here has not been stored.
         if (next.kind === 'grant') assertJsonValue(`record "${key}" payload`, next.payload, new Set())
         else assertStorableApiKey(key, next)
-        const nextText = renderRecord(this.text, key, next)
-        // 0600: a document holding secrets is never world-readable.
-        await writeFileAtomic(this.spec.filename, nextText, { mode: 0o600, dirMode: 0o700 })
-        this.text = nextText
+        await this.persist(renderRecord(this.text, key, next))
         this.records.set(key, next)
         // After the commit, on the same terms as a reference write.
         this.notifyRecordUpdated(key)
@@ -734,13 +745,24 @@ export class LocalCredentialProvider extends CredentialProvider {
       await withFileLock(this.spec.filename, async () => {
         await this.reconcileFromDisk()
         if (!this.records.has(key)) return
-        const nextText = renderRecord(this.text, key, undefined)
-        await writeFileAtomic(this.spec.filename, nextText, { mode: 0o600, dirMode: 0o700 })
-        this.text = nextText
+        await this.persist(renderRecord(this.text, key, undefined))
         this.records.delete(key)
         this.notifyRecordUpdated(key)
       }, { waitMs: DOCUMENT_LOCK_WAIT_MS })
     })
+  }
+
+  /**
+   * Store a plaintext document, sealed when the launcher supplied a key, and
+   * cache both forms. Callers hold the writer lock.
+   * @param text - the plaintext document to store.
+   */
+  private async persist(text: string): Promise<void> {
+    const raw = this.sealing === undefined ? text : sealDocument(text, this.sealing)
+    // 0600: a document holding secrets is never world-readable.
+    await writeFileAtomic(this.spec.filename, raw, { mode: 0o600, dirMode: 0o700 })
+    this.text = text
+    this.raw = raw
   }
 
   /** Queue one exclusive document operation behind every earlier one. */
@@ -776,10 +798,7 @@ export class LocalCredentialProvider extends CredentialProvider {
         await this.reconcileFromDisk()
         const existing = this.values.get(ref)
         if (value === undefined && existing === undefined) return
-        const nextText = renderRef(this.text, ref, value)
-        // 0600: a document holding secrets is never world-readable.
-        await writeFileAtomic(this.spec.filename, nextText, { mode: 0o600, dirMode: 0o700 })
-        this.text = nextText
+        await this.persist(renderRef(this.text, ref, value))
         if (value === undefined) this.values.delete(ref)
         else this.values.set(ref, value)
         // After the commit: a broken observer must never make the durable
@@ -795,23 +814,43 @@ export class LocalCredentialProvider extends CredentialProvider {
    * cannot be trusted must never be treated as "no credentials stored". The
    * one exception is the recognized pre-release flat layout, which is
    * upgraded in place first — a key stored by an earlier build must survive
-   * the layout change without a hand edit.
+   * the layout change without a hand edit. With a launcher key, a plaintext
+   * document is then sealed in place, so no secret stays readable on disk.
    */
   private async loadInitial(): Promise<void> {
     await assertOwnerOnly(this.spec.filename)
-    let text: string
+    let raw: string
     try {
-      text = await readFile(this.spec.filename, 'utf8')
+      raw = await readFile(this.spec.filename, 'utf8')
     } catch (error) {
       if (!isENOENT(error)) throw error
       return
     }
-    if (renderFlatLayoutMigration(text) !== undefined) text = await this.migrateFlatDocument()
+    if (renderFlatLayoutMigration(raw) !== undefined) raw = await this.migrateFlatDocument()
+    const text = openDocument(raw, this.sealing, this.spec.filename)
     const document = parseCredentialsDocument(text, this.spec.filename)
     this.warnIgnoredKeys(document)
     this.values = document.refs
     this.records = document.records
     this.text = text
+    this.raw = raw
+    if (this.sealing !== undefined && !isSealedCredentialsDocument(raw)) await this.sealPlaintextDocument()
+  }
+
+  /**
+   * Seal the plaintext document this boot read, before the watcher exists.
+   * Under the writer lock the document is re-read; whatever another writer
+   * stored meanwhile is parsed and sealed instead, so no write is lost.
+   */
+  private async sealPlaintextDocument(): Promise<void> {
+    await withFileLock(this.spec.filename, async () => {
+      await this.reconcileFromDisk()
+      /* v8 ignore next -- the losing side of a cross-process race: another boot sealed or removed the document
+         between this boot's read and the lock */
+      if (this.raw === undefined || this.text === undefined || isSealedCredentialsDocument(this.raw)) return
+      await this.persist(this.text)
+      this.ctx.logger.info('credentials-local: encrypted %s with the launcher key', this.spec.filename)
+    }, { waitMs: DOCUMENT_LOCK_WAIT_MS })
   }
 
   /**
@@ -872,14 +911,15 @@ export class LocalCredentialProvider extends CredentialProvider {
     // Re-checked on every reload and before every write: an external editor or
     // a restored backup can loosen the mode after boot.
     await assertOwnerOnly(this.spec.filename)
-    let text: string | undefined
+    let raw: string | undefined
     try {
-      text = await readFile(this.spec.filename, 'utf8')
+      raw = await readFile(this.spec.filename, 'utf8')
     } catch (error) {
       if (!isENOENT(error)) throw error
-      text = undefined
+      raw = undefined
     }
-    if (text === this.text || this.isClosed()) return
+    if (raw === this.raw || this.isClosed()) return
+    const text = raw === undefined ? undefined : openDocument(raw, this.sealing, this.spec.filename)
     const next = text === undefined
       ? { refs: new Map<string, string>(), records: new Map<string, CredentialRecord>(), ignoredKeys: [] }
       : parseCredentialsDocument(text, this.spec.filename)
@@ -887,6 +927,7 @@ export class LocalCredentialProvider extends CredentialProvider {
     const changedRefs = this.changedRefs(this.values, next.refs)
     const changedRecords = this.changedRecords(this.records, next.records)
     this.text = text
+    this.raw = raw
     this.values = next.refs
     this.records = next.records
     for (const ref of changedRefs) this.notifyUpdated(ref)

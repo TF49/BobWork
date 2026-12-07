@@ -16,9 +16,17 @@ export class DesktopAuthenticationEnd extends Error {
   }
 }
 
+/** What the parent delivers in its one authentication message. */
+export interface DesktopStartupCredential {
+  /** Cookie value that admits the parent's requests. */
+  readonly secret: string
+  /** Key the credentials store seals its document with; absent when the parent supplies none. */
+  readonly sealingKey?: Uint8Array
+}
+
 /** One private credential receipt and the lifetime of its parent channel. */
 export interface DesktopSecretReceipt {
-  readonly secret: Promise<string>
+  readonly credential: Promise<DesktopStartupCredential>
   readonly signal: AbortSignal
   /** Remove private IPC listeners and end any pending receipt. */
   dispose(): void
@@ -27,11 +35,12 @@ export interface DesktopSecretReceipt {
 /**
  * Install credential receipt before publishing the Host's starting message.
  * @param channel - owned parent IPC connection.
- * @returns one credential and a signal ended by disconnect, shutdown, invalid input, or duplicate delivery.
+ * @returns one credential, with the sealing key when the parent sent one, and a signal ended by disconnect, shutdown,
+ * invalid input, or duplicate delivery.
  * Pending receipt rejects with DesktopAuthenticationEnd for normal parent termination; malformed or repeated credentials remain failures.
  */
 export function receiveDesktopSecret(channel: AuthenticationChannel): DesktopSecretReceipt {
-  const delivered = Promise.withResolvers<string>()
+  const delivered = Promise.withResolvers<DesktopStartupCredential>()
   const lifetime = new AbortController()
   let received = false
   const detach = (): void => {
@@ -50,21 +59,29 @@ export function receiveDesktopSecret(channel: AuthenticationChannel): DesktopSec
     if (message.type === 'shutdown') { end(new DesktopAuthenticationEnd('shutdown')); return }
     if (message.type !== 'desktop-auth') return
     if (received) { end(new Error('Desktop authentication credential already received')); return }
-    if (Array.isArray(message) || Object.keys(message).length !== 2 || !('secret' in message) || typeof message.secret !== 'string'
-      || !/^[A-Za-z0-9_-]{43}$/u.test(message.secret)
-      || Buffer.from(message.secret, 'base64url').toString('base64url') !== message.secret) {
+    const sealed = 'sealingKey' in message
+    if (Array.isArray(message) || Object.keys(message).length !== (sealed ? 3 : 2) || !('secret' in message)
+      || !isKey(message.secret) || (sealed && !isKey(message.sealingKey))) {
       end(new Error('Desktop authentication message is invalid'))
       return
     }
     received = true
-    delivered.resolve(message.secret)
+    delivered.resolve(sealed
+      ? { secret: message.secret, sealingKey: Buffer.from(message.sealingKey as string, 'base64url') }
+      : { secret: message.secret })
   }
   channel.on('message', onMessage)
   channel.on('disconnect', onDisconnect)
   if (!channel.connected) onDisconnect()
   return {
-    secret: delivered.promise,
+    credential: delivered.promise,
     signal: lifetime.signal,
     dispose() { end(new Error('Desktop authentication receiver disposed')) },
   }
+}
+
+/** A canonical base64url encoding of 32 bytes. */
+function isKey(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/u.test(value)
+    && Buffer.from(value, 'base64url').toString('base64url') === value
 }

@@ -1,5 +1,9 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
+// First import: claims DSH_HOME before any module below resolves a Harness path.
+import { claimedBobWorkHome } from './bob-work-home-env.ts'
+import { importLegacyHome } from './bob-work-home.ts'
+import { loadCredentialKey } from './credential-key.ts'
 import { installFileActions } from './file-actions.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
@@ -22,6 +26,7 @@ import {
   nativeTheme,
   net,
   protocol,
+  safeStorage,
   session,
   shell,
   type IpcMainEvent,
@@ -53,7 +58,7 @@ import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashRep
 import { OperationJournal } from './operation-journal.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
-import { dshPath } from '@deepseek-ai/dsh-home-paths'
+import { dshPath, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { LocalLogFile } from '@deepseek-ai/dsh-local-log/file'
 import type { LocalLogLevel } from '@deepseek-ai/dsh-local-log/file'
 import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
@@ -413,6 +418,15 @@ async function main(): Promise<void> {
   const paths = resolveDesktopPaths()
   const development = !app.isPackaged
   record('info', `start: ${app.name} ${app.getVersion()} (${development ? 'development' : 'packaged'}), Electron ${process.versions.electron}, ${process.platform} ${process.arch}`)
+  if (claimedBobWorkHome !== undefined) {
+    // The Host has not started yet, so nothing writes the Bob Work home while the legacy content is copied in.
+    try {
+      const imported = await importLegacyHome(homedir(), claimedBobWorkHome)
+      if (imported.status === 'imported') record('info', `legacy home imported: ${imported.copied.join(', ')}`)
+    } catch (error) {
+      record('warn', `legacy home import failed, retried at next launch: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
   const primaryRuntime = development
     ? developmentPrimaryRuntime()
     : join(process.resourcesPath, 'runtime', 'primary-runtime')
@@ -429,7 +443,19 @@ async function main(): Promise<void> {
     return result.environment
   })
   let hostEnvironment: NodeJS.ProcessEnv = process.env
-  const prepareHostEnvironment = async (): Promise<void> => { hostEnvironment = await loginShell }
+  // Read once per application process; a failure is retried by the next Host start.
+  let credentialKey: Promise<Uint8Array> | undefined
+  let credentialSealingKey: Uint8Array | undefined
+  const prepareHostEnvironment = async (): Promise<void> => {
+    credentialKey ??= loadCredentialKey(resolveDshHome(), safeStorage).then(({ key, setAside }) => {
+      if (setAside.length > 0) record('warn', `credential key unreadable; set aside ${setAside.join(', ')}; the user signs in again`)
+      return key
+    }, (error: unknown) => {
+      credentialKey = undefined
+      throw error
+    })
+    ;[hostEnvironment, credentialSealingKey] = await Promise.all([loginShell, credentialKey])
+  }
   let quitting = false
   let startup: Promise<void> | undefined
   let workspaceRecovery: Promise<void> | undefined
@@ -588,6 +614,7 @@ async function main(): Promise<void> {
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
       channels: [textures.channel, webSearchChannel],
+      ...(credentialSealingKey === undefined ? {} : { credentialSealingKey }),
       onFailure(error) {
         void textures.dispose().catch((closeError: unknown) => { console.error('Shared texture cleanup failed', closeError) })
         onFailure(error)

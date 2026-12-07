@@ -209,6 +209,8 @@ export function routeProfile(kind: BobRouteKind, ids: readonly string[], options
     displayName: route.displayName,
     apiKeyEnv: options.apiKeyEnv,
     api: route.api,
+    // The account's balance pays, so a quota failure opens the account's top-up notice.
+    billing: 'account',
     // Anthropic clients append /v1/messages themselves; OpenAI clients expect the /v1 root.
     baseURL: kind === 'claude' ? options.origin : `${options.origin}/v1`,
     defaultInput: ['text', 'image'],

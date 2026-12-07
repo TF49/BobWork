@@ -514,7 +514,7 @@ export type Config = LocalConfig
 ## `@deepseek-ai/dsh-bob-account`
 
 - `inject`: `credentials`
-- `source`: [`packages/account/bob-account/src/index.ts:127`](../packages/account/bob-account/src/index.ts)
+- `source`: [`packages/account/bob-account/src/index.ts:130`](../packages/account/bob-account/src/index.ts)
 
 ```ts config-catalog
 /** Deployment choices of the account service. */
@@ -527,6 +527,8 @@ export interface Config {
   requestTimeoutMs?: number
   /** Deadline of one session renewal in milliseconds. */
   refreshTimeoutMs?: number
+  /** Period in milliseconds of the background check that renews the session and notices its expiry while idle. */
+  sessionCheckIntervalMs?: number
   /** Leading part of the name of this installation's key on the site. */
   keyNamePrefix?: string
   /**
@@ -1121,7 +1123,7 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-credentials-local`
 
-- `source`: [`packages/credentials/credentials-local/src/index.ts:64`](../packages/credentials/credentials-local/src/index.ts)
+- `source`: [`packages/credentials/credentials-local/src/index.ts:70`](../packages/credentials/credentials-local/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: file location and hot-reload behavior. */
@@ -2826,7 +2828,7 @@ export interface Config {
 
 - `inject`: `llm`
 - `refs`: `Api` (`@earendil-works/pi-ai`) · `CacheRetention` (`@earendil-works/pi-ai`) · `Model` (`@earendil-works/pi-ai`) · `ModelThinkingLevel` (`@earendil-works/pi-ai`) · `OpenAICompletionsCompat` (`@earendil-works/pi-ai`) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · `ThinkingBudgets` (`@earendil-works/pi-ai`) · `Transport` (`@earendil-works/pi-ai`) · `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/llm/llm-pi-ai/src/config.ts:259`](../packages/llm/llm-pi-ai/src/config.ts)
+- `source`: [`packages/llm/llm-pi-ai/src/config.ts:264`](../packages/llm/llm-pi-ai/src/config.ts)
 
 ```ts config-catalog
 /** Plugin configuration: the provider routes this instance owns. */
@@ -2948,6 +2950,11 @@ export interface PiAiProviderProfile {
   requestImageMaxBytes?: number
   /** Provider-owned model-request retry policy; omission uses normal mode with five retries. */
   retryPolicy?: RetryPolicyConfig
+  /**
+   * Who pays for this route's requests. `account`: a signed-in account's balance pays, so a quota failure reports
+   * `ACCOUNT_QUOTA` and the account's top-up notice can claim it. Omission reports `QUOTA`.
+   */
+  billing?: 'account'
 }
 
 /** One configured model entry: an id plus the catalog fields it overrides. */

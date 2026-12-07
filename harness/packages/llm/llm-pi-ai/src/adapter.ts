@@ -38,10 +38,12 @@ import type {
   ThinkingLevel,
 } from '@earendil-works/pi-ai'
 import {
+  ACCOUNT_QUOTA_EXCEEDED_CODE,
   attributionHeaders,
   contentHasImage,
   LlmAdapter,
   LlmError,
+  QUOTA_EXCEEDED_CODE,
 } from '@deepseek-ai/dsh-llm'
 import type {
   GenerateOptions,
@@ -487,7 +489,7 @@ export class PiAiAdapter extends LlmAdapter {
             exhausted = true
             return
           }
-          yield result.value
+          yield profile.billing === 'account' ? accountQuota(result.value) : result.value
         }
       } finally {
         if (!exhausted) {
@@ -510,4 +512,14 @@ export class PiAiAdapter extends LlmAdapter {
       consumer.abort('pi-ai stream consumer stopped')
     }
   }
+}
+
+/**
+ * Report a quota failure of an account-billed route as the account's.
+ * @param chunk - one translated stream chunk.
+ * @returns the chunk, with a `QUOTA` finish failure recoded to `ACCOUNT_QUOTA`.
+ */
+function accountQuota(chunk: StreamChunk): StreamChunk {
+  if (chunk.type !== 'finish' || chunk.reason.kind !== 'error' || chunk.reason.failure.code !== QUOTA_EXCEEDED_CODE) return chunk
+  return { ...chunk, reason: { ...chunk.reason, failure: { ...chunk.reason.failure, code: ACCOUNT_QUOTA_EXCEEDED_CODE } } }
 }

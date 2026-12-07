@@ -10,6 +10,9 @@
 .avatar { display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%;
   corner-shape: round; background: var(--dsw-alias-bg-skeleton); color: var(--dsw-alias-label-tertiary); }
 .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Signed-in name over the always-visible balance; the two lines fill the 32px content height of the 44px row. */
+.identity { display: flex; flex: 1; flex-direction: column; min-width: 0; text-align: start; line-height: 18px; }
+.balance { overflow: hidden; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 14px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 /* Signed-out launcher: a 32px More row carrying the 14px ellipsis. */
 .trigger[data-signed-out='true']:not([data-collapsed='true']) { height: 32px; padding: 6px calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset)); line-height: 20px; }
 

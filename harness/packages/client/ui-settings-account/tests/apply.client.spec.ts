@@ -356,6 +356,44 @@ it('re-reads the account when the shared host returns from top-up, and not from 
   expect(mock.remote.account.getProfile).toHaveBeenCalledOnce()
 }, 60_000)
 
+it('opens the pages of an account that keeps its own web sign-in in the system browser and ends the request', async ({ start }) => {
+  vi.stubGlobal('dshDesktop', {})
+  const c = await start()
+  const platform = { open: vi.fn(), setBounds: vi.fn(), close: vi.fn() }
+  vi.stubGlobal('dshPlatform', platform)
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+  await c.reload(SELF)
+  const actions = operations(c)
+  const host = injectedOf(platformHostEntry(c)!) as AccountPlatformHostInjected
+  const bob: AccountView = {
+    status: 'credential-stored', attempt: null,
+    links: { usageUrl: 'https://bob.test/usage-logs', topUpUrl: 'https://bob.test/wallet', openInBrowser: true },
+  }
+  c.mock.remote.account.getProfile.mockResolvedValue(ok(profile))
+  c.mock.remote.account.getBalance.mockResolvedValue(ok(null))
+  c.mock.streams.push('account/watch', { type: 'snapshot', state: bob })
+  await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().view).toEqual(bob) })
+
+  const usage = vi.fn()
+  actions.openPlatformPage!('usage', usage)
+  const topUp = vi.fn()
+  actions.openPlatformPage!('top-up', topUp)
+  expect(opened.mock.calls).toEqual([
+    ['https://bob.test/usage-logs', '_blank', 'noopener,noreferrer'],
+    ['https://bob.test/wallet', '_blank', 'noopener,noreferrer'],
+  ])
+  await c.flush()
+  expect(usage).toHaveBeenCalledExactlyOnceWith('returned')
+  expect(topUp).toHaveBeenCalledExactlyOnceWith('returned')
+  expect(host.hooks.page.getSnapshot()).toBeNull()
+
+  // A request its owner already released ends without calling back.
+  const released = vi.fn()
+  actions.openPlatformPage!('top-up', released)()
+  await c.flush()
+  expect(released).not.toHaveBeenCalled()
+}, 60_000)
+
 it('waits for an in-flight pre-return read before the post-top-up read', async ({ start }) => {
   vi.stubGlobal('dshDesktop', {})
   const c = await start()
@@ -532,6 +570,54 @@ it('applies API-key defaults through the desktop slot and shared configuration o
   expect(values['ui-chat']).toMatchObject({ transcriptView: 'standard' })
 }, 60_000)
 
+
+it('re-reads the balance after a turn, reminds once below the saved threshold, and saves a new threshold', async ({ start, mock }) => {
+  const values: Record<string, unknown> = { version: 1, step: 'done', purpose: null, process: null, completion: 'completed', usage: 'compact', developerTools: false, lowBalanceAlert: 5 }
+  let revision = 0
+  const namespace = () => ({ ns: 'ui-settings-account', autoGenerate: false, schema: JSON.parse(JSON.stringify(OnboardingConfig.toJSON())) as JsonValue, value: { ...values } as JsonValue, applies: 'live' as const, secrets: [], revision })
+  mock.remote.settings.describe.mockResolvedValue(ok({ writable: true, hasDocument: true, namespaces: [namespace()] }))
+  mock.remote.settings.mutate.mockImplementation(async (_ns, ops) => {
+    for (const op of ops) if (op.op === 'set') values[String(op.path[0])] = op.value
+    revision++
+    return ok(namespace())
+  })
+  let balance = '9.50'
+  mock.remote.account.getProfile.mockResolvedValue(ok(profile))
+  mock.remote.account.getBalance.mockImplementation(async () => ok({ status: 'ready', value: [{ currency: 'USD', balance }], bonusWallets: [] }))
+  const c = await start()
+  const actions = operations(c)
+  await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().balanceAlert).toBe(5) })
+  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().balanceCheckedAt).toBeTypeOf('number') })
+  expect(actions.hooks.account.getSnapshot().lowBalance).toBeUndefined()
+
+  // A finished turn re-reads the balance; a running one does not.
+  balance = '4.20'
+  c.mock.streams.push('$events', { type: 'emit', event: 'api-session/status', args: ['session-a', true] })
+  await c.flush()
+  expect(mock.remote.account.getBalance).toHaveBeenCalledOnce()
+  c.mock.streams.push('$events', { type: 'emit', event: 'api-session/status', args: ['session-a', false] })
+  await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().lowBalance).toEqual({ currency: 'USD', balance: '4.20' }) })
+  actions.dismissLowBalance()
+  expect(actions.hooks.account.getSnapshot().lowBalance).toBeUndefined()
+
+  // Still below the threshold: no second reminder until the balance recovers and falls again.
+  c.mock.streams.push('$events', { type: 'emit', event: 'api-session/status', args: ['session-a', false] })
+  await vi.waitFor(() => { expect(mock.remote.account.getBalance).toHaveBeenCalledTimes(3) })
+  await c.flush()
+  expect(actions.hooks.account.getSnapshot().lowBalance).toBeUndefined()
+  balance = '12.00'
+  await actions.refreshAccount()
+  balance = '1.00'
+  await actions.refreshAccount()
+  expect(actions.hooks.account.getSnapshot().lowBalance).toEqual({ currency: 'USD', balance: '1.00' })
+  actions.dismissLowBalance()
+
+  // Turning the reminder off saves null through the account plugin's settings.
+  await actions.setBalanceAlert(null)
+  expect(values.lowBalanceAlert).toBeNull()
+  await vi.waitFor(() => { expect(actions.hooks.account.getSnapshot().balanceAlert).toBeNull() })
+}, 60_000)
 
 it('ignores a delayed iterator rejection after the account plugin has unloaded', async ({ start }) => {
   const c = await start()

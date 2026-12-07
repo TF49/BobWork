@@ -32,6 +32,13 @@ async function mount(operations: Partial<ModelKeysInjected>) {
   return injected
 }
 
+/** Unfold the key choice, which starts folded while the key in use works. */
+function openAdvanced() {
+  const toggle = screen.getByRole('button', { name: en.keysAdvanced })
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(toggle)
+}
+
 it('lists the account keys when the page opens and shows the models of the key in use', async () => {
   await mount({
     listKeys: async () => ({
@@ -40,6 +47,10 @@ it('lists the account keys when the page opens and shows the models of the key i
     }),
     getModelAccess: async () => ready(1, { claude: ['claude-sonnet-4-5'], gpt: ['gpt-5'], chat: ['glm-4.6'] }),
   })
+  // The models come first; the keys stay folded until asked for.
+  expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['claude-sonnet-4-5', 'gpt-5', 'glm-4.6'])
+  expect(screen.queryByRole('radiogroup')).toBeNull()
+  openAdvanced()
   const rows = screen.getAllByRole('radio')
   expect(rows.map(row => row.textContent)).toEqual([
     'Own keyGroup: autoCreated by this appIn use', 'Claude onlyGroup: claude', 'Old keyNo groupUnavailable',
@@ -59,6 +70,7 @@ it('uses the chosen key and replaces the listed models with that key\'s models',
     getModelAccess: async () => ready(1, { claude: [], gpt: ['gpt-5'], chat: [] }),
     selectKey,
   })
+  openAdvanced()
   await act(async () => { fireEvent.click(screen.getByRole('radio', { name: /Claude only/u })) })
   expect(selectKey).toHaveBeenCalledExactlyOnceWith(2)
   expect(screen.getAllByRole('radio').map(row => row.getAttribute('aria-checked'))).toEqual(['false', 'true'])
@@ -71,6 +83,7 @@ it('does not ask the Host again for the key already in use', async () => {
     listKeys: async () => ({ status: 'listed', truncated: false, keys: [key(1, 'Own key', 'auto', { selected: true })] }),
     selectKey,
   })
+  openAdvanced()
   await act(async () => { fireEvent.click(screen.getByRole('radio')) })
   expect(selectKey).not.toHaveBeenCalled()
 })
@@ -83,6 +96,9 @@ it('explains a key without models and checks it again on request', async () => {
     retryModelAccess,
   })
   expect(screen.getByRole('alert').textContent).toBe(`${en.keysReasonNoModels}site said no${en.keysRetry}`)
+  // A key that needs attention unfolds the key choice by itself.
+  expect(screen.getByRole('button', { name: en.keysAdvanced }).getAttribute('aria-expanded')).toBe('true')
+  expect(screen.getByRole('radio', { name: /No group/u })).toBeTruthy()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.keysRetry })) })
   expect(retryModelAccess).toHaveBeenCalledOnce()
   expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['glm-4.6'])
@@ -106,6 +122,7 @@ it('reports a lost Host connection and an account that is signed out', async () 
   await mount({ getModelAccess: async () => ({ status: 'signed-out', keysUrl: KEYS_URL }) })
   expect(screen.getByRole('status').textContent).toBe(en.keysSignedOut)
   expect(screen.queryByRole('radiogroup')).toBeNull()
+  expect(screen.queryByRole('button', { name: en.keysAdvanced })).toBeNull()
 })
 
 it('keeps reading while the Host is still checking the key', async () => {
@@ -121,4 +138,12 @@ it('keeps reading while the Host is still checking the key', async () => {
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('folds the key choice again on request', async () => {
+  await mount({ listKeys: async () => ({ status: 'listed', truncated: false, keys: [key(1, 'Own key', 'auto', { selected: true })] }) })
+  openAdvanced()
+  expect(screen.getByRole('radiogroup')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en.keysAdvanced }))
+  expect(screen.queryByRole('radiogroup')).toBeNull()
 })

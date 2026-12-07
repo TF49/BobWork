@@ -129,9 +129,47 @@ export function launchedThroughSsh(environment: LaunchEnvironmentSnapshot): bool
   })
 }
 
+/** Context slot the launcher fills with the credential sealing key before any config entry mounts. */
+export const DSH_CREDENTIAL_SEALING_KEY = 'credentialSealing'
+
+/** Byte length of {@link CredentialSealing.key}: an AES-256 key. */
+export const CREDENTIAL_SEALING_KEY_BYTES = 32
+
+/**
+ * Key the credentials store encrypts its document with. The launcher that supplies it owns the key's protection,
+ * such as Desktop's OS keychain; it never reaches the environment that agent processes inherit.
+ */
+export interface CredentialSealing {
+  /** {@link CREDENTIAL_SEALING_KEY_BYTES} random bytes. */
+  readonly key: Uint8Array
+}
+
+/** First bytes of a credentials document sealed with a {@link CredentialSealing} key. */
+export const SEALED_CREDENTIALS_PREFIX = 'dsh-sealed-credentials:v1:'
+
+/**
+ * Tell whether a stored credentials document is sealed, so a launcher that lost its key can set the document aside.
+ * @param raw - the document as stored.
+ * @returns whether the document starts with {@link SEALED_CREDENTIALS_PREFIX}.
+ */
+export function isSealedCredentialsDocument(raw: string): boolean {
+  return raw.startsWith(SEALED_CREDENTIALS_PREFIX)
+}
+
+/**
+ * Return the launcher's credential sealing key.
+ * @param ctx - the consuming plugin's context.
+ * @returns the key, or `undefined` when the launcher stores credentials unencrypted.
+ */
+export function credentialSealingOf(ctx: Context): CredentialSealing | undefined {
+  return ctx.get(DSH_CREDENTIAL_SEALING_KEY)
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** Launcher-owned snapshot of this run's environment; absent in compositions the product CLI did not boot. */
     launchEnvironment?: LaunchEnvironmentSnapshot
+    /** Launcher-owned credential sealing key; absent when credentials are stored unencrypted. */
+    credentialSealing?: CredentialSealing
   }
 }

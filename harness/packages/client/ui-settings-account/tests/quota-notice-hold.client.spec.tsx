@@ -62,6 +62,8 @@ function sectionOperations(account: AccountSnapshot, pages: PlatformPages): Acco
     openPlatformPage: pages.open,
     refreshAccount: async () => {},
     avatarFailed: () => {},
+    dismissLowBalance: () => {},
+    setBalanceAlert: async () => {},
 
     hasRunningAccountTasks: async () => false,
     showLogin: () => {}, setOnboarding: () => {},

@@ -210,11 +210,13 @@ export interface DesktopHostProcessOptions {
   readonly onPluginOperation?: (record: PluginOperationRecord) => void
   /** Feature exchanges attached before the spawned Host sends its first message. */
   readonly channels?: readonly DesktopHostChannel[]
+  /** Key the Host seals its credentials document with, delivered in the private authentication handoff. */
+  readonly credentialSealingKey?: Uint8Array
 }
 
 /** One Web backend running under the Electron executable in Node mode. */
 export class DesktopHostProcess {
-  readonly #authentication = new DesktopParentAuthentication()
+  readonly #authentication: DesktopParentAuthentication
   private runId: PluginOperationRunId | undefined
   private child: ChildProcess | undefined
   private readyResolve!: (ready: DesktopHostReady) => void
@@ -245,7 +247,9 @@ export class DesktopHostProcess {
     private readonly runtimeDir: string,
     private readonly projectDir: string,
     private readonly options: DesktopHostProcessOptions = {},
-  ) {}
+  ) {
+    this.#authentication = new DesktopParentAuthentication(options.credentialSealingKey)
+  }
 
   /**
    * Start this child once and await its Web application URL.

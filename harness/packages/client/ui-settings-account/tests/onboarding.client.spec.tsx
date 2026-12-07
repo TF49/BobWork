@@ -31,6 +31,7 @@ it('claims onboarding while loading, offers API key fallback, and completes afte
     ...globals,
     hasRunningAccountTasks: vi.fn(async () => false),
     complete: vi.fn(), useApiKey: vi.fn(), setOnboarding: vi.fn(), showLogin: vi.fn(),
+    dismissLowBalance: vi.fn(), setBalanceAlert: vi.fn(async () => {}),
     useAccount: <T,>(select: (snapshot: AccountSnapshot) => T) => select(account),
     useTheme: <T,>(select: (snapshot: ThemeSnapshot) => T) => select(theme),
     start: vi.fn(async () => {}), cancel: vi.fn(async () => {}), signOut: vi.fn(async () => {}),

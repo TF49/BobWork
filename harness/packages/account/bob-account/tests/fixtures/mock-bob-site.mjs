@@ -69,6 +69,13 @@ if (process.env.MOCK_SEED_KEYS === '1') {
 if (process.env.MOCK_SEED_AUTO_KEY === '1') {
   apiKeys.push({ id: nextKeyId++, user: 'demo', name: '我的默认 Key', key: randomBytes(24).toString('hex'), status: 1, expired_time: -1, unlimited_quota: true, remain_quota: 0, group: 'auto' })
 }
+// MOCK_SEED_SESSION=<refresh cookie>:<session id>[:<username>] accepts a session an earlier run issued, so a desktop
+// sign-in stored against that run keeps working after this site restarts.
+if (process.env.MOCK_SEED_SESSION !== undefined && process.env.MOCK_SEED_SESSION !== '') {
+  const [refresh, sid, username = 'demo'] = process.env.MOCK_SEED_SESSION.split(':')
+  if (refresh === undefined || sid === undefined || !(username in USERS)) throw new Error('MOCK_SEED_SESSION must be <refresh>:<sid>[:<username>]')
+  sessions.set(refresh, { sid, username })
+}
 
 const random = (bytes = 24) => randomBytes(bytes).toString('hex')
 const now = () => Math.floor(Date.now() / 1000)

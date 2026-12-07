@@ -20,6 +20,17 @@ import { runOperationReportJob } from '../src/operation-report-job.ts'
 type InvokeEvent = { sender?: unknown; senderFrame: { url: string } }
 type InvokeHandler = (event: InvokeEvent, ...args: unknown[]) => unknown
 
+const bobWorkHome = vi.hoisted(() => ({
+  claimed: undefined as string | undefined,
+  importLegacyHome: vi.fn(async () => ({ status: 'absent' as const, copied: [] as string[] })),
+}))
+vi.mock('../src/bob-work-home-env.ts', () => ({ get claimedBobWorkHome() { return bobWorkHome.claimed } }))
+vi.mock('../src/bob-work-home.ts', () => ({ importLegacyHome: bobWorkHome.importLegacyHome }))
+const credentialKey = vi.hoisted(() => ({
+  load: vi.fn(async () => ({ key: new Uint8Array(32).fill(7), setAside: [] as string[] })),
+}))
+vi.mock('../src/credential-key.ts', () => ({ loadCredentialKey: credentialKey.load }))
+
 const fileDrag = vi.hoisted(() => ({ dispose: vi.fn<() => Promise<void>>(), install: vi.fn() }))
 vi.mock('../src/file-drag.ts', () => ({ installDesktopFileDrag: () => { fileDrag.install(); return fileDrag.dispose } }))
 
@@ -343,6 +354,7 @@ vi.mock('electron', () => ({
   dialog: harness.dialog,
   shell: { openExternal: harness.openExternal, showItemInFolder: harness.showItemInFolder },
   nativeTheme: harness.nativeTheme,
+  safeStorage: {},
   ipcMain: {
     on: harness.ipcOn,
     handle: (channel: string, handler: InvokeHandler) => {
@@ -1228,6 +1240,21 @@ describe('desktop main startup', () => {
       expect(() => handler({ sender, senderFrame: sender.mainFrame })).toThrow('unowned renderer')
       sender.mainFrame.url = original
     }
+  })
+
+  it('imports the legacy home before preparing the project only when Desktop chose the Bob Work home', async () => {
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    expect(bobWorkHome.importLegacyHome).not.toHaveBeenCalled()
+  })
+
+  it('starts after a failed legacy import, which the next launch retries', async () => {
+    bobWorkHome.claimed = join(tmpdir(), 'bob-work-home')
+    onTestFinished(() => { bobWorkHome.claimed = undefined })
+    bobWorkHome.importLegacyHome.mockRejectedValueOnce(new Error('disk full'))
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    expect(bobWorkHome.importLegacyHome).toHaveBeenCalledWith(expect.any(String), join(tmpdir(), 'bob-work-home'))
   })
 
   it.each(['darwin', 'win32', 'linux'] as const)('limits native titlebar styling to macOS on %s', async (platform) => {
@@ -3277,6 +3304,8 @@ describe('desktop main startup', () => {
     expect(harness.hosts[0]!.options.environment).not.toBe(process.env)
     expect(harness.hosts[0]!.options.environment?.DSH_CLIENT_VERSION).toBe('1.2.3')
     expect(harness.hosts[0]!.options.environment?.DSH_TEST_LOGIN_SHELL).toBe('login')
+    expect(harness.hosts[0]!.options.credentialSealingKey).toEqual(new Uint8Array(32).fill(7))
+    expect(credentialKey.load).toHaveBeenCalledOnce()
     expect(console.warn).toHaveBeenCalledWith('desktop login shell: /account/shell failed (timeout)')
     expect(harness.analytics).toHaveBeenCalledExactlyOnceWith({ eventName: 'desktop_app_launch', timestamp: Date.now(), attributes: {} })
     expect(harness.hosts[0]!.start).toHaveBeenCalledExactlyOnceWith()

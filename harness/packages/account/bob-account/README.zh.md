@@ -50,6 +50,7 @@ base bundle 以 `bob-account` 挂载本服务，并读取两个环境变量：
 | `apiKeyEnv` | `BOB_API_KEY` | 模型路由读取 Key 所用的凭证引用。 |
 | `clientName`、`clientVersion` | `BobWork-Desktop`、`0.1.0` | 在站点请求的 `User-Agent` 中上报。 |
 | `captchaProofMaxBits` | `26` | 本客户端愿意计算的拼图工作量证明的最多前导零位数。每多一位，处理器时间翻倍；拼图要求更多时以 `unsupported` 失败。 |
+| `sessionCheckIntervalMs` | `300000` | 后台会话检查的间隔。检查时续期到期的会话，这样没有任务运行时也能发现会话过期。范围 10 秒到 1 小时。 |
 
 客户端通过 `ctx.remote.account` 调用本服务。跨越 Remote 命名空间的每个值都在 `/types` 入口中声明；密码、cookie、登录 token 和模型 Key 不会出现在其中。
 
@@ -73,7 +74,9 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 <a id="session"></a>
 ## 会话
 
-会话保存在 `bob-account/session` 凭证记录中：access token、其过期时间、会话 ID 和站点的 cookie。access token 在过期前 60 秒以及启动时通过 `POST /api/user/auth/refresh` 续期。续期是单飞的；续期 cookie 每次使用都会轮换，因此响应丢失的续期会重试 20 秒，之后会话才算过期。续期接口返回 HTTP 401 时在本地退出账号并发出 `deepseek-account/session-expired`，桌面应用随之回到欢迎窗口。
+会话保存在 `bob-account/session` 凭证记录中：access token、其过期时间、会话 ID 和站点的 cookie。access token 在过期前 60 秒以及启动时通过 `POST /api/user/auth/refresh` 续期。续期是单飞的；续期 cookie 每次使用都会轮换，因此响应丢失的续期会重试 20 秒，之后会话才算过期。续期接口返回 HTTP 401 时在本地退出账号并发出 `deepseek-account/session-expired`，桌面应用随之回到欢迎窗口。使用 Bob 路由的 Agent 不会被取消：它们的下一个模型步骤在 `agent/pre-step` 等待。同一用户重新登录后，被暂停的步骤继续；换了用户登录、退出登录或服务停止时，这些步骤被拒绝；等待期间取消的轮次立即结束。
+
+`getState()` 把用量链接到 `/usage-logs`、把充值链接到 `/wallet`，并设置 `openInBrowser`：站点网页会自行续期另一个会话，这会让本服务持有的会话失效，所以 Desktop 在系统浏览器中打开它们。
 
 `signOut()` 先通知站点（`POST /api/user/auth/logout`，超时 5 秒），然后无论站点是否应答，都移除本地会话、保存的 Key 和模型路由。它发布 `deepseek-account/signed-out`，并取消正在使用 Bob 路由的 Agent。Key 保留在站点上，本安装下次登录时复用。
 
@@ -95,7 +98,7 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 | `bob-gpt` | Bob API · GPT | OpenAI Responses | `<siteOrigin>/v1` |
 | `bob` | Bob API | OpenAI Chat Completions | `<siteOrigin>/v1` |
 
-`src/models.ts` 中的 `routeOf()` 根据站点的 `supported_endpoint_types` 和模型系列为每个模型选择路由。图片、音频、视频、embedding 和 rerank 模型不列入。上下文窗口取站点为该模型列出的 `context_length`，没有时取已安装的 pi-ai 中同 ID 的模型条目，再没有时取路由默认值：Claude 为 200,000 token，其他为 128,000。Claude 模型请求的回答长度取站点的 `max_output_tokens`，没有时取 pi-ai 条目的值，再没有时按 Claude 的代际取上限；其他路由请求 16,384 token，站点的 `max_output_tokens` 更小时取它。输入模态和推理档位取自 pi-ai 条目（如果存在）。Bob API 服务端从 models.dev 目录取这两个上限，目录中没有的模型不带这两个字段。
+每个路由都标记 `billing: 'account'`，因此 pi-ai 把这些路由上的余额不足报告为 `ACCOUNT_QUOTA`，从而弹出账号的充值提示。`src/models.ts` 中的 `routeOf()` 根据站点的 `supported_endpoint_types` 和模型系列为每个模型选择路由。图片、音频、视频、embedding 和 rerank 模型不列入。上下文窗口取站点为该模型列出的 `context_length`，没有时取已安装的 pi-ai 中同 ID 的模型条目，再没有时取路由默认值：Claude 为 200,000 token，其他为 128,000。Claude 模型请求的回答长度取站点的 `max_output_tokens`，没有时取 pi-ai 条目的值，再没有时按 Claude 的代际取上限；其他路由请求 16,384 token，站点的 `max_output_tokens` 更小时取它。输入模态和推理档位取自 pi-ai 条目（如果存在）。Bob API 服务端从 models.dev 目录取这两个上限，目录中没有的模型不带这两个字段。
 
 保存的默认模型不在列出的模型中时，`preferredModel()` 选择最新的 Claude Sonnet，其后按固定顺序选择其他系列。
 
@@ -136,6 +139,7 @@ BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm r
 | `MOCK_SEED_KEYS=1` | 第一个测试账号起始就有若干不同分组的 Key、一个没有分组的 Key 和一个已停用的 Key。 |
 | `MOCK_SEED_AUTO_KEY=1` | 第一个测试账号起始就有一个 `auto` 分组的可用 Key，默认 Key 的选择会采用它。 |
 | `MOCK_IMAGE_FAILS=<n>` | 前 `n` 个图片生成请求返回 HTTP 503。 |
+| `MOCK_SEED_SESSION=<refresh>:<sid>[:<user>]` | 接受之前某次运行签发的会话，站点重启后已保存的桌面端登录仍然可用。用户默认为 `demo`。 |
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -150,11 +154,11 @@ BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm r
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 会话和模型 Key 保存在 Harness 凭证文件（`$DSH_HOME/.credentials.yaml`）中，而不是操作系统的钥匙串。
+- 会话和模型 Key 保存在 Harness 凭证文件（`$DSH_HOME/.credentials.yaml`）中。Bob Work 桌面版用一把由操作系统钥匙串保护的密钥加密这个文件；以其他方式启动的 Harness 会以明文写入。
 - 站点请求不发送 `Accept-Language`，因此 `rejected` 消息以站点的默认语言返回。
 - `getBalance()` 从 `GET /api/user/self` 报告账号额度；尚未读取每日用量和请求日志。
 - `getNotifications()` 始终返回 null；Bob API 不发布账号通知。
-- 本包没有针对服务本身的单元测试；`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过。
+- 本包没有针对服务本身的单元测试；`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明，`tests/expiry-hold.spec.ts` 覆盖会话过期期间暂停的步骤。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过。
 - `listKeys()` 读到 1000 个 Key 后停止，并报告 `truncated`。
 
 <a id="dev-note"></a>

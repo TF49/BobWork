@@ -79,7 +79,7 @@ describe('route profile', () => {
 
   it('gives Anthropic clients the site origin and OpenAI clients its /v1 root', () => {
     expect(routeProfile('claude', ['claude-sonnet-4-5'], options)).toMatchObject({
-      displayName: BOB_ROUTES.claude.displayName, api: 'anthropic-messages', baseURL: 'https://site.example', apiKeyEnv: 'BOB_API_KEY',
+      displayName: BOB_ROUTES.claude.displayName, api: 'anthropic-messages', baseURL: 'https://site.example', apiKeyEnv: 'BOB_API_KEY', billing: 'account',
     })
     expect(routeProfile('gpt', ['gpt-5'], options)).toMatchObject({ api: 'openai-responses', baseURL: 'https://site.example/v1' })
     expect(routeProfile('chat', ['glm-4.6'], options)).toMatchObject({

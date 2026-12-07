@@ -50,6 +50,7 @@ The base bundle mounts the service as `bob-account` and reads two environment va
 | `apiKeyEnv` | `BOB_API_KEY` | Credential reference the model routes read the key from. |
 | `clientName`, `clientVersion` | `BobWork-Desktop`, `0.1.0` | Reported in the `User-Agent` of site requests. |
 | `captchaProofMaxBits` | `26` | Most zero bits of a puzzle's proof of work this client computes. Each bit doubles the processor time; a puzzle that asks for more fails with `unsupported`. |
+| `sessionCheckIntervalMs` | `300000` | Interval of the background session check, which renews a session that is due so an expiry is noticed while no task runs. 10 seconds to 1 hour. |
 
 Clients call the service through `ctx.remote.account`. Every value that crosses the Remote namespace is declared in the `/types` entry; passwords, cookies, login tokens, and model keys never appear in them.
 
@@ -73,7 +74,9 @@ If the answer to a sign-in request is lost after the site has already issued the
 <a id="session"></a>
 ## Session
 
-The session is stored in the `bob-account/session` credential record: the access token, its expiry, the session ID, and the site's cookies. The access token is refreshed through `POST /api/user/auth/refresh` 60 seconds before it expires, and on start. Refreshes are single-flight; the refresh cookie rotates on every use, so a refresh whose answer was lost is retried for 20 seconds before the session counts as expired. HTTP 401 from the refresh endpoint signs the account out locally and emits `deepseek-account/session-expired`, which returns the desktop app to the welcome window.
+The session is stored in the `bob-account/session` credential record: the access token, its expiry, the session ID, and the site's cookies. The access token is refreshed through `POST /api/user/auth/refresh` 60 seconds before it expires, and on start. Refreshes are single-flight; the refresh cookie rotates on every use, so a refresh whose answer was lost is retried for 20 seconds before the session counts as expired. HTTP 401 from the refresh endpoint signs the account out locally and emits `deepseek-account/session-expired`, which returns the desktop app to the welcome window. Agents on a Bob route are not cancelled: each next model step waits in `agent/pre-step`. When the same user signs in again the held steps continue; another user's sign-in, a sign-out, or stopping the service refuses them, and a turn cancelled while held ends at once.
+
+`getState()` links usage to `/usage-logs` and top-up to `/wallet` with `openInBrowser` set: the site's web pages renew a session of their own, which would retire the session this service holds, so Desktop opens them in the system browser.
 
 `signOut()` tells the site (`POST /api/user/auth/logout`, 5 second timeout), then removes the local session, the stored key, and the model routes whether or not the site answered. It publishes `deepseek-account/signed-out` and cancels Agents running on a Bob route. The key stays on the site and the next sign-in on this installation reuses it.
 
@@ -95,7 +98,7 @@ After a sign-in, and on every start with a stored session, the service prepares 
 | `bob-gpt` | Bob API · GPT | OpenAI Responses | `<siteOrigin>/v1` |
 | `bob` | Bob API | OpenAI Chat Completions | `<siteOrigin>/v1` |
 
-`routeOf()` in `src/models.ts` chooses the route of one model from the site's `supported_endpoint_types` and the model's family. Image, audio, video, embedding, and rerank models are left out. The context window is the `context_length` the site lists for the model, otherwise the installed pi-ai entry of the same model ID, otherwise the route default: 200,000 tokens for Claude and 128,000 for the others. The answer length a Claude model is asked for is the site's `max_output_tokens`, otherwise that of the pi-ai entry, otherwise a limit by Claude generation; the other routes ask for 16,384 tokens, or the site's `max_output_tokens` when it is lower. Input modalities and reasoning levels come from the pi-ai entry when one exists. The Bob API server takes both limits from the models.dev catalog and leaves them out for a model the catalog does not describe.
+Every route is marked `billing: 'account'`, so pi-ai reports an exhausted balance on it as `ACCOUNT_QUOTA`, which opens the account's top-up notice. `routeOf()` in `src/models.ts` chooses the route of one model from the site's `supported_endpoint_types` and the model's family. Image, audio, video, embedding, and rerank models are left out. The context window is the `context_length` the site lists for the model, otherwise the installed pi-ai entry of the same model ID, otherwise the route default: 200,000 tokens for Claude and 128,000 for the others. The answer length a Claude model is asked for is the site's `max_output_tokens`, otherwise that of the pi-ai entry, otherwise a limit by Claude generation; the other routes ask for 16,384 tokens, or the site's `max_output_tokens` when it is lower. Input modalities and reasoning levels come from the pi-ai entry when one exists. The Bob API server takes both limits from the models.dev catalog and leaves them out for a model the catalog does not describe.
 
 When the saved default model is not among the listed models, `preferredModel()` chooses the newest Claude Sonnet, then other families in a fixed order.
 
@@ -136,6 +139,7 @@ Its test accounts and their password are constants at the top of the file. Use a
 | `MOCK_SEED_KEYS=1` | The first test account starts with keys in several groups, one without a group, and one disabled. |
 | `MOCK_SEED_AUTO_KEY=1` | The first test account starts with a usable key in the `auto` group, which the default key choice adopts. |
 | `MOCK_IMAGE_FAILS=<n>` | The first `n` image generation requests answer HTTP 503. |
+| `MOCK_SEED_SESSION=<refresh>:<sid>[:<user>]` | Accepts a session an earlier run issued, so a stored desktop sign-in keeps working after the site restarts. The user defaults to `demo`. |
 
 <a id="model-experience"></a>
 ## Model Experience
@@ -150,11 +154,11 @@ No model request prefix changes.
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- The session and the model key are stored in the Harness credential file (`$DSH_HOME/.credentials.yaml`), not in the operating system's keychain.
+- The session and the model key are stored in the Harness credential file (`$DSH_HOME/.credentials.yaml`). Bob Work desktop encrypts that file with a key the operating system's keychain protects; a Harness started another way writes it in plain text.
 - Site requests send no `Accept-Language`, so a `rejected` message arrives in the site's default language.
 - `getBalance()` reports the account quota from `GET /api/user/self`; daily usage and the request log are not read yet.
 - `getNotifications()` always returns null; Bob API publishes no account notifications.
-- The package has no unit tests of the service itself; `tests/models.spec.ts` covers route selection and `tests/pow.spec.ts` the proof of work. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site.
+- The package has no unit tests of the service itself; `tests/models.spec.ts` covers route selection, `tests/pow.spec.ts` the proof of work, and `tests/expiry-hold.spec.ts` the steps held while the session is expired. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site.
 - `listKeys()` stops after 1000 keys and reports `truncated`.
 
 <a id="dev-note"></a>

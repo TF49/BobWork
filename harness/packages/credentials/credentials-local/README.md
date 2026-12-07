@@ -114,6 +114,10 @@ A key's value can be any text, multi-line values included — no quoting tricks 
 
 Only your OS user can read the file: the product creates it with owner-only permissions, and on POSIX it refuses to load a file that any other user can read — the error tells you to run `chmod 600`. Windows has no mode to inspect, so the check is skipped there rather than faked. The agent is not another user: its tool processes run as you, so they can read the file like any other file you own. The product never hands the agent the file's path and never loads the file into the environment, so reaching a value takes a deliberate read of a path the agent was not given. That is discretion, not a boundary: a deployment that must keep provider keys away from its own agent cannot get there with file permissions.
 
+### Encrypted documents
+
+When the launcher supplies a credential sealing key (`ctx.credentialSealing`, which Bob Work desktop fills from the OS keychain), the store encrypts the whole document with AES-256-GCM before every write, so the file shows no value, key name, or record kind. A plaintext document found at startup is encrypted in place under the writer lock. A process without that key, such as npm-installed dsh pointed at the same home, refuses to start rather than overwrite the encrypted file, and a key that does not open the file fails startup the same way. Without a key the document stays plaintext YAML, as described above.
+
 ### What can go wrong
 
 - **A key the launching environment supplies is a fallback** — saving a value stores a higher-priority credential; removing it reveals the launch environment again. To make an exported key apply, delete its entry under `refs` in the file.
@@ -143,6 +147,7 @@ This section explains the design decisions behind the provider and points at the
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Provider: layer resolution, strict document parse, reference and record write paths under the writer lock, watcher lifecycle, permissions check |
+| [`src/sealing.ts`](src/sealing.ts) | AES-256-GCM sealing and opening of the whole document |
 
 ### Resolution and write paths
 

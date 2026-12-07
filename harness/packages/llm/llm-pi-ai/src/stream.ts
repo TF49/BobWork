@@ -48,8 +48,9 @@ const LEADING_HTTP_STATUS = /^[45]\d\d\b/
 // us capture the cause ourselves), classify on `code`/`cause` instead of text.
 function classifyPiAiError(message: string): BuiltinLlmFailureCode {
   const statusSource = LEADING_HTTP_STATUS.exec(message)?.[0] ?? message
-  if (/\b(?:401|403)\b/.test(statusSource)) return 'AUTH'
+  // Gateways such as Bob API refuse an exhausted balance with 403; the wording, not the status, names the cause.
   if (isQuotaExceededError(message)) return QUOTA_EXCEEDED_CODE
+  if (/\b(?:401|403)\b/.test(statusSource)) return 'AUTH'
   if (/\b429\b/.test(statusSource) || /rate.?limit/i.test(message)) return 'RATE_LIMIT'
   // A rejected request body (gateway or provider size cap): resending the
   // same request cannot succeed, so it is invalid, not transient.

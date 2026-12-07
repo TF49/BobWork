@@ -40,7 +40,7 @@ function operationsOf(state: Omit<AccountView, 'links'>, details?: Partial<Accou
       },
     },
     hasRunningAccountTasks: vi.fn(async () => false),
-    showLogin: vi.fn(), setOnboarding: vi.fn(),
+    showLogin: vi.fn(), setOnboarding: vi.fn(), dismissLowBalance: vi.fn(), setBalanceAlert: vi.fn(() => Promise.resolve()),
     refreshAccount: vi.fn(() => Promise.resolve()),
     avatarFailed: vi.fn(),
     start: vi.fn(() => Promise.resolve()), cancel: vi.fn(() => Promise.resolve()), signOut: vi.fn(() => Promise.resolve()),
@@ -755,4 +755,86 @@ it('keeps the notification slot inactive while signed out', async () => {
     useAccount={selector => selector(operations.hooks.account.getSnapshot())}
     useTheme={selector => selector(themeOf('light'))} openSettings={() => {}} />)
   expect(owners.at(-1)?.active).toBe(false)
+})
+
+it('shows the balance and its update time under the sidebar name, and offers top-up from the one low-balance reminder', async () => {
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+  onTestFinished(() => { opened.mockRestore() })
+  const operations = operationsOf({ status: 'credential-stored', attempt: null }, {
+    profile: { status: 'ready', value: { id: null, name: 'Ready User', contact: null } },
+    balance: { status: 'ready', value: [{ currency: 'USD', balance: '4.2' }], bonusWallets: [] },
+  })
+  const checkedAt = new Date(2026, 11, 7, 14, 5).getTime()
+  let snapshot: AccountSnapshot = { ...operations.hooks.account.getSnapshot(), balanceCheckedAt: checkedAt }
+  const t = (key: string, params?: Record<string, unknown>) =>
+    en[key as AccountKey].replace(/\{(\w+)\}/gu, (_match, name: string) => String(params?.[name]))
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  const element = () => <AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
+    useAccount={selector => selector(snapshot)} useTheme={selector => selector(themeOf('light'))}
+    wide openSettings={() => {}} openOnboarding={() => {}} t={t} />
+  const view = render(element())
+  const balance = screen.getByText('$4.20')
+  expect(balance.getAttribute('title')).toBe(`Balance updated at ${new Date(checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`)
+  expect(screen.getByRole('button', { name: en.menu }).textContent).toBe('Ready User$4.20')
+  expect(screen.queryByText('Your balance is low: $4.20')).toBeNull()
+
+  snapshot = { ...snapshot, lowBalance: { currency: 'USD', balance: '4.2' } }
+  view.rerender(element())
+  expect(screen.getByText('Your balance is low: $4.20')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: en.topUp }))
+  expect(operations.dismissLowBalance).toHaveBeenCalled()
+  expect(opened).toHaveBeenCalledExactlyOnceWith('http://localhost:8081/top_up', '_blank', 'noopener,noreferrer')
+})
+
+it('requests the embedded top-up page from the low-balance reminder on Desktop', async () => {
+  const pages = createPlatformPages()
+  const operations = operationsOf({ status: 'credential-stored', attempt: null }, undefined, pages)
+  const snapshot: AccountSnapshot = { ...operations.hooks.account.getSnapshot(), lowBalance: { currency: 'CNY', balance: '0.5' } }
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
+    useAccount={selector => selector(snapshot)} useTheme={selector => selector(themeOf('light'))}
+    wide openSettings={() => {}} openOnboarding={() => {}} t={key => en[key as AccountKey]} />)
+  fireEvent.click(screen.getByRole('button', { name: en.topUp }))
+  expect(pages.getSnapshot()).toEqual({ page: 'top-up' })
+  cleanup()
+  expect(pages.getSnapshot()).toBeNull()
+})
+
+it('shows the account group and saves, clears, and restores the low-balance threshold', async () => {
+  const operations = operationsOf({ status: 'credential-stored', attempt: null }, {
+    profile: { status: 'ready', value: { id: null, name: 'Ready User', contact: null, group: 'vip' } },
+    balance: { status: 'ready', value: [{ currency: 'CNY', balance: '20' }], bonusWallets: [] },
+  })
+  const saved = vi.mocked(operations.setBalanceAlert)
+  const snapshot: AccountSnapshot = { ...operations.hooks.account.getSnapshot(), balanceAlert: 5 }
+  const t = (key: string, params?: Record<string, unknown>) =>
+    en[key as AccountKey].replace(/\{(\w+)\}/gu, (_match, name: string) => String(params?.[name]))
+  render(<AccountSection {...({} as GlobalStandardProps)} {...operations}
+    useAccount={selector => selector(snapshot)} useTheme={selector => selector(themeOf('light'))}
+    close={() => {}} t={t} />)
+  expect(screen.getByText('Group: vip')).toBeTruthy()
+  const field = screen.getByLabelText<HTMLInputElement>(en.balanceAlert)
+  expect(field.value).toBe('5')
+  expect(field.closest('span')?.textContent).toBe('¥')
+
+  fireEvent.change(field, { target: { value: '2.5' } })
+  fireEvent.keyDown(field, { key: 'Enter' })
+  fireEvent.blur(field)
+  expect(saved).toHaveBeenLastCalledWith(2.5)
+  fireEvent.change(field, { target: { value: ' ' } })
+  fireEvent.blur(field)
+  expect(saved).toHaveBeenLastCalledWith(null)
+  saved.mockClear()
+
+  // An amount that is not a non-negative number restores the saved value; the saved value itself is not written again.
+  fireEvent.change(field, { target: { value: '-1' } })
+  fireEvent.blur(field)
+  expect(field.value).toBe('5')
+  fireEvent.blur(field)
+  expect(saved).not.toHaveBeenCalled()
+
+  saved.mockRejectedValueOnce(new Error('refused'))
+  fireEvent.change(field, { target: { value: '8' } })
+  await act(async () => { fireEvent.blur(field) })
+  expect(screen.getByRole('alert').textContent).toBe(en.balanceAlertSaveFailed)
 })

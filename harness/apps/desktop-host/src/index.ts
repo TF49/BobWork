@@ -32,8 +32,9 @@ async function main(): Promise<void> {
     process.send(message, (error) => { if (error === null) resolve(); else reject(error) })
   })
   let secret: string
+  let sealingKey: Uint8Array | undefined
   try {
-    secret = await authentication.secret
+    ({ secret, sealingKey } = await authentication.credential)
     authentication.signal.throwIfAborted()
   } catch (error) {
     if (!(error instanceof DesktopAuthenticationEnd)) throw error
@@ -61,6 +62,7 @@ async function main(): Promise<void> {
     resolvedProfile: { profile, installAnchor },
     patchFiles: [],
     args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
+    ...(sealingKey === undefined ? {} : { credentialSealing: { key: sealingKey } }),
     ...(pnpm === undefined ? {} : {
       packageManager: {
         command: process.execPath,

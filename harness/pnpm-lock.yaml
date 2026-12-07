@@ -872,6 +872,9 @@ importers:
       '@deepseek-ai/dsh-host-webserver':
         specifier: workspace:*
         version: link:../../packages/host/webserver
+      '@deepseek-ai/dsh-launch-environment':
+        specifier: workspace:*
+        version: link:../../packages/util/launch-environment
       '@deepseek-ai/dsh-local-log':
         specifier: workspace:*
         version: link:../../packages/host/local-log

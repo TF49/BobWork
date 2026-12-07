@@ -31,6 +31,7 @@ import { DesktopOnboardingEntry, type DesktopOnboardingInjected } from './Deskto
 import { readOnboardingApiKeyPresence } from './onboarding-credentials.ts'
 import { refreshAfterReturn } from './account-refresh.ts'
 import { AccountAvatarLoader } from './account-avatar.ts'
+import { belowBalanceAlert } from './low-balance.ts'
 export type { AccountSectionInjected, AccountSectionProps } from './AccountSection.tsx'
 export type { AccountMenuProps } from './AccountMenu.tsx'
 export type { AccountSnapshot } from './AccountSection.tsx'
@@ -86,7 +87,12 @@ export function apply(ctx: Context): void {
       try { value = await query() }
       catch { value = { status: 'failed' } }
       if (value?.status === 'failed') console.error('[deepseek-account] account read failed', { field })
-      if (generation === revision && value !== null) publish({ ...snapshot, details: { ...snapshot.details, [field]: value } })
+      if (generation !== revision || value === null) return
+      publish({
+        ...snapshot, details: { ...snapshot.details, [field]: value },
+        ...field === 'balance' && value.status === 'ready' ? { balanceCheckedAt: Date.now() } : {},
+      })
+      if (field === 'balance') checkLowBalance()
     }
     const request = Promise.all([
       read('profile', async () => {
@@ -106,6 +112,29 @@ export function apply(ctx: Context): void {
     return request
   }
   ctx.effect(() => () => { revision++ }, 'account: details request lifetime')
+  // One reminder per fall below the threshold: it is armed again once the balance is back at or above it.
+  let lowBalanceReminded = false
+  const checkLowBalance = (): void => {
+    const below = belowBalanceAlert(snapshot.details?.balance, snapshot.balanceAlert)
+    if (below === undefined) return
+    if (below === false) { lowBalanceReminded = false; return }
+    if (lowBalanceReminded) return
+    lowBalanceReminded = true
+    publish({ ...snapshot, lowBalance: below })
+  }
+  const settingsForm = ctx.configForms.get<{ lowBalanceAlert?: number | null }>(DESKTOP_ONBOARDING_NAMESPACE)
+  ctx.effect(() => {
+    const read = (): void => {
+      const form = settingsForm.getSnapshot()
+      if (form.status !== 'ready') return
+      const threshold = form.value?.lowBalanceAlert ?? null
+      if (threshold === snapshot.balanceAlert) return
+      publish({ ...snapshot, balanceAlert: threshold })
+      checkLowBalance()
+    }
+    read()
+    return settingsForm.subscribe(read)
+  }, 'account: low-balance threshold')
   // The account stream, and the reads it starts, follow access to this host's account state.
   ctx.remoteAccess.whenAccess('account/watch', function* () {
     const stream = ctx.remote.$stream<AccountUpdate>({
@@ -174,10 +203,20 @@ export function apply(ctx: Context): void {
    * @returns the opener that surface injects.
    */
   const platformPageOpener = (reRead: () => Promise<void>): PlatformPages['open'] =>
-    (page, onClose) => platformPages.open(page, (reason) => {
-      onClose(reason)
-      if (reason === 'returned' && page === 'top-up') void refreshAfterReturn(refreshing, reRead)
-    })
+    (page, onClose) => {
+      const links = snapshot.view?.links
+      if (links?.openInBrowser === true) {
+        // The system browser shows the page; the request ends at once, after the caller holds its release.
+        window.open(page === 'usage' ? links.usageUrl : links.topUpUrl, '_blank', 'noopener,noreferrer')
+        let released = false
+        queueMicrotask(() => { if (!released) onClose('returned') })
+        return () => { released = true }
+      }
+      return platformPages.open(page, (reason) => {
+        onClose(reason)
+        if (reason === 'returned' && page === 'top-up') void refreshAfterReturn(refreshing, reRead)
+      })
+    }
   const operations: AccountSectionInjected = {
     avatarFailed: (value) => { avatar.failed(value) },
     subscribeSessionExpired: listener => ctx.remote.$on('deepseek-account/session-expired', listener),
@@ -185,6 +224,10 @@ export function apply(ctx: Context): void {
     ...nativePlatform === undefined ? {} : { openPlatformPage: platformPageOpener(refreshAccount) },
     refreshAccount,
     showLogin(visible) { publish({ ...snapshot, loginVisible: visible }) },
+    dismissLowBalance() { if (snapshot.lowBalance !== undefined) { const { lowBalance: _shown, ...rest } = snapshot; publish(rest) } },
+    async setBalanceAlert(threshold) {
+      if (!await settingsForm.set('lowBalanceAlert', threshold)) throw new Error('balance alert was not saved')
+    },
     setOnboarding(active) { publish({ ...snapshot, onboarding: active }) },
     hooks: {
       account: {
@@ -277,6 +320,10 @@ export function apply(ctx: Context): void {
       }),
     }, AccountPlatformHost))
   }
+  // A finished turn has spent from the balance, so the balance is read again.
+  ctx.remoteAccess.whenAccess('account/watch', () => ctx.remote.$on('api-session/status', (_sessionId, running) => {
+    if (!running) void refresh()
+  }))
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.launcher', () => ctx.slots.register({
     name: 'settings.launcher', locale: 'settings.account', inject: () => operations,
   }, AccountMenu)))

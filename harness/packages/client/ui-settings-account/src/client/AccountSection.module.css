@@ -222,3 +222,14 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+.alertInput {
+  width: 120px;
+}
+
+.alertHint {
+  margin: 0 0 6px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}

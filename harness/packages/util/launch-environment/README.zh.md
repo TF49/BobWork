@@ -55,6 +55,10 @@ const endpoint = launchEnvironmentOf(ctx).get('DEEPSEEK_BASE_URL')?.value
 
 当产品 CLI（命令行界面）引导了这棵树时，`launchEnvironmentOf(ctx)` 返回启动器的快照；否则返回只含继承环境的那一层。该回退并不削弱规则：SDK 宿主或裸 `cordis.yml` 从未发现过任何文件，因此它拥有的一切就是它被启动时的环境。
 
+### 凭据加密密钥
+
+需要静态保护凭据的启动器在任何条目挂载之前把一把 32 字节密钥放入 `ctx.credentialSealing`；`credentialSealingOf(ctx)` 返回它，凭据保持明文时返回 `undefined`。Bob Work 桌面端把系统钥匙串中的密钥经 Host 私有交接传入，绝不经由智能体进程继承的环境。`SEALED_CREDENTIALS_PREFIX` 与 `isSealedCredentialsDocument` 让丢失密钥的启动器识别自己再也打不开的文档。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -69,7 +73,7 @@ const endpoint = launchEnvironmentOf(ctx).get('DEEPSEEK_BASE_URL')?.value
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `createLaunchEnvironmentSnapshot`、`launchEnvironmentOf` 与 `ctx.launchEnvironment` 槽位 |
+| [`src/index.ts`](src/index.ts) | `createLaunchEnvironmentSnapshot`、`launchEnvironmentOf`、`ctx.launchEnvironment` 槽位，以及 `ctx.credentialSealing` 槽位和它的文档标记 |
 
 ### 快照如何保持冻结
 

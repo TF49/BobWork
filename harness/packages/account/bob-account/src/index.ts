@@ -14,7 +14,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Logger } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-agent'
+import type { PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
@@ -34,6 +34,7 @@ import {
   succeeded,
 } from './http.ts'
 import type { BobResponse } from './http.ts'
+import { ExpiryHold } from './expiry-hold.ts'
 import { defaultKey, keyUsable } from './keys.ts'
 import type { DefaultKeyRule, KeyRecord } from './keys.ts'
 import { BOB_ROUTE_KINDS, BOB_ROUTES, catalogOf, EMPTY_CATALOG, preferredModel, routeProfile } from './models.ts'
@@ -58,6 +59,8 @@ const KEYS = credentialKey('bob-account', 'keys')
 const REFRESH_RECOVERY_BUDGET_MS = 20_000
 /** A login token this close to expiry is renewed before use. */
 const ACCESS_MARGIN_MS = 60_000
+/** Providers of the account's model routes. */
+const BOB_PROVIDERS: ReadonlySet<string> = new Set(BOB_ROUTE_KINDS.map(kind => BOB_ROUTES[kind].provider))
 /** How long the site's display settings are reused for balance formatting. */
 const SITE_SETTINGS_MAX_AGE_MS = 600_000
 /** Deadline of the sign-out request; local sign-out never waits longer for the site. */
@@ -133,6 +136,8 @@ export interface Config {
   requestTimeoutMs?: number
   /** Deadline of one session renewal in milliseconds. */
   refreshTimeoutMs?: number
+  /** Period in milliseconds of the background check that renews the session and notices its expiry while idle. */
+  sessionCheckIntervalMs?: number
   /** Leading part of the name of this installation's key on the site. */
   keyNamePrefix?: string
   /**
@@ -160,6 +165,7 @@ const Config = Schema.object({
   allowLoopbackHttp: Schema.boolean().default(false),
   requestTimeoutMs: Schema.number().min(1).max(120_000).default(30_000),
   refreshTimeoutMs: Schema.number().min(1).max(15_000).default(10_000),
+  sessionCheckIntervalMs: Schema.number().min(10_000).max(3_600_000).default(300_000),
   keyNamePrefix: Schema.string().pattern(/^[A-Za-z0-9]{1,12}$/u).default('BobWork'),
   keyGroup: Schema.string().max(64).default('auto'),
   apiKeyEnv: Schema.string().default('BOB_API_KEY'),
@@ -331,6 +337,8 @@ export class BobAccount extends TypertRemoteService {
   private listed: readonly BobListedModel[] = []
   private catalog: BobCatalog = EMPTY_CATALOG
   private retry: { timer: ReturnType<typeof setTimeout>; delay: number } | undefined
+  /** Steps of Bob-routed Agents waiting for the expired session's account to sign in again. */
+  private readonly expiryHold = new ExpiryHold()
   private siteSettings: { readonly at: number; readonly quotaPerUnit: number; readonly currency: 'CNY' | 'USD'; readonly rate: number } | undefined
   /** The mounted pi-ai adapter's scope and this service's route registrations in it. */
   private routes: { readonly ctx: Context; readonly handles: Map<BobRouteKind, PiAiProviderRegistration> } | undefined
@@ -366,9 +374,21 @@ export class BobAccount extends TypertRemoteService {
         return () => { this.routes = undefined }
       }, 'bob-account: model routes')
     })
+    ctx.on('agent/pre-step', async ({ agent, signal, modelSelection }, next): Promise<PreStepDecision> => {
+      if (!this.expiryHold.active || !BOB_PROVIDERS.has(modelSelection.provider)) return next()
+      this.log.info('session expired: holding the next step of session %s until the account signs in again', agent.session.id)
+      return await this.expiryHold.wait(signal) ? next() : { kind: 'reject' }
+    })
+    ctx.effect(() => {
+      // Renews the session while idle, so an expiry shows, and holds steps, before the next task needs the account.
+      const timer = setInterval(() => { void this.checkSession() }, resolved.sessionCheckIntervalMs)
+      timer.unref()
+      return () => { clearInterval(timer) }
+    }, 'bob-account: session check')
     ctx.effect(() => async () => {
       this.closed = true
       this.lifetime.abort()
+      this.expiryHold.refuse()
       if (this.retry !== undefined) clearTimeout(this.retry.timer)
       await this.removing
       await this.preparing
@@ -412,7 +432,8 @@ export class BobAccount extends TypertRemoteService {
     return {
       status: stored === undefined ? 'signed-out' : 'credential-stored',
       attempt: stored === undefined ? null : this.attempt ?? null,
-      links: { usageUrl: new URL('/usage-logs', this.origin).href, topUpUrl: new URL('/wallet', this.origin).href },
+      // The site's web pages renew their own session and would retire the one held here, so they are not embedded.
+      links: { usageUrl: new URL('/usage-logs', this.origin).href, topUpUrl: new URL('/wallet', this.origin).href, openInBrowser: true },
     }
   }
 
@@ -427,7 +448,7 @@ export class BobAccount extends TypertRemoteService {
     const self = await this.self()
     if (self === 'signed-out') return null
     if (self === undefined) return { status: 'failed' }
-    const { id, username, display_name: displayName, email } = self
+    const { id, username, display_name: displayName, email, group } = self
     const name = typeof displayName === 'string' && displayName !== '' ? displayName : typeof username === 'string' ? username : null
     return {
       status: 'ready',
@@ -435,6 +456,7 @@ export class BobAccount extends TypertRemoteService {
         id: typeof id === 'number' ? brandString<AccountUserId>(String(id)) : null,
         name,
         contact: typeof email === 'string' && email !== '' ? email : typeof username === 'string' ? username : null,
+        group: typeof group === 'string' && group !== '' ? group : null,
       },
     }
   }
@@ -1063,6 +1085,8 @@ export class BobAccount extends TypertRemoteService {
     await this.prepareModelAccess(false)
     if (this.generation !== generation) return failure('expired')
     this.attempt = { id: this.attempt.id, phase: 'succeeded' }
+    const held = this.expiryHold.signedIn(grant.userId)
+    if (held !== 'none') this.log.info('sign-in: %s the steps held since the session expired', held === 'resumed' ? 'continuing' : 'refusing')
     this.changed('snapshot')
     return { status: 'signed-in' }
   }
@@ -1151,7 +1175,7 @@ export class BobAccount extends TypertRemoteService {
     // would revoke the whole session, so the person signs in again instead.
     const unknownSince = stored.refreshPendingSince
     if (stored.sessionExpiresAt <= started || (unknownSince !== undefined && started - unknownSince > REFRESH_RECOVERY_BUDGET_MS)) {
-      await this.expire(generation)
+      await this.expire(generation, stored.userId)
       return 'signed-out'
     }
     const pendingSince = unknownSince ?? started
@@ -1190,7 +1214,7 @@ export class BobAccount extends TypertRemoteService {
         if (grant === undefined || cookie === undefined || cookie.value === session.refresh.value) return 'unavailable'
         // A renewal that names another account must not take over this one's key and models.
         if (grant.userId !== session.userId) {
-          await this.expire(generation)
+          await this.expire(generation, session.userId)
           return 'signed-out'
         }
         const written = await this.writeSession(session.sid, ({ refreshPendingSince: _marker, ...rest }) => ({
@@ -1208,7 +1232,7 @@ export class BobAccount extends TypertRemoteService {
         continue
       }
       if (response.status === 401 || code === 'AUTH_UNAUTHORIZED' || code === 'AUTH_SESSION_REVOKED') {
-        await this.expire(generation)
+        await this.expire(generation, session.userId)
         return 'signed-out'
       }
       // An explicit refusal (wrong origin, rate limit, a renewal race) leaves the cookie valid.
@@ -1219,15 +1243,27 @@ export class BobAccount extends TypertRemoteService {
     return 'unavailable'
   }
 
-  /** Remove the session the site no longer accepts and tell every listener. */
-  private async expire(generation: number): Promise<void> {
+  /**
+   * Remove the session the site no longer accepts and tell every listener. Running tasks are not ended: their next
+   * Bob-routed step waits until the same account signs in again.
+   * @param generation - the account generation the caller read the session under.
+   * @param userId - the expired session's user.
+   */
+  private async expire(generation: number, userId: number): Promise<void> {
     if (this.generation !== generation || this.closed) return
     this.generation++
     await this.clearLocal()
-    this.log.warn('session: the site no longer accepts this session; signed out locally')
+    this.log.warn('session: the site no longer accepts this session; signed out locally, tasks wait for sign-in')
+    this.expiryHold.start(userId)
     this.ctx.emit('deepseek-account/session-expired')
-    this.publishSignedOut()
+    this.ctx.emit('deepseek-account/signed-out')
     this.changed('snapshot')
+  }
+
+  /** Renew a session that is about to lapse; an expired one is removed and its tasks wait for sign-in. */
+  private async checkSession(): Promise<void> {
+    if (this.closed || this.signingIn || await this.readSession() === undefined) return
+    await this.ensureAccess()
   }
 
   /** Remove this machine's session cookie and model key; the key binding stays for the next sign-in. */
@@ -1247,20 +1283,20 @@ export class BobAccount extends TypertRemoteService {
     await this.ctx.credentials.unset(this.keyRef)
   }
 
-  /** Announce a completed sign-out, then end the running tasks that used the account's models. */
+  /** Announce a completed sign-out, then end the running tasks that used the account's models and refuse held steps. */
   private publishSignedOut(): void {
     try { this.ctx.emit('deepseek-account/signed-out') }
     finally {
+      this.expiryHold.refuse()
       for (const agent of this.accountAgents()) agent.cancel({ kind: 'hook', reason: 'deepseek-account/signed-out' }, { keepInbox: true })
     }
   }
 
   /** Running Agents whose latest request used one of the account's model routes. */
   private accountAgents(): ReturnType<NonNullable<ReturnType<Context['get']> & Context['agents']>['list']> {
-    const providers = new Set(BOB_ROUTE_KINDS.map(kind => BOB_ROUTES[kind].provider))
     return (this.ctx.get('agents')?.list() ?? []).filter((agent) => {
       const provider = agent.session.requestContext()?.provider
-      return agent.status === 'running' && provider !== undefined && providers.has(provider)
+      return agent.status === 'running' && provider !== undefined && BOB_PROVIDERS.has(provider)
     })
   }
 

@@ -1,6 +1,8 @@
 /** Models settings page: the person chooses the account's API key that model requests use and sees its models. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconRightUpOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   BobFailure, BobKeyList, BobKeySummary, BobModelAccess, BobModelAccessReason, BobModelCatalog,
 } from '@deepseek-ai/dsh-bob-account/types'
@@ -52,7 +54,9 @@ const ROUTES: readonly (readonly [keyof BobModelCatalog, ModelKeysKey])[] = [
 type Keys = { status: 'loading' } | { status: 'failed'; message: string } | BobKeyList
 
 /**
- * The page reads the keys when it opens. Choosing a key makes the Host use it and lists its models.
+ * The page reads the keys when it opens and lists the models of the key in use. The keys sit in a folded Advanced
+ * part, which opens by itself when the keys cannot be read or the key in use needs attention. Choosing a key makes
+ * the Host use it and lists its models.
  * @param props - locale bindings and the injected Host operations.
  * @returns the page.
  */
@@ -138,52 +142,16 @@ export function ModelKeysSection({ t, listKeys, selectKey, getModelAccess, retry
     }
   }
 
+  const [advanced, setAdvanced] = useState(false)
+  const keysNeedAttention = keys.status === 'failed' || access?.status === 'needs-attention'
+  useEffect(() => { if (keysNeedAttention) setAdvanced(true) }, [keysNeedAttention])
+
   const signedOut = access?.status === 'signed-out'
   const catalog = access?.status === 'ready' ? access.catalog : undefined
   const checking = pending !== undefined || access?.status === 'preparing'
   return (
     <section className={css.section} aria-label={t('keysNav')}>
-      <div className={css.card}>
-        <div className={css.header}>
-          <div className={css.headerCopy}>
-            <span className={css.title}>{t('keysTitle')}</span>
-            <span className={css.description}>{t('keysDescription')}</span>
-          </div>
-          <Button variant="outline" disabled={keys.status === 'loading' || pending !== undefined}
-            onClick={() => { void load() }}>{t('keysRefresh')}</Button>
-        </div>
-        {signedOut && <p className={css.note} role="status">{t('keysSignedOut')}</p>}
-        {!signedOut && keys.status === 'loading' && <p className={css.note} role="status">{t('keysLoading')}</p>}
-        {!signedOut && keys.status === 'failed' && <p className={css.warning} role="alert">
-          {keys.message === '' ? t('keysFailed') : keys.message}
-        </p>}
-        {!signedOut && keys.status === 'listed' && keys.keys.length === 0
-          && <p className={css.note} role="status">{t('keysEmpty')}</p>}
-        {!signedOut && keys.status === 'listed' && keys.keys.length > 0 && <div className={css.keys} role="radiogroup" aria-label={t('keysTitle')}>
-          {keys.keys.map(key => (
-            <button key={key.id} type="button" role="radio" aria-checked={key.selected} className={css.key}
-              data-selected={key.selected} data-busy={pending === key.id}
-              disabled={(pending !== undefined && pending !== key.id) || (!key.usable && !key.selected)}
-              onClick={() => { void choose(key) }}>
-              <span className={css.radio} aria-hidden="true" />
-              <span className={css.keyCopy}>
-                <span className={css.keyName}>{key.name}</span>
-                <span className={css.keyMeta}>
-                  {key.group === '' ? t('keysNoGroup') : t('keysGroup', { group: key.group })}
-                  {key.own && <span className={css.badge}>{t('keysOwn')}</span>}
-                </span>
-              </span>
-              {!key.usable && <span className={css.unusable}>{t('keysUnusable')}</span>}
-              {key.selected && <span className={css.inUse}>{t('keysInUse')}</span>}
-            </button>
-          ))}
-        </div>}
-        {!signedOut && keys.status === 'listed' && keys.truncated
-          && <p className={css.note}>{t('keysTruncated', { count: keys.keys.length })}</p>}
-        {access !== undefined && <a className={css.link} href={access.keysUrl} target="_blank" rel="noreferrer">
-          {t('keysManage')}<IconRightUpOutlineRegular size={12} />
-        </a>}
-      </div>
+      {signedOut && <p className={css.note} role="status">{t('keysSignedOut')}</p>}
       {!signedOut && access !== undefined && <div className={css.card}>
         <div className={css.header}>
           <span className={css.title}>{t('keysModelsTitle')}</span>
@@ -204,6 +172,51 @@ export function ModelKeysSection({ t, listKeys, selectKey, getModelAccess, retry
             </ul>
           </div>
         ))}
+      </div>}
+      {!signedOut && <button type="button" className={css.advanced} aria-expanded={advanced}
+        onClick={() => { setAdvanced(open => !open) }}>
+        {t('keysAdvanced')}
+        {advanced ? <IconChevronUpOutlineRegular size={12} /> : <IconChevronDownOutlineRegular size={12} />}
+      </button>}
+      {!signedOut && advanced && <div className={css.card}>
+        <div className={css.header}>
+          <div className={css.headerCopy}>
+            <span className={css.title}>{t('keysTitle')}</span>
+            <span className={css.description}>{t('keysDescription')}</span>
+          </div>
+          <Button variant="outline" disabled={keys.status === 'loading' || pending !== undefined}
+            onClick={() => { void load() }}>{t('keysRefresh')}</Button>
+        </div>
+        {keys.status === 'loading' && <p className={css.note} role="status">{t('keysLoading')}</p>}
+        {keys.status === 'failed' && <p className={css.warning} role="alert">
+          {keys.message === '' ? t('keysFailed') : keys.message}
+        </p>}
+        {keys.status === 'listed' && keys.keys.length === 0
+          && <p className={css.note} role="status">{t('keysEmpty')}</p>}
+        {keys.status === 'listed' && keys.keys.length > 0 && <div className={css.keys} role="radiogroup" aria-label={t('keysTitle')}>
+          {keys.keys.map(key => (
+            <button key={key.id} type="button" role="radio" aria-checked={key.selected} className={css.key}
+              data-selected={key.selected} data-busy={pending === key.id}
+              disabled={(pending !== undefined && pending !== key.id) || (!key.usable && !key.selected)}
+              onClick={() => { void choose(key) }}>
+              <span className={css.radio} aria-hidden="true" />
+              <span className={css.keyCopy}>
+                <span className={css.keyName}>{key.name}</span>
+                <span className={css.keyMeta}>
+                  {key.group === '' ? t('keysNoGroup') : t('keysGroup', { group: key.group })}
+                  {key.own && <span className={css.badge}>{t('keysOwn')}</span>}
+                </span>
+              </span>
+              {!key.usable && <span className={css.unusable}>{t('keysUnusable')}</span>}
+              {key.selected && <span className={css.inUse}>{t('keysInUse')}</span>}
+            </button>
+          ))}
+        </div>}
+        {keys.status === 'listed' && keys.truncated
+          && <p className={css.note}>{t('keysTruncated', { count: keys.keys.length })}</p>}
+        {access !== undefined && <a className={css.link} href={access.keysUrl} target="_blank" rel="noreferrer">
+          {t('keysManage')}<IconRightUpOutlineRegular size={12} />
+        </a>}
       </div>}
     </section>
   )

@@ -19,6 +19,8 @@ export interface Config {
   usage: Volatile<'compact' | 'detailed'>
   /** Selected developer-tool visibility. */
   developerTools: Volatile<boolean>
+  /** Balance, in the currency of the account's first wallet, below which the person is reminded once; null turns it off. */
+  lowBalanceAlert?: Volatile<number | null | undefined>
 }
 
 /** Configuration projected through the account plugin's shared form. */
@@ -30,6 +32,7 @@ export const Config = z.object({
   completion: OnboardingSettingsFields.completion.volatile(),
   usage: OnboardingSettingsFields.usage.volatile(),
   developerTools: OnboardingSettingsFields.developerTools.volatile(),
+  lowBalanceAlert: z.union([z.number().min(0), z.const(null)]).volatile(),
 })
 
 /**

@@ -9,6 +9,7 @@ import { SignOutDialog } from './SignOutDialog.tsx'
 import { SignInDialog } from './SignInDialog.tsx'
 import { LogoutIcon } from './LogoutIcon.tsx'
 import { AccountAvatar } from './AccountAvatar.tsx'
+import { formatBalance } from './formatBalance.ts'
 import type {} from './account-ui.ts'
 import css from './AccountMenu.module.css'
 
@@ -21,7 +22,7 @@ export type AccountMenuProps = PropsRuntime<'settings.launcher'> & PropsLocale<'
  */
 export function AccountMenu({
   subscribeSessionExpired, subscribeModelSignInRequired, wide, settingsShortcut, openSettings, openOnboarding, settingsOpen,
-  useAccount, useTheme, signOut, hasRunningAccountTasks, refreshAccount,
+  useAccount, useTheme, signOut, hasRunningAccountTasks, refreshAccount, openPlatformPage, dismissLowBalance,
   showLogin, start, cancel, avatarFailed, t,
 }: AccountMenuProps) {
   // The launcher outlives the panel, so a false-to-true edge is one Settings entry:
@@ -41,6 +42,22 @@ export function AccountMenu({
   const profile = account.details?.profile
   const label = profile === undefined ? null : profile.status === 'ready'
     ? profile.value.name ?? profile.value.contact ?? t('signedIn') : t('signedIn')
+  const wallet = account.details?.balance?.status === 'ready' ? account.details.balance.value[0] : undefined
+  const balance = wallet === undefined ? undefined : formatBalance(wallet.balance, wallet.currency === 'CNY' ? '¥' : '$')
+  const checkedAt = account.balanceCheckedAt === undefined ? undefined
+    : t('balanceUpdatedAt', { time: new Date(account.balanceCheckedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })
+  // The reminder's top-up request is released when the launcher unmounts, like the Settings page's.
+  const releaseTopUp = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => () => { releaseTopUp.current?.(); releaseTopUp.current = undefined }, [])
+  const topUp = (): void => {
+    dismissLowBalance()
+    if (openPlatformPage === undefined) {
+      if (account.view !== undefined) window.open(account.view.links.topUpUrl, '_blank', 'noopener,noreferrer')
+      return
+    }
+    releaseTopUp.current?.()
+    releaseTopUp.current = openPlatformPage('top-up', () => { releaseTopUp.current = undefined })
+  }
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
@@ -56,6 +73,9 @@ export function AccountMenu({
   return <div className={css.root} data-inset={signedIn && wide}>
     {signInNotice > 0 && <Toast key={signInNotice} text={t('modelSignInRequired')} onDone={() => { setSignInNotice(0) }} />}
     {expiryNotice && <Toast text={t('sessionExpired')} onDone={() => { setExpiryNotice(false) }} />}
+    {signedIn && account.lowBalance !== undefined && <Toast
+      text={t('lowBalance', { balance: formatBalance(account.lowBalance.balance, account.lowBalance.currency === 'CNY' ? '¥' : '$') })}
+      actions={[{ label: t('topUp'), onClick: topUp }]} onDone={dismissLowBalance} />}
     <Menu open={open} side="top" portal autoFocus className={css.anchor} listClassName={signedIn ? undefined : css.signedOutMenu}
       anchor={<button ref={trigger} type="button" className={css.trigger} data-collapsed={!wide} data-signed-out={!signedIn} aria-label={t('menu')}
         aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
@@ -64,7 +84,12 @@ export function AccountMenu({
             <AccountAvatar avatar={account.avatar} avatarFailed={avatarFailed} />
           </span>
           : <IconEllipsisOutlineMedium size={14} />}
-        {wide && <span className={css.label}>{signedIn ? label : t('more')}</span>}
+        {wide && (signedIn
+          ? <span className={css.identity}>
+            <span className={css.label}>{label}</span>
+            {balance !== undefined && <span className={css.balance} title={checkedAt}>{balance}</span>}
+          </span>
+          : <span className={css.label}>{t('more')}</span>)}
       </button>}
       items={[
         { id: 'settings', label: t('settings'), icon: <IconSettingsOutlineRegular size={14} />,
