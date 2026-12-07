@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Conta Bob",
+    "description": "Entra na conta Bob API com nome de usuário e senha, mantém a sessão após reiniciar e prepara a chave de modelo e os modelos disponíveis da conta para as conversas."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bob-Konto",
+    "description": "Meldet das Bob-API-Konto mit Benutzername und Passwort an, hält die Anmeldung über Neustarts hinweg und stellt den Modellschlüssel und die verfügbaren Modelle des Kontos für Gespräche bereit."
+  }
+}

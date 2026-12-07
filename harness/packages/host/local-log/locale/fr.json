@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Journal local",
+    "description": "Écrit les principales opérations, avertissements et erreurs de l’application sur cet ordinateur dans un fichier journal local de taille limitée, pour les consulter ensuite."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Lokales Protokoll",
+    "description": "Schreibt die wichtigsten Vorgänge, Warnungen und Fehler der Anwendung auf diesem Computer in eine größenbegrenzte lokale Protokolldatei, damit sie später nachgelesen werden können."
+  }
+}
