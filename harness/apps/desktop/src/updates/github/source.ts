@@ -1,4 +1,4 @@
-/** Where Bob Work desktop reads its releases: the GitHub repository that publishes the unsigned DMG. */
+/** Where Bob Work desktop reads its releases: the GitHub repository that publishes the unsigned installers. */
 
 /** Release feed location and the URL prefixes trusted for its pages and downloads. */
 export interface GitHubReleaseSource {
@@ -40,7 +40,9 @@ function loopbackOrigin(value: string, name: string): string {
  * @returns The feed, or undefined when this process has no GitHub update source.
  * @throws {Error} When a development override or the manifest field is malformed.
  */
-export function resolveGitHubReleaseSource(env: NodeJS.ProcessEnv, packaged: boolean, manifestRepository: unknown): GitHubReleaseSource | undefined {
+export function resolveGitHubReleaseSource(
+  env: NodeJS.ProcessEnv, packaged: boolean, manifestRepository: unknown,
+): GitHubReleaseSource | undefined {
   if (packaged) {
     if (manifestRepository === undefined) return undefined
     return { repository: repository(manifestRepository, 'bobWorkReleaseRepository'), apiOrigin: 'https://api.github.com', webOrigin: 'https://github.com' }

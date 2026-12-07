@@ -1,4 +1,7 @@
-/** Shell-locale copy for GitHub release prompts: the available-release choice, the downloaded-installer confirmation, and the up-to-date detail. */
+/**
+ * Shell-locale copy for GitHub release prompts: the available-release choice, the downloaded-installer confirmation,
+ * and the up-to-date detail.
+ */
 import { formatDesktopMessage, type DesktopLocale } from './locale.ts'
 import { summarizeReleaseNotes, type GitHubReleaseCandidate } from './updates/github/releases.ts'
 
@@ -34,7 +37,8 @@ export function releaseAvailablePrompt(locale: DesktopLocale, release: GitHubRel
 } {
   const { messages } = locale
   const notes = summarizeReleaseNotes(release.notes)
-  const facts = formatDesktopMessage(messages.updateReleaseDetail, { date: formatReleaseDate(release.publishedAt, locale), current: currentVersion })
+  const date = formatReleaseDate(release.publishedAt, locale)
+  const facts = formatDesktopMessage(messages.updateReleaseDetail, { date, current: currentVersion })
   return {
     message: formatDesktopMessage(messages.updateAvailable, { version: release.version }),
     detail: notes === '' ? facts : `${facts}\n\n${messages.updateReleaseNotes}\n${notes}`,
@@ -55,14 +59,18 @@ export function releasePromptChoice(response: number): ReleasePromptChoice {
  * Confirmation shown after the installer was downloaded and verified.
  * @param locale - Shell locale.
  * @param version - Downloaded version.
- * @param folder - Directory holding the DMG, as displayed to the user.
- * @param application - Application name the user drags out of the DMG.
+ * @param folder - Directory holding the installer, as displayed to the user.
+ * @param application - Application name the user drags out of a macOS DMG.
+ * @param platform - Platform of the installer: Windows runs a setup program, other platforms open a DMG.
  * @returns Title and replacement instructions.
  */
-export function installerReadyConfirmation(locale: DesktopLocale, version: string, folder: string, application: string): { message: string; detail: string } {
+export function installerReadyConfirmation(locale: DesktopLocale, version: string, folder: string, application: string,
+  platform: NodeJS.Platform): { message: string; detail: string } {
   return {
     message: formatDesktopMessage(locale.messages.updateInstallerReadyTitle, { version }),
-    detail: formatDesktopMessage(locale.messages.updateInstallerReadyDetail, { folder, app: application }),
+    detail: platform === 'win32'
+      ? formatDesktopMessage(locale.messages.updateInstallerReadyDetailWindows, { folder })
+      : formatDesktopMessage(locale.messages.updateInstallerReadyDetail, { folder, app: application }),
   }
 }
 

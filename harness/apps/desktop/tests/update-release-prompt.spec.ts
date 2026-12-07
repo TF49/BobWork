@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { resolveDesktopLocale } from '../src/locale.ts'
 import {
-  applicationBundleName, displayFolder, formatReleaseDate, installerReadyConfirmation, releaseAvailablePrompt, releasePromptChoice, upToDateDetail,
+  applicationBundleName, displayFolder, formatReleaseDate, installerReadyConfirmation, releaseAvailablePrompt, releasePromptChoice,
+  upToDateDetail,
 } from '../src/update-release-prompt.ts'
 import type { GitHubReleaseCandidate } from '../src/updates/github/releases.ts'
 
@@ -27,9 +28,13 @@ describe('GitHub release prompts', () => {
   })
 
   it('explains how to replace the application from the downloaded DMG', () => {
-    expect(installerReadyConfirmation(zh, '0.2.4', '~/Downloads', 'DeepSeek Harness')).toEqual({
+    expect(installerReadyConfirmation(zh, '0.2.4', '~/Downloads', 'DeepSeek Harness', 'darwin')).toEqual({
       message: '新版本 0.2.4 已下载',
       detail: '安装包已保存到 ~/Downloads。点「打开安装包并退出」后，Bob Work 会退出并打开安装包；把「DeepSeek Harness」拖到「应用程序」文件夹并选择「替换」，再重新打开即可。',
+    })
+    expect(installerReadyConfirmation(zh, '0.2.4', 'C:\\Users\\me\\Downloads', 'DeepSeek Harness', 'win32')).toEqual({
+      message: '新版本 0.2.4 已下载',
+      detail: '安装包已保存到 C:\\Users\\me\\Downloads。点「打开安装包并退出」后，Bob Work 会退出并运行安装程序；按提示装好后再打开即可。如果 Windows 提示「Windows 已保护你的电脑」，点「更多信息」，再点「仍要运行」。',
     })
     expect(applicationBundleName('/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness', 'Bob Work')).toBe('DeepSeek Harness')
     expect(applicationBundleName('/usr/lib/bob-work/bob-work', 'Bob Work')).toBe('Bob Work')

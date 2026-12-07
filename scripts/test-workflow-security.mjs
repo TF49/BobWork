@@ -130,7 +130,8 @@ function validate(snapshot) {
     "ci-macos-artifacts", "macOS CI must validate actual DMG mounting and metadata");
 
   // Bob Work desktop release: one tag publisher, a preflight, an Apple Silicon
-  // Harness DMG build, and a final recheck before an immutable release is created.
+  // Harness DMG build, a Windows x64 installer build, and a final recheck before
+  // an immutable release is created.
   const release = workflows["release.yml"] ?? {};
   const jobs = release.jobs ?? {};
   require(array(release.on?.push?.tags).some((tag) => tag === "v*.*.*") && owns(release.on, "workflow_dispatch"),
@@ -143,7 +144,7 @@ function validate(snapshot) {
   require(Boolean(preflight) && runs(preflight, /\bnode\s+scripts\/check-release\.mjs\b/)
     && ["should_release", "tag", "version"].every((name) => typeof preflight.outputs?.[name] === "string"),
   "release-preflight", "release identity and availability must be checked before builds");
-  for (const name of ["macos", "publish"]) {
+  for (const name of ["macos", "windows", "publish"]) {
     const job = jobs[name];
     require(Boolean(job), "release-platforms", `release ${name} job is required`);
     const condition = String(job?.if).replace(/\$\{\{|\}\}/g, "").trim();
@@ -156,7 +157,14 @@ function validate(snapshot) {
     && runs(jobs.macos, /\bpnpm\s+install\b[^\n]*--frozen-lockfile\b/)
     && steps(jobs.macos).some((step) => step.if === undefined && /^\s*pnpm\s+run\s+package:desktop:mac:arm64(?::unsigned)?\s*$/m.test(code(step))),
   "release-packaging", "the macOS job must install the locked Harness workspace and build its Apple Silicon DMG");
-  require(array(jobs.publish?.needs).includes("macos"), "release-join", "publishing must wait for the macOS DMG");
+  require(/^windows-20(?:2[2-9]|[3-9]\d)$/.test(String(jobs.windows?.["runs-on"])), "release-platforms",
+    "the Windows installer requires a GitHub-hosted Windows x64 runner");
+  require(jobs.windows?.defaults?.run?.["working-directory"] === "harness"
+    && runs(jobs.windows, /\bpnpm\s+install\b[^\n]*--frozen-lockfile\b/)
+    && steps(jobs.windows).some((step) => step.if === undefined && /^\s*pnpm\s+run\s+package:desktop:win:x64(?::unsigned)?\s*$/m.test(code(step))),
+  "release-packaging", "the Windows job must install the locked Harness workspace and build its x64 installer");
+  require(["macos", "windows"].every((name) => array(jobs.publish?.needs).includes(name)), "release-join",
+    "publishing must wait for the macOS DMG and the Windows installer");
   const publishSteps = steps(jobs.publish);
   const download = publishSteps.findIndex((step) => String(step.uses).startsWith("actions/download-artifact@"));
   const finalCheck = publishSteps.findIndex((step) => step.id === "final-check" && /\bnode\s+scripts\/check-release\.mjs\b/.test(code(step)));
@@ -199,6 +207,12 @@ function rejectsMutation(name, mutate, rule) {
 rejectsMutation("mutable action tag", (copy) => { copy.workflows["ci.yml"].jobs.frontend.steps.find((step) => step.uses).uses = "actions/checkout@v7"; }, "action-pin");
 rejectsMutation("missing macOS build", (copy) => { delete copy.workflows["release.yml"].jobs.macos; }, "release-platforms");
 rejectsMutation("Intel runner", (copy) => { copy.workflows["release.yml"].jobs.macos["runs-on"] = "macos-13"; }, "release-platforms");
+rejectsMutation("missing Windows build", (copy) => { delete copy.workflows["release.yml"].jobs.windows; }, "release-platforms");
+rejectsMutation("self-hosted Windows runner", (copy) => { copy.workflows["release.yml"].jobs.windows["runs-on"] = "dsh-win-package-trial"; }, "release-platforms");
+rejectsMutation("conditional Windows package", (copy) => {
+  const step = copy.workflows["release.yml"].jobs.windows.steps.find((candidate) => /package:desktop:win:x64/.test(code(candidate)) && !/--check/.test(code(candidate)));
+  step.if = "false";
+}, "release-packaging");
 rejectsMutation("non-Harness package", (copy) => {
   const step = copy.workflows["release.yml"].jobs.macos.steps.find((candidate) => /package:desktop:mac:arm64/.test(code(candidate)) && !/--check/.test(code(candidate)));
   step.run = "pnpm tauri build --bundles dmg";
@@ -248,6 +262,11 @@ rejectsMutation("publish before macOS", (copy) => {
   const job = copy.workflows["release.yml"].jobs.publish;
   job.needs = array(job.needs).filter((name) => name !== "macos");
 }, "release-join");
+rejectsMutation("publish before Windows", (copy) => {
+  const job = copy.workflows["release.yml"].jobs.publish;
+  job.needs = array(job.needs).filter((name) => name !== "windows");
+}, "release-join");
+rejectsMutation("bypass Windows release gate", (copy) => { copy.workflows["release.yml"].jobs.windows.if = "true"; }, "release-gate");
 rejectsMutation("bypass release availability gate", (copy) => { copy.workflows["release.yml"].jobs.macos.if = "true"; }, "release-gate");
 rejectsMutation("append unconditional release gate", (copy) => { copy.workflows["release.yml"].jobs.macos.if += " || true"; }, "release-gate");
 rejectsMutation("missing final tag check", (copy) => {

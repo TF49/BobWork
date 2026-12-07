@@ -1,7 +1,8 @@
 name: Release
 
 # Builds Bob Work desktop (the Harness Electron app in harness/apps/desktop) as an
-# unsigned Apple Silicon DMG and publishes it as a GitHub Release.
+# unsigned Apple Silicon DMG and an unsigned Windows x64 installer, and publishes
+# both as one GitHub Release with their SHA-256 checksums.
 # Trigger: push the tag v<version>, where <version> is harness/apps/desktop/package.json,
 # or run this workflow by hand on main (it then creates that tag at the main commit).
 on:
@@ -79,7 +80,7 @@ jobs:
           out="$RUNNER_TEMP/release-assets"
           mkdir -p "$out"
           cp "${built[0]}" "$out/BobWork-${VERSION}-macos-arm64.dmg"
-          (cd "$out" && shasum -a 256 *.dmg > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          (cd "$out" && shasum -a 256 *.dmg)
       - name: Keep release assets for publishing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -88,9 +89,59 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  windows:
+    name: Build Windows x64 installer
+    needs: check-version
+    if: needs.check-version.outputs.should_release == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: harness
+        shell: pwsh
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+      VERSION: ${{ needs.check-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # The Harness workspace links packages with symlinks, which Windows creates only in Developer Mode.
+      - name: Enable Developer Mode for symlinks
+        run: reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v "AllowDevelopmentWithoutDevLicense" /d "1"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '^24.22.3'
+      - name: Use the pnpm version pinned by harness/package.json
+        run: |
+          corepack enable
+          pnpm --version
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check packaging configuration and toolchain
+        run: pnpm run package:desktop:win:x64:unsigned --check
+      - name: Build unsigned installer
+        run: pnpm run package:desktop:win:x64:unsigned
+      - name: Name release assets
+        run: |
+          $built = @(Get-ChildItem -File -Path apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts -Filter "*-$env:VERSION-win-x64-unsigned.exe")
+          if ($built.Count -ne 1) { throw "Expected one installer for $env:VERSION, found $($built.Count)." }
+          $out = Join-Path $env:RUNNER_TEMP 'release-assets'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $asset = Join-Path $out "BobWork-$env:VERSION-windows-x64.exe"
+          Copy-Item -LiteralPath $built[0].FullName -Destination $asset
+          (Get-FileHash -Algorithm SHA256 -LiteralPath $asset).Hash.ToLowerInvariant()
+      - name: Keep release assets for publishing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-x64-release
+          path: ${{ runner.temp }}/release-assets/*
+          if-no-files-found: error
+          compression-level: 0
+
   publish:
     name: Publish GitHub Release
-    needs: [check-version, macos]
+    needs: [check-version, macos, windows]
     if: needs.check-version.outputs.should_release == 'true'
     permissions:
       contents: write
@@ -105,8 +156,15 @@ jobs:
       - name: Download release assets
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
-          name: macos-arm64-release
+          pattern: '*-release'
+          merge-multiple: true
           path: release-assets
+      # The desktop updater verifies each installer against this list when GitHub reports no asset digest.
+      - name: List installer checksums
+        working-directory: release-assets
+        run: |
+          sha256sum BobWork-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - name: Recheck tag identity and release absence before publishing
         id: final-check
         env:
@@ -120,10 +178,12 @@ jobs:
           VERSION: ${{ steps.final-check.outputs.version }}
         run: |
           assets=(release-assets/*)
-          if [ "${#assets[@]}" -lt 2 ]; then
-            echo "Release assets are missing."
-            exit 1
-          fi
+          for name in "BobWork-${VERSION}-macos-arm64.dmg" "BobWork-${VERSION}-windows-x64.exe" SHA256SUMS.txt; do
+            if [ ! -f "release-assets/$name" ]; then
+              echo "Release asset $name is missing."
+              exit 1
+            fi
+          done
           notes="$RUNNER_TEMP/release-notes.md"
           sed -e "s/{{VERSION}}/${VERSION}/g" -e "s/{{TAG}}/${RELEASE_TAG}/g" .github/release-notes/bob-work.md > "$notes"
           # A draft keeps the release hidden until every asset is uploaded.

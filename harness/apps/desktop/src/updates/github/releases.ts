@@ -121,8 +121,9 @@ export function serializeGitHubReleases(releases: readonly GitHubRelease[]): unk
  * @returns Installer file name published by the release workflow, or undefined on unsupported platforms.
  */
 export function gitHubInstallerName(version: string, selection: Pick<GitHubReleaseSelection, 'platform' | 'arch'>): string | undefined {
-  if (selection.platform !== 'darwin' || !['arm64', 'x64'].includes(selection.arch)) return undefined
-  return `BobWork-${version}-macos-${selection.arch}.dmg`
+  if (selection.platform === 'darwin' && ['arm64', 'x64'].includes(selection.arch)) return `BobWork-${version}-macos-${selection.arch}.dmg`
+  if (selection.platform === 'win32' && selection.arch === 'x64') return `BobWork-${version}-windows-x64.exe`
+  return undefined
 }
 
 /**
@@ -133,7 +134,9 @@ export function gitHubInstallerName(version: string, selection: Pick<GitHubRelea
  * @param selection - Channel, platform, architecture, and trusted source.
  * @returns The newest applicable release, whether or not it is newer than the installed version.
  */
-export function selectGitHubRelease(releases: readonly GitHubRelease[], selection: GitHubReleaseSelection): GitHubReleaseCandidate | undefined {
+export function selectGitHubRelease(
+  releases: readonly GitHubRelease[], selection: GitHubReleaseSelection,
+): GitHubReleaseCandidate | undefined {
   const candidates = releases.flatMap((release): GitHubReleaseCandidate[] => {
     if (release.draft || (release.prerelease && selection.channel !== 'nightly')) return []
     const version = release.tag.startsWith('v') ? valid(release.tag.slice(1)) : null

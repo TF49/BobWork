@@ -55,6 +55,19 @@ describe('GitHub release selection', () => {
     expect(selectGitHubRelease(releases, { ...mac, platform: 'win32' })).toBeUndefined()
   })
 
+  it('selects the Windows x64 setup program from a release that carries both installers', () => {
+    const releases = parseGitHubReleases([
+      release('v0.3.0', { assets: ['BobWork-0.3.0-macos-arm64.dmg'] }),
+      release('v0.2.9', { assets: ['BobWork-0.2.9-macos-arm64.dmg', 'BobWork-0.2.9-windows-x64.exe', 'SHA256SUMS.txt'] }),
+    ])
+    const windows = { ...mac, platform: 'win32' as const, arch: 'x64' }
+    expect(selectGitHubRelease(releases, windows)).toMatchObject({
+      version: '0.2.9', installer: { name: 'BobWork-0.2.9-windows-x64.exe' }, checksums: { name: 'SHA256SUMS.txt' },
+    })
+    expect(selectGitHubRelease(releases, mac)?.version).toBe('0.3.0')
+    expect(selectGitHubRelease(releases, { ...windows, arch: 'arm64' })).toBeUndefined()
+  })
+
   it('drops malformed entries individually and keeps GitHub asset digests', () => {
     const releases = parseGitHubReleases([{ tag_name: 1 }, { ...release('v1.0.0'),
       assets: [{ name: 'BobWork-1.0.0-macos-arm64.dmg', size: 3, browser_download_url: 'https://github.com/owner/app/releases/download/v1.0.0/BobWork-1.0.0-macos-arm64.dmg',

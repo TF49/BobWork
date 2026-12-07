@@ -90,6 +90,7 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+import { DesktopPrivacyNotice } from './privacy-notice.ts'
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -813,7 +814,7 @@ async function main(): Promise<void> {
   let cachedBundledDshVersion: string | undefined
   const readBundledDshVersion = (): string =>
     cachedBundledDshVersion ??= app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion()
-  // Bob Work releases are unsigned DMGs on GitHub; builds packaged with an electron-updater feed keep that feed.
+  // Bob Work releases are unsigned installers on GitHub; builds packaged with an electron-updater feed keep that feed.
   const githubSource = resolveGitHubReleaseSource(process.env, app.isPackaged,
     typeof manifest === 'object' && manifest !== null && 'bobWorkReleaseRepository' in manifest ? manifest.bobWorkReleaseRepository : undefined)
   const githubFetch = (url: string, init: RequestInit): Promise<Response> => net.fetch(url, init)
@@ -848,7 +849,7 @@ async function main(): Promise<void> {
       const ready = githubSource === undefined
         ? desktopUpdateReadyConfirmation(locale.messages, version, process.platform)
         : installerReadyConfirmation(locale, version, displayFolder(githubSource.downloadDirectory ?? app.getPath('downloads'), homedir()),
-          applicationBundleName(process.execPath, app.getName()))
+          applicationBundleName(process.execPath, app.getName()), process.platform)
       const confirmation: Electron.MessageBoxOptions = {
         type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
         message: active ? locale.messages.updateActiveTasks : ready.message,
@@ -1470,6 +1471,10 @@ async function main(): Promise<void> {
     ? new DesktopBackgroundNotice({ markerPath: join(app.getPath('userData'), 'background-close-confirmed'),
       locale: () => locale, show: ordinaryMessageBox, focus: () => { updateDialog.focus() } })
     : undefined
+  const privacyNotice = new DesktopPrivacyNotice({ markerPath: join(app.getPath('userData'), 'privacy-notice-acknowledged'),
+    locale: () => locale, show: ordinaryMessageBox,
+    // The Host inherits this environment; Session telemetry runs only when it names a collector.
+    telemetry: () => analyticsEnabled || (hostEnvironment.DSH_TELEMETRY_OTLP_URL ?? '') !== '' })
   const quitConfirmation = new DesktopQuitConfirmation({
     locale: () => locale,
     inspect: () => backend.host?.inspectQuit(),
@@ -1610,7 +1615,8 @@ async function main(): Promise<void> {
     if (!wasInWorkspace) {
       refreshApplicationMenu()
       record('info', `workspace opened${welcomeWindow === undefined ? '' : ' after sign-in'}`)
-      setTimeout(() => { announceUpdate() }, 0)
+      // An update prompt would replace the notice, so it waits until the notice closes.
+      setTimeout(() => { void privacyNotice.present().then(() => { announceUpdate() }) }, 0)
     }
     if (welcomeWindow !== undefined) {
       welcomeWindow.close()
@@ -1734,6 +1740,7 @@ async function main(): Promise<void> {
     updateJournal?.action('quit-requested')
     quitConfirmation.dispose()
     backgroundNotice?.dispose()
+    privacyNotice.dispose()
     tray?.dispose()
     stopAccount?.()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
@@ -1758,6 +1765,7 @@ async function main(): Promise<void> {
       shuttingDown = true
       quitConfirmation.dispose()
       backgroundNotice?.dispose()
+      privacyNotice.dispose()
       updateJournal?.action('quit-requested')
       tray?.dispose()
       updateDialog.dispose()

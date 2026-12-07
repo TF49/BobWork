@@ -1,4 +1,4 @@
-/** Desktop updater for unsigned macOS DMGs published as GitHub Releases: check, verified download, then open the DMG and quit. */
+/** Desktop updater for unsigned installers published as GitHub Releases: check, verified download, then open the installer and quit. */
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { createReadStream, createWriteStream } from 'node:fs'
@@ -68,8 +68,8 @@ async function fileSha256(path: string): Promise<string | undefined> {
 }
 
 /**
- * Provides {@link DesktopUpdater} over GitHub Releases. Unsigned DMGs cannot be replaced in place, so installation opens
- * the downloaded DMG for the user to drag the application into Applications, then quits so the old copy can be replaced.
+ * Provides {@link DesktopUpdater} over GitHub Releases. Unsigned builds cannot be replaced in place, so installation opens
+ * the downloaded installer, a DMG on macOS or a setup program on Windows, then quits so the old copy can be replaced.
  * The selected `channel` decides whether GitHub prereleases apply (`nightly`) or not (`stable`); drafts never apply.
  */
 export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater {
@@ -129,7 +129,10 @@ export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater
   async downloadUpdate(cancellationToken?: DesktopUpdateCancellation): Promise<string[]> {
     const release = this.checked
     if (release === undefined) throw new Error('desktop update: no checked GitHub release')
-    const cancelled = (this.cancellation !== undefined && cancellationToken === this.cancellation ? this.cancellation : new DownloadCancellation()).signal
+    const owned = this.cancellation !== undefined && cancellationToken === this.cancellation
+      ? this.cancellation
+      : new DownloadCancellation()
+    const cancelled = owned.signal
     const directory = this.options.downloadDirectory()
     await mkdir(directory, { recursive: true })
     const target = join(directory, release.installer.name)
@@ -174,7 +177,8 @@ export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater
         },
       })
       touch()
-      await pipeline(readBody(response.body, controller.signal), meter, createWriteStream(partial, { mode: 0o644 }), { signal: controller.signal })
+      await pipeline(readBody(response.body, controller.signal), meter, createWriteStream(partial, { mode: 0o644 }),
+        { signal: controller.signal })
       clearTimeout(idle)
       const digest = hash.digest('hex')
       if (expected !== undefined ? digest !== expected : release.installer.size > 0 && transferred !== release.installer.size) {
@@ -193,7 +197,7 @@ export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater
     }
   }
 
-  /** Open the downloaded DMG, then quit; failures are emitted as `error` without quitting. */
+  /** Open the downloaded installer, then quit; failures are emitted as `error` without quitting. */
   quitAndInstall(): void {
     const downloaded = this.downloaded
     void Promise.resolve().then(async () => {

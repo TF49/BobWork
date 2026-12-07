@@ -462,7 +462,7 @@ vi.mock('../src/updates/github/updater.ts', () => ({ GitHubReleaseUpdater: class
   readonly latestRelease = undefined
   release(version: string) {
     return { version, tag: `v${version}`, name: `Bob Work v${version}`, publishedAt: '2026-12-06T12:00:00Z',
-      pageUrl: `https://github.com/owner/app/releases/tag/v${version}`, notes: `## What's Changed\n* fix: repair signing in`,
+      pageUrl: `https://github.com/owner/app/releases/tag/v${version}`, notes: '## What\'s Changed\n* fix: repair signing in',
       installer: { name: `BobWork-${version}-macos-arm64.dmg`, size: 1,
         url: `https://github.com/owner/app/releases/download/v${version}/BobWork-${version}-macos-arm64.dmg` } }
   }
@@ -529,6 +529,8 @@ beforeEach(() => {
   harness.reset()
   const userData = mkdtempSync(join(tmpdir(), 'dsh-main-user-data-'))
   onTestFinished(() => { rmSync(userData, { recursive: true, force: true }) })
+  // A returning user: only the first-launch test removes the privacy acknowledgement.
+  writeFileSync(join(userData, 'privacy-notice-acknowledged'), '')
   harness.app.getPath.mockImplementation(name => name === 'userData' ? userData : join(userData, `desktop-test-${name}`))
   vi.mocked(writeCrashReport).mockResolvedValue(join(harness.app.getPath('logs'), 'crash-test.log'))
   harness.dialog.showMessageBox.mockImplementation((options: { title?: string }) => {
@@ -1257,6 +1259,27 @@ describe('desktop main startup', () => {
     expect(bobWorkHome.importLegacyHome).toHaveBeenCalledWith(expect.any(String), join(tmpdir(), 'bob-work-home'))
   })
 
+  it('tells a new user what leaves the computer once the workspace opens and records the acknowledgement', async () => {
+    const marker = join(harness.app.getPath('userData'), 'privacy-notice-acknowledged')
+    rmSync(marker)
+    const titles: readonly string[] = [en.privacyNoticeTitle, zh.privacyNoticeTitle]
+    const notice = vi.fn<(options: MessageBoxOptions) => void>()
+    harness.dialog.showMessageBox.mockImplementation((options: MessageBoxOptions) => {
+      if (!titles.includes(options.message)) return Promise.resolve({ response: 1 })
+      notice(options)
+      return Promise.resolve({ response: 0 })
+    })
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    harness.hosts[0]!.ready.resolve()
+    await harness.navigated.promise
+    await vi.advanceTimersByTimeAsync(0)
+    expect(notice).toHaveBeenCalledOnce()
+    expect(existsSync(marker)).toBe(true)
+  })
+
   it.each(['darwin', 'win32', 'linux'] as const)('limits native titlebar styling to macOS on %s', async (platform) => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
     await import('../src/main.ts')
@@ -1604,7 +1627,9 @@ describe('desktop main startup', () => {
       attempt: { id: 'test-sign-in' as NonNullable<AccountView['attempt']>['id'], phase: 'succeeded' },
     }
     harness.publishAccount(signedIn)
-    await vi.waitFor(() => { expect(settingsItem()).toMatchObject({ label: en.settingsMenu, enabled: true, accelerator: expectedAccelerator }) })
+    await vi.waitFor(() => {
+      expect(settingsItem()).toMatchObject({ label: en.settingsMenu, enabled: true, accelerator: expectedAccelerator })
+    })
 
     mainWindow.minimized = true
     mainWindow.visible = false
