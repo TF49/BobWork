@@ -78,6 +78,8 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 
 `getState()` 把用量链接到 `/usage-logs`、把充值链接到 `/wallet`，并设置 `openInBrowser`：站点网页会自行续期另一个会话，这会让本服务持有的会话失效，所以 Desktop 在系统浏览器中打开它们。
 
+`usageContext()` 和 `readUsage(path, query, signal)` 供 [`bob-usage`](../bob-usage/README.zh.md) 使用。前者提供站点 origin、模型 Key 的名称和 ID、币种、每美元的额度单位、人民币汇率和每个模型的单价，或者 `signed-out`、`unavailable`。后者用会话的 access token 向 `/api/log/self`、`/api/log/self/stat`、`/api/log/self/export`、`/api/data/self` 或 `/api/data/self/daily` 发送一个 GET 请求，返回 HTTP 状态、JSON 正文，对 `application/x-ndjson` 应答还返回其 JSON 行，并跳过无法解析的行；没有会话时返回 `signed-out`，站点没有应答时返回 `unavailable`。两者都不返回 token 或 cookie。
+
 `signOut()` 先通知站点（`POST /api/user/auth/logout`，超时 5 秒），然后无论站点是否应答，都移除本地会话、保存的 Key 和模型路由。它发布 `deepseek-account/signed-out`，并取消正在使用 Bob 路由的 Agent。Key 保留在站点上，本安装下次登录时复用。
 
 <a id="model-key-and-model-routes"></a>
@@ -128,7 +130,7 @@ Bob 路由的请求以 `TRANSPORT`、`TIMEOUT` 或 `STREAM_CLOSED` 失败时计�
 <a id="testing-against-a-local-site"></a>
 ## 对接本地站点测试
 
-`tests/fixtures/mock-bob-site.mjs` 是站点的本机回环替身：登录设置、带站点轨迹规则和工作量证明的滑块拼图、密码加密、二次验证、带 cookie 轮换的续期、带分组的 Key 管理、每个分组的模型列表（其中三个模型带上下文窗口和回答上限）、三种模型协议的流式响应，以及图片生成与修改。最新一条用户文本要求作图的 chat-completions 请求会得到一段按脚本进行的对话：调用 `generate_images`，然后把保存的文件显示为 Markdown 图片。包含“生图”的文本请求一张图片，包含“批量”或“3张”这类数量的文本请求最多四张的一批，包含“改图”“修改”或“换成”的文本请求修改该消息附上的图片，没有附图时修改对话中最近保存的一张图片。
+`tests/fixtures/mock-bob-site.mjs` 是站点的本机回环替身：登录设置、带站点轨迹规则和工作量证明的滑块拼图、密码加密、二次验证、带 cookie 轮换的续期、带分组的 Key 管理、每个分组的模型列表（其中三个模型带上下文窗口和回答上限）、三种模型协议的流式响应，以及图片生成与修改。每个模型应答都带 `X-Oneapi-Request-Id` 响应头，并按模型倍率和 Key 分组倍率记一条计费日志，请求日志、其合计、其 NDJSON 导出以及按小时和按天的用量接口读取这些日志。最新一条用户文本要求作图的 chat-completions 请求会得到一段按脚本进行的对话：调用 `generate_images`，然后把保存的文件显示为 Markdown 图片。包含“生图”的文本请求一张图片，包含“批量”或“3张”这类数量的文本请求最多四张的一批，包含“改图”“修改”或“换成”的文本请求修改该消息附上的图片，没有附图时修改对话中最近保存的一张图片。
 
 ```sh
 node packages/account/bob-account/tests/fixtures/mock-bob-site.mjs 8799
@@ -148,6 +150,9 @@ BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm r
 | `MOCK_SEED_SESSION=<refresh>:<sid>[:<user>]` | 接受之前某次运行签发的会话，站点重启后已保存的桌面端登录仍然可用。用户默认为 `demo`。 |
 | `MOCK_NODE=1` | 在高一位的端口上同时提供模型接口，并在状态里列为节点 `Mock node B`。 |
 | `MOCK_CURRENCY=CNY` | 站点以人民币显示金额，汇率为 1 美元兑 7.3 元。 |
+| `MOCK_SEED_LOGS=<n>` | 第一个测试账号起始就有最近十天内的 `n` 条计费请求，其中一半使用 Bob Work 创建的 Key。 |
+| `MOCK_NO_EXPORT=1` | `GET /api/log/self/export` 返回 403，与管理员关闭导出的站点一致。 |
+| `MOCK_NO_DAILY=1` | `GET /api/data/self/daily` 返回 404，与没有该接口的站点一致。 |
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -164,9 +169,9 @@ BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm r
 
 - 会话和模型 Key 保存在 Harness 凭证文件（`$DSH_HOME/.credentials.yaml`）中。Bob Work 桌面版用一把由操作系统钥匙串保护的密钥加密这个文件；以其他方式启动的 Harness 会以明文写入。
 - 站点请求不发送 `Accept-Language`，因此 `rejected` 消息以站点的默认语言返回。
-- `getBalance()` 从 `GET /api/user/self` 报告账号额度；尚未读取每日用量和请求日志。
+- `getBalance()` 从 `GET /api/user/self` 报告账号额度；请求日志和每日用量由 [`bob-usage`](../bob-usage/README.zh.md) 读取。
 - `getNotifications()` 始终返回 null；Bob API 不发布账号通知。
-- 本包没有针对服务本身的单元测试；`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明，`tests/expiry-hold.spec.ts` 覆盖会话过期期间暂停的步骤，`tests/pricing.spec.ts` 覆盖每个模型的价格，`tests/nodes.spec.ts` 覆盖站点列出的节点。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过，价格通过桌面应用对接正式站点验证过。
+- 本包没有针对服务本身的单元测试；`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明，`tests/expiry-hold.spec.ts` 覆盖会话过期期间暂停的步骤，`tests/pricing.spec.ts` 覆盖每个模型的价格，`tests/nodes.spec.ts` 覆盖站点列出的节点，`tests/http.spec.ts` 覆盖站点应答、NDJSON 行和 `Retry-After` 的读取。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过，价格通过桌面应用对接正式站点验证过。
 - `listKeys()` 读到 1000 个 Key 后停止，并报告 `truncated`。
 
 <a id="dev-note"></a>

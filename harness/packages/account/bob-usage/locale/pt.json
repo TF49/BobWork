@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Uso",
+    "description": "Mostra o registro de solicitações e o uso diário da conta Bob API e os exporta em CSV, indica o custo de cada tarefa e pergunta se deve continuar ao atingir o limite por tarefa ou diário."
+  }
+}

@@ -185,6 +185,8 @@ Plugins can contribute model-hidden transport metadata through the synchronous `
 
 This event covers inference calls with or without a Session id, including auxiliary calls, but excludes model discovery. A contributor exception or invalid HTTP header fails the call with `REQUEST_HEADERS` before inference dispatch; no partially prepared request is sent. The failure identifies the provider and includes the contributor's top-level error message, which must exclude credentials and header values. Native header validation can echo values in a `TypeError`, so TypeError details and non-Error throws receive safe guidance instead; nested causes remain attached to the thrown error but are not copied into the public failure. Contributions do not change messages, tool schemas, or the Session log. Direct `PiAiAdapter` consumers can supply the equivalent `prepareHeaders` callback.
 
+After each inference call the provider answered, once its stream ended, failed, or was abandoned, the plugin emits `llm-pi-ai/response` with a `PiAiResponseRecord`: the same routing metadata, the HTTP status, the response headers, and the last token usage the stream reported. pi-ai reports no response for a refused HTTP answer, so a call refused before streaming has no record. Each listener runs on its own; a listener that throws or returns a rejected promise is logged as a warning and neither fails the call nor stops the other listeners. [`bob-usage`](../../account/bob-usage/README.md) reads the request id Bob API puts in the headers.
+
 ### Source map
 
 | File | Role |

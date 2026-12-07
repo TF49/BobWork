@@ -55,6 +55,7 @@ import type {
   ReasoningEffortId as ReasoningEffortIdType,
   ResolvedRetryPolicy,
   StreamChunk,
+  TokenUsage,
   ToolSchema,
 } from '@deepseek-ai/dsh-llm'
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
@@ -67,7 +68,7 @@ import { conversationUpdates, createModels, getSupportedThinkingLevels } from '.
 import { toStreamChunks } from './stream.ts'
 import { bindThinkingToPrefix } from './prefix-binding.ts'
 import type { PrefixDigests } from './prefix-binding.ts'
-import type { PiAiRequestHeaderContext } from './types.ts'
+import type { PiAiRequestHeaderContext, PiAiResponseRecord } from './types.ts'
 
 /**
  * Initially active declaration added to an Anthropic request whose projected
@@ -138,6 +139,11 @@ export interface PiAiAdapterOptions {
    * conversation report them again.
    */
   onThinkingOmitted?: (detail: { provider: string; model: string; count: number }) => void
+  /**
+   * Observe one inference call the provider answered, once its stream ended, failed or was abandoned. Throws are
+   * logged by the caller's own hook and never fail the call.
+   */
+  onResponse?: (record: PiAiResponseRecord) => void
 }
 
 /** The two auth injectables a pi-ai collection is built with. */
@@ -248,6 +254,22 @@ function requestHeaderDiagnostic(error: unknown): string {
     : 'the contributing plugin threw a non-Error value; throw an Error with a safe diagnostic'
 }
 
+/**
+ * The model-hidden routing metadata of one prepared call.
+ * @param options - the call's options.
+ * @param baseURL - the resolved endpoint of the call's model.
+ * @returns the provider, model, endpoint, and the Session id and purpose when the call has them.
+ */
+function routingOf(options: GenerateOptions<string>, baseURL: string): PiAiRequestHeaderContext {
+  return {
+    provider: options.provider,
+    model: options.model,
+    baseURL,
+    ...options.sessionId === undefined ? {} : { sessionId: options.sessionId },
+    ...options.purpose === undefined ? {} : { purpose: options.purpose },
+  }
+}
+
 /** Prepare request-owned headers without allowing contributors to replace attribution. */
 function requestHeaders(
   configured: Readonly<Record<string, string>> | undefined,
@@ -259,13 +281,7 @@ function requestHeaders(
     const initial = new Headers()
     // Profile aliases overwrite case-insensitively; the Headers constructor appends them.
     for (const [name, value] of Object.entries(configured ?? {})) initial.set(name, value)
-    const request: PiAiRequestHeaderContext = Object.freeze({
-      provider: options.provider,
-      model: options.model,
-      baseURL,
-      ...options.sessionId === undefined ? {} : { sessionId: options.sessionId },
-      ...options.purpose === undefined ? {} : { purpose: options.purpose },
-    })
+    const request = Object.freeze(routingOf(options, baseURL))
     const headers = prepare === undefined ? initial : prepare(request, initial)
     for (const [name, value] of Object.entries(attributionHeaders())) headers.set(name, value)
     return Object.fromEntries(headers)
@@ -447,6 +463,8 @@ export class PiAiAdapter extends LlmAdapter {
       : AbortSignal.any([options.signal, consumer.signal])
     const streamIdleTimeoutMs = profile.streamIdleTimeoutMs
     using watchdog = idleWatchdog(upstream, streamIdleTimeoutMs, 'LLM_STREAM_IDLE_TIMEOUT')
+    let answered: { status: number; headers: Record<string, string> } | undefined
+    let usage: TokenUsage | undefined
 
     try {
       const containsImage = options.messages.some(message => contentHasImage(message.content))
@@ -483,6 +501,7 @@ export class PiAiAdapter extends LlmAdapter {
         ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
         signal: watchdog.signal,
         headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders),
+        onResponse: (response) => { answered = { status: response.status, headers: response.headers } },
       })
       const iterator = toStreamChunks(events, model.contextWindow, options.signal, model.id, digest)[Symbol.asyncIterator]()
       let exhausted = false
@@ -493,6 +512,7 @@ export class PiAiAdapter extends LlmAdapter {
             exhausted = true
             return
           }
+          if (result.value.type === 'usage') usage = result.value.usage
           yield profile.billing === 'account' ? accountQuota(result.value) : result.value
         }
       } finally {
@@ -514,6 +534,9 @@ export class PiAiAdapter extends LlmAdapter {
       throw error
     } finally {
       consumer.abort('pi-ai stream consumer stopped')
+      if (answered !== undefined) {
+        this.config.onResponse?.({ ...routingOf(options, model.baseUrl), ...answered, ...usage === undefined ? {} : { usage } })
+      }
     }
   }
 }

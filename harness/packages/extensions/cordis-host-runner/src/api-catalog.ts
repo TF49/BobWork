@@ -566,6 +566,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Password sign-in, session renewal, model key and model routes of one Bob API account.',
     methods: [
       {
+        signature: 'readonly routeProviders: ReadonlySet<string> = BOB_PROVIDERS',
+        description: 'Provider ids of the Bob API model routes, registered or not.',
+        parameters: [],
+      },
+      {
         signature: '@Remote async getState(): Promise<AccountView>',
         description: 'Read whether an account is signed in and the latest sign-in attempt.',
         parameters: [],
@@ -582,6 +587,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read the account balance from the site, in the currency the site displays.',
         parameters: [{ name: 'client', description: 'identity of the requesting UI; unused, kept for the shared account interface.' }],
         returns: 'the balance outcome, or null while signed out.',
+      },
+      {
+        signature: 'async readUsage(path: BobUsagePath, query: Readonly<Record<string, string | number | undefined>>, signal?: AbortSignal): Promise<BobUsageRead>',
+        description: 'Read one of the signed-in user\'s usage listings with the sign-in session. Only the usage paths are sent, and the answer carries the site\'s body as it came, which holds no credential.',
+        parameters: [{ name: 'path', description: 'one of the usage paths.' }, { name: 'query', description: 'query parameters; absent values are left out.' }, { name: 'signal', description: 'cancellation.' }],
+        returns: 'the site\'s answer, or why there was none.',
+        throws: ['{Error} for a path that is not a usage path.'],
+      },
+      {
+        signature: 'async usageContext(): Promise<BobUsageContext | \'signed-out\' | \'unavailable\'>',
+        description: 'What reading and pricing the account\'s usage needs: the key in use, the site\'s currency and model prices.',
+        parameters: [],
+        returns: 'the context; `signed-out` without a session, `unavailable` while the site\'s display settings cannot be read.',
       },
       {
         signature: '@Remote getNotifications(client: AccountClientMetadata): Promise<AccountNotificationBatch | null>',
@@ -771,6 +789,79 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Move a memory to the project\'s archive.',
         parameters: [{ name: 'directory', description: 'absolute project directory.' }, { name: 'id', description: 'the memory.' }, { name: 'signal', description: 'Client cancellation.' }],
         throws: ['{RemoteError} `bobMemory/rejected` with reason `MEMORY_NOT_FOUND` when no active memory has the id.'],
+      },
+    ],
+  },
+  {
+    key: 'bobUsage',
+    summary: 'The account\'s usage read from the site, task costs, and spending caps.',
+    description: 'The account\'s usage read from the site, task costs, and spending caps.',
+    methods: [
+      {
+        signature: 'readonly ledger: TaskLedger',
+        description: 'The requests of every task.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote async logs(query: BobUsageLogQuery, signal: AbortSignal): Promise<BobUsageLogPage | BobUsageFailure>',
+        description: 'Read one page of the account\'s billed requests, newest first.',
+        parameters: [{ name: 'query', description: 'page, period and filters.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the page, or why there is none.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.'],
+      },
+      {
+        signature: '@Remote async daily(query: BobUsageDailyQuery, signal: AbortSignal): Promise<BobUsageDaily | BobUsageFailure>',
+        description: 'Read the account\'s usage per local day and model.',
+        parameters: [{ name: 'query', description: 'days, the user\'s time zone and the key filter.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'every day of the period, or why there is none.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.'],
+      },
+      {
+        signature: '@Remote async exportLogs(query: BobUsageExportQuery, columns: readonly string[], signal: AbortSignal): Promise<BobUsageExport | BobUsageFailure>',
+        description: 'Make a CSV file of the account\'s billed requests in a period, newest first.',
+        parameters: [{ name: 'query', description: 'period, filters and the user\'s time zone.' }, { name: 'columns', description: 'the column names in the user\'s language: time, model, key, input tokens, output tokens, cost, seconds, request id. The cost column gets the currency appended.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the file, or why there is none.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.'],
+      },
+      {
+        signature: '@Remote async exportDaily(query: BobUsageDailyQuery, columns: readonly string[], signal: AbortSignal): Promise<BobUsageExport | BobUsageFailure>',
+        description: 'Make a CSV file of the account\'s usage per local day and model.',
+        parameters: [{ name: 'query', description: 'days, the user\'s time zone and the key filter.' }, { name: 'columns', description: 'the column names in the user\'s language: date, model, requests, tokens, cost. The cost column gets the currency appended.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the file, or why there is none.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.'],
+      },
+      {
+        signature: 'taskOf(sessionId: SessionId): SessionId',
+        description: 'The task a conversation\'s requests count toward: the conversation itself, or for a subagent the conversation that started it.',
+        parameters: [{ name: 'sessionId', description: 'the conversation.' }],
+        returns: 'the task\'s conversation id.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *watchTask(sessionId: SessionId, signal: AbortSignal): AsyncIterable<BobTaskCost | BobUsageFailure>',
+        description: 'Follow what a task has spent: the current cost first, then the cost after each recorded or matched request.',
+        parameters: [{ name: 'sessionId', description: 'the task\'s conversation, or one of its subagents.' }, { name: 'signal', description: 'subscription lifetime; service disposal also ends it.' }],
+        returns: 'the cost after each change, or why it cannot be priced.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: 'async match(task: string): Promise<boolean>',
+        description: 'Match a task\'s unmatched requests with the site\'s log.',
+        parameters: [{ name: 'task', description: 'the task\'s conversation id.' }],
+        returns: 'whether requests stay unmatched.',
+      },
+      {
+        signature: '@Remote async limits(): Promise<BobSpendingLimits>',
+        description: 'Read the spending caps.',
+        parameters: [],
+        returns: 'the caps; both off when none were saved, in the site\'s currency when it is known.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async setLimits(limits: BobSpendingLimits): Promise<BobSpendingLimits>',
+        description: 'Save the spending caps.',
+        parameters: [{ name: 'limits', description: 'the caps; null turns one off.' }],
+        returns: 'the saved caps.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for caps that are not positive amounts of at most a million.'],
       },
     ],
   },
@@ -6670,6 +6761,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'request', description: 'immutable routing metadata from the exact prepared call.' }, { name: 'headers', description: 'fresh profile headers, shared only within this dispatch.' }, { name: 'next', description: 'continue header preparation through the remaining listeners.' }],
   },
   {
+    name: 'llm-pi-ai/response',
+    mode: 'emit',
+    signature: '\'llm-pi-ai/response\'(record: PiAiResponseRecord): void | Promise<void>',
+    summary: 'One inference call the provider answered, once its stream ended, failed or was abandoned: the routing metadata, HTTP status, response headers and last reported usage.',
+    description: 'One inference call the provider answered, once its stream ended, failed or was abandoned: the routing metadata, HTTP status, response headers and last reported usage. Each listener runs on its own; a throw or a rejected promise is logged and neither fails the call nor stops the other listeners.',
+    parameters: [{ name: 'record', description: 'the answered call.' }],
+  },
+  {
     name: 'llm/adapters-updated',
     mode: 'emit',
     signature: '\'llm/adapters-updated\'(): void',
@@ -7624,6 +7723,78 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BobSignInResult',
     declaration: 'export type BobSignInResult = {\n    readonly status: \'signed-in\';\n} | {\n    readonly status: \'two-factor\';\n    readonly expiresAt: number;\n} | {\n    readonly status: \'captcha-required\';\n} | BobFailure;',
+  },
+  {
+    name: 'BobSpendingLimits',
+    declaration: 'export interface BobSpendingLimits {\n    readonly task: number | null;\n    readonly daily: number | null;\n    readonly currency: BobUsageCurrency;\n}',
+  },
+  {
+    name: 'BobTaskCost',
+    declaration: 'export interface BobTaskCost {\n    readonly status: \'ready\';\n    readonly currency: BobUsageCurrency;\n    readonly requests: readonly BobTaskRequest[];\n    readonly total: number;\n    readonly estimated: boolean;\n}',
+  },
+  {
+    name: 'BobTaskRequest',
+    declaration: 'export interface BobTaskRequest {\n    readonly requestId: string;\n    readonly at: number;\n    readonly model: string;\n    readonly inputTokens: number;\n    readonly outputTokens: number;\n    readonly cost?: number;\n    readonly estimated: boolean;\n}',
+  },
+  {
+    name: 'BobUsageContext',
+    declaration: 'export interface BobUsageContext {\n    readonly origin: string;\n    readonly key?: {\n        readonly name: string;\n        readonly id: number;\n    };\n    readonly quotaPerUnit: number;\n    readonly currency: \'CNY\' | \'USD\';\n    readonly rate: number;\n    readonly prices: Readonly<Record<string, BobUsagePrice>>;\n}',
+  },
+  {
+    name: 'BobUsageCurrency',
+    declaration: 'export type BobUsageCurrency = \'CNY\' | \'USD\';',
+  },
+  {
+    name: 'BobUsageDaily',
+    declaration: 'export interface BobUsageDaily {\n    readonly status: \'listed\';\n    readonly currency: BobUsageCurrency;\n    readonly days: readonly BobUsageDay[];\n    readonly models: readonly BobUsageModelTotal[];\n    readonly onlyBobWork: boolean;\n}',
+  },
+  {
+    name: 'BobUsageDailyQuery',
+    declaration: 'export interface BobUsageDailyQuery {\n    readonly days: number;\n    readonly utcOffsetMinutes: number;\n    readonly onlyBobWork: boolean;\n}',
+  },
+  {
+    name: 'BobUsageDay',
+    declaration: 'export interface BobUsageDay {\n    readonly date: string;\n    readonly requests: number;\n    readonly tokens: number;\n    readonly cost: number;\n    readonly models: readonly BobUsageModelTotal[];\n}',
+  },
+  {
+    name: 'BobUsageExport',
+    declaration: 'export interface BobUsageExport {\n    readonly status: \'exported\';\n    readonly csv: string;\n    readonly rows: number;\n    readonly truncated: boolean;\n}',
+  },
+  {
+    name: 'BobUsageExportQuery',
+    declaration: 'export interface BobUsageExportQuery extends Omit<BobUsageLogQuery, \'page\'> {\n    readonly utcOffsetMinutes: number;\n}',
+  },
+  {
+    name: 'BobUsageFailure',
+    declaration: 'export type BobUsageFailure = {\n    readonly status: \'signed-out\';\n} | {\n    readonly status: \'unavailable\';\n} | {\n    readonly status: \'refused\';\n    readonly message: string;\n};',
+  },
+  {
+    name: 'BobUsageLogPage',
+    declaration: 'export interface BobUsageLogPage {\n    readonly status: \'listed\';\n    readonly currency: BobUsageCurrency;\n    readonly rows: readonly BobUsageLogRow[];\n    readonly total: number;\n    readonly page: number;\n    readonly pageSize: number;\n    readonly keyName?: string;\n}',
+  },
+  {
+    name: 'BobUsageLogQuery',
+    declaration: 'export interface BobUsageLogQuery {\n    readonly page: number;\n    readonly model?: string;\n    readonly start: number;\n    readonly end: number;\n    readonly onlyBobWork: boolean;\n}',
+  },
+  {
+    name: 'BobUsageLogRow',
+    declaration: 'export interface BobUsageLogRow {\n    readonly id: number;\n    readonly at: number;\n    readonly model: string;\n    readonly keyName: string;\n    readonly inputTokens: number;\n    readonly outputTokens: number;\n    readonly cost: number;\n    readonly requestId: string;\n    readonly seconds: number;\n}',
+  },
+  {
+    name: 'BobUsageModelTotal',
+    declaration: 'export interface BobUsageModelTotal {\n    readonly model: string;\n    readonly requests: number;\n    readonly tokens: number;\n    readonly cost: number;\n}',
+  },
+  {
+    name: 'BobUsagePath',
+    declaration: 'export type BobUsagePath = \'/api/log/self\' | \'/api/log/self/stat\' | \'/api/log/self/export\' | \'/api/data/self\' | \'/api/data/self/daily\';',
+  },
+  {
+    name: 'BobUsagePrice',
+    declaration: 'export type BobUsagePrice = {\n    readonly currency: string;\n    readonly unit: \'million-tokens\';\n    readonly input: number;\n    readonly output: number;\n} | {\n    readonly currency: string;\n    readonly unit: \'request\';\n    readonly request: number;\n};',
+  },
+  {
+    name: 'BobUsageRead',
+    declaration: 'export type BobUsageRead = {\n    readonly status: \'answered\';\n    readonly httpStatus: number;\n    readonly body: unknown;\n    readonly lines?: readonly unknown[];\n} | {\n    readonly status: \'signed-out\';\n} | {\n    readonly status: \'unavailable\';\n};',
   },
   {
     name: 'BoxProps',
@@ -9570,6 +9741,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface KvUnitDescriptor {\n    readonly name: string;\n    readonly version: number;\n    readonly tables: readonly string[];\n    readonly hasGlobal: boolean;\n    readonly layout?: \'single\' | \'per-record\';\n    readonly compatibleVersions?: readonly number[];\n}',
   },
   {
+    name: 'LedgerRecord',
+    declaration: 'export interface LedgerRecord {\n    readonly requestId: string;\n    readonly at: number;\n    readonly sessionId: SessionId;\n    readonly provider: string;\n    readonly model: string;\n    readonly input: number;\n    readonly output: number;\n    readonly cacheRead: number;\n    readonly cacheWrite: number;\n    readonly quota?: number;\n}',
+  },
+  {
     name: 'ListVersionsOptions',
     declaration: 'export interface ListVersionsOptions {\n    readonly registry?: Registry;\n}',
   },
@@ -10308,6 +10483,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PiAiRequestHeaderContext',
     declaration: 'export interface PiAiRequestHeaderContext extends Readonly<Pick<GenerateOptions<string>, \'provider\' | \'model\' | \'sessionId\' | \'purpose\'>> {\n    readonly baseURL: string;\n}',
+  },
+  {
+    name: 'PiAiResponseRecord',
+    declaration: 'export interface PiAiResponseRecord extends PiAiRequestHeaderContext {\n    readonly status: number;\n    readonly headers: Readonly<Record<string, string>>;\n    readonly usage?: TokenUsage;\n}',
   },
   {
     name: 'PiAiThinkingFormat',
@@ -12440,6 +12619,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TableValueOf',
     declaration: 'export type TableValueOf<S extends DomainSpec, N extends keyof S[\'tables\']> = S[\'tables\'][N] extends DomainTableSpec<string, infer V> ? V : never;',
+  },
+  {
+    name: 'TaskLedger',
+    declaration: 'export class TaskLedger {\n    constructor(private readonly directory: string, private readonly warn: (message: string) => void);\n    records(task: string): Promise<LedgerRecord[]>;\n    append(task: string, record: LedgerRecord): Promise<void>;\n    match(task: string, quotas: ReadonlyMap<string, number>): Promise<void>;\n    onChange(listener: (task: string) => void): () => void;\n    async prune(maxAgeMs: number, now: number = Date.now()): Promise<number>;\n}',
   },
   {
     name: 'TeamTaskAction',

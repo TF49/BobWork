@@ -2,7 +2,9 @@
  * A local stand-in for the Bob API site, for developing and testing the account plugin without a real account.
  * It implements the desktop sign-in contract (status, slider puzzle, encrypted password login, second step,
  * session renewal and sign-out), key management, the model listing, three model protocols that answer with
- * a fixed sentence, and image generation with a scripted conversation that calls it.
+ * a fixed sentence, and image generation with a scripted conversation that calls it. Each model answer carries an
+ * `X-Oneapi-Request-Id` header and adds a billed log, which the usage endpoints (request log, its sum and NDJSON
+ * export, hourly and daily usage) read.
  *
  * Usage: node mock-bob-site.mjs [port]            (default 8799, loopback only)
  * Point a development build at it with
@@ -68,6 +70,11 @@ const GROUP_MODELS = {
   domestic: ['deepseek-chat', 'glm-4.6'],
 }
 const GROUPS = Object.keys(GROUP_MODELS)
+const GROUP_RATIO = { default: 1, claude: 1.2, gpt: 1, domestic: 0.5 }
+const QUOTA_PER_UNIT = 500_000
+/** Billed requests, newest last: { id, user, created_at, type, token_name, model_name, quota, prompt_tokens, completion_tokens, use_time, request_id }. */
+const logs = []
+let nextLogId = 1
 let nextKeyId = 1
 // MOCK_SEED_KEYS=1 gives the first account keys it made on the site itself, each in another group.
 if (process.env.MOCK_SEED_KEYS === '1') {
@@ -90,6 +97,14 @@ if (process.env.MOCK_SEED_SESSION !== undefined && process.env.MOCK_SEED_SESSION
 
 const random = (bytes = 24) => randomBytes(bytes).toString('hex')
 const now = () => Math.floor(Date.now() / 1000)
+
+// MOCK_SEED_LOGS=<n> adds n billed requests of demo over the last ten days, half of them with the key Bob Work creates.
+for (let index = 0; index < Number(process.env.MOCK_SEED_LOGS ?? 0); index++) {
+  const name = index % 2 === 0 ? 'Bob Work' : '我的默认 Key'
+  const model = ['deepseek-chat', 'glm-4.6', 'claude-sonnet-4-5', 'gpt-5'][index % 4]
+  bill({ user: 'demo', name, group: 'default' }, model, 1_000 + index * 37, 200 + index * 11, now() - Math.floor((index * 86_400 * 10) / Math.max(1, Number(process.env.MOCK_SEED_LOGS))))
+}
+logs.sort((left, right) => left.created_at - right.created_at)
 
 function cookies(request) {
   const jar = {}
@@ -152,6 +167,49 @@ function modelKey(request) {
   const header = request.headers.authorization ?? request.headers['x-api-key'] ?? ''
   const value = header.startsWith('Bearer ') ? header.slice(7) : header
   return apiKeys.find(key => `sk-${key.key}` === value && key.status === 1)
+}
+
+/**
+ * Bill one model request the way the site does and log it: tokens at the model's ratio and the key group's ratio, or
+ * a fixed price per request.
+ * @returns the response header that carries the log's request id.
+ */
+function bill(key, model, promptTokens, completionTokens, at = now()) {
+  const price = PRICING.find(entry => entry.model_name === model)
+  const group = GROUP_RATIO[key.group] ?? 1
+  const quota = price === undefined ? 0 : price.quota_type === 1
+    ? Math.round(price.model_price * QUOTA_PER_UNIT * group)
+    : Math.round((promptTokens + completionTokens * price.completion_ratio) * price.model_ratio * group)
+  const requestId = `${new Date(at * 1000).toISOString().replace(/\D/gu, '').slice(0, 14)}${random(4)}`
+  logs.push({
+    id: nextLogId++, user: key.user, created_at: at, type: 2, token_name: key.name, model_name: model, quota,
+    prompt_tokens: promptTokens, completion_tokens: completionTokens, use_time: 1, request_id: requestId,
+  })
+  return { 'x-oneapi-request-id': requestId }
+}
+
+/** The logs of a user that a usage query selects, newest first. */
+function selectLogs(username, query) {
+  const number = name => (query.get(name) === null || query.get(name) === '' ? undefined : Number(query.get(name)))
+  const type = number('type')
+  const start = number('start_timestamp')
+  const end = number('end_timestamp')
+  const model = query.get('model_name') ?? ''
+  const token = query.get('token_name') ?? ''
+  return logs.filter(log => log.user === username
+    && (type === undefined || type === 0 || log.type === type)
+    && (start === undefined || log.created_at >= start) && (end === undefined || log.created_at <= end)
+    && (model === '' || log.model_name === model) && (token === '' || log.token_name === token)).reverse()
+}
+
+function sumUsage(entries) {
+  const total = { count: 0, quota: 0, token_used: 0 }
+  for (const log of entries) {
+    total.count++
+    total.quota += log.quota
+    total.token_used += log.prompt_tokens + log.completion_tokens
+  }
+  return total
 }
 
 /** The server's trace rules for the stricter slider policy. */
@@ -284,8 +342,8 @@ function replyText(model, prompt) {
   return `Mock Bob API reply from ${model}. You said: ${String(prompt).slice(0, 80)}`
 }
 
-function sse(response) {
-  response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
+function sse(response, headers = {}) {
+  response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', ...headers })
   return (event, data) => { response.write(`${event === undefined ? '' : `event: ${event}\n`}data: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`) }
 }
 
@@ -301,7 +359,7 @@ const server = createServer(async (request, response) => {
         data: {
           system_name: 'Mock Bob API', password_login_enabled: true, password_login_encryption_enabled: true,
           captcha_enabled: true, captcha_type: 'slide', slide_captcha_check: true, turnstile_check: false,
-          quota_per_unit: 500000, quota_display_type: process.env.MOCK_CURRENCY === 'CNY' ? 'CNY' : 'USD', usd_exchange_rate: 7.3,
+          quota_per_unit: QUOTA_PER_UNIT, quota_display_type: process.env.MOCK_CURRENCY === 'CNY' ? 'CNY' : 'USD', usd_exchange_rate: 7.3,
           bob_work_api_nodes: nodePort === undefined ? [] : [{ id: 'node-b', name: 'Mock node B', url: `http://127.0.0.1:${nodePort}` }],
         },
       })
@@ -310,7 +368,7 @@ const server = createServer(async (request, response) => {
       return send(response, 200, {
         success: true,
         data: PRICING.map(entry => ({ ...entry, enable_groups: GROUPS.filter(group => GROUP_MODELS[group].includes(entry.model_name)) })),
-        group_ratio: { default: 1, claude: 1.2, gpt: 1, domestic: 0.5 },
+        group_ratio: GROUP_RATIO,
         auto_groups: ['default'],
       })
     }
@@ -390,12 +448,60 @@ const server = createServer(async (request, response) => {
       sessions.delete(jar.new_api_refresh)
       return send(response, 200, { success: true, message: '' }, { 'set-cookie': 'new_api_refresh=; Path=/api/user/auth; Max-Age=0' })
     }
-    if (path.startsWith('/api/user/') || path.startsWith('/api/token/')) {
+    if (path.startsWith('/api/user/') || path.startsWith('/api/token/') || path.startsWith('/api/log/') || path.startsWith('/api/data/')) {
       const username = bearerUser(request)
       if (username === undefined) return send(response, 401, { success: false, message: 'unauthorized' })
       const user = USERS[username]
       if (request.method === 'GET' && path === '/api/user/self') {
         return send(response, 200, { success: true, message: '', data: { id: user.id, username, display_name: username === 'demo' ? 'Demo User' : 'Demo 2FA', email: '', quota: 6_250_000, used_quota: 1_250_000, group: 'default' } })
+      }
+      if (request.method === 'GET' && path === '/api/log/self') {
+        const page = Math.max(1, Number(url.searchParams.get('p') ?? 1))
+        const size = Math.min(100, Math.max(1, Number(url.searchParams.get('page_size') ?? 10)))
+        const selected = selectLogs(username, url.searchParams)
+        const items = selected.slice((page - 1) * size, page * size).map(({ user: _owner, ...log }) => ({ ...log, username }))
+        return send(response, 200, { success: true, message: '', data: { items, total: selected.length, page, page_size: size } })
+      }
+      if (request.method === 'GET' && path === '/api/log/self/stat') {
+        return send(response, 200, { success: true, message: '', data: { quota: sumUsage(selectLogs(username, url.searchParams)).quota, rpm: 0, tpm: 0 } })
+      }
+      if (request.method === 'GET' && path === '/api/log/self/export') {
+        // MOCK_NO_EXPORT=1 mimics a site where the administrator turned export off.
+        if (process.env.MOCK_NO_EXPORT === '1') return send(response, 403, { success: false, message: '导出已关闭' })
+        const selected = selectLogs(username, url.searchParams)
+        response.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8' })
+        for (const { user: _owner, ...log } of selected) response.write(`${JSON.stringify({ ...log, username })}\n`)
+        return response.end(`${JSON.stringify({ success: true, message: '', data: { count: selected.length } })}\n`)
+      }
+      if (request.method === 'GET' && path === '/api/data/self') {
+        const hours = new Map()
+        for (const log of selectLogs(username, url.searchParams).reverse()) {
+          const at = log.created_at - (log.created_at % 3600)
+          const key = `${String(at)}/${log.model_name}`
+          hours.set(key, [...hours.get(key) ?? [], log])
+        }
+        const data = [...hours.values()].map(entries => ({ model_name: entries[0].model_name, created_at: entries[0].created_at - (entries[0].created_at % 3600), user_id: user.id, username, ...sumUsage(entries) }))
+        return send(response, 200, { success: true, message: '', data })
+      }
+      if (request.method === 'GET' && path === '/api/data/self/daily') {
+        // MOCK_NO_DAILY=1 mimics a site without the daily endpoint, so the client sums the hourly usage.
+        if (process.env.MOCK_NO_DAILY === '1') return send(response, 404, { success: false, message: 'not found' })
+        const days = Number(url.searchParams.get('days'))
+        const offset = Number(url.searchParams.get('tz_offset') ?? 0)
+        if (!Number.isInteger(days) || days < 1 || days > 30) return send(response, 200, { success: false, message: 'days 须在 1 到 30 之间' })
+        const dateOf = seconds => new Date((seconds + offset * 60) * 1000).toISOString().slice(0, 10)
+        const today = dateOf(now())
+        const first = dateOf(Date.parse(`${today}T00:00:00Z`) / 1000 - offset * 60 - (days - 1) * 86_400 + 43_200)
+        const groups = new Map()
+        const query = new URLSearchParams({ type: '2', token_name: url.searchParams.get('token_name') ?? '' })
+        for (const log of selectLogs(username, query)) {
+          const date = dateOf(log.created_at)
+          if (date < first) continue
+          const key = `${date}/${log.model_name}`
+          groups.set(key, [...groups.get(key) ?? [], log])
+        }
+        const data = [...groups.values()].map(entries => ({ date: dateOf(entries[0].created_at), model_name: entries[0].model_name, ...sumUsage(entries) }))
+        return send(response, 200, { success: true, message: '', data })
       }
       if (request.method === 'GET' && path === '/api/token/search') {
         const keyword = url.searchParams.get('keyword') ?? ''
@@ -472,9 +578,10 @@ const server = createServer(async (request, response) => {
         }
         const [width, height] = /^(\d+)x(\d+)$/u.exec(String(body.size))?.slice(1).map(Number) ?? [512, 512]
         console.log(`[mock-bob-site] ${what} for ${String(body.model)} -> HTTP 200`)
-        return send(response, 200, { created: now(), data: [{ b64_json: gradientPng(Math.min(width, 1536) / 4, Math.min(height, 1536) / 4, edit).toString('base64') }] })
+        return send(response, 200, { created: now(), data: [{ b64_json: gradientPng(Math.min(width, 1536) / 4, Math.min(height, 1536) / 4, edit).toString('base64') }] }, bill(used, body.model, 0, 0))
       }
       if (request.method === 'POST' && path === '/v1/chat/completions') {
+        const billed = bill(used, body.model, 12, 9)
         const step = imageStep(body)
         const text = step?.text ?? replyText(body.model, lastUserText(body.messages))
         if (step?.call !== undefined) {
@@ -484,9 +591,9 @@ const server = createServer(async (request, response) => {
               id: 'chatcmpl-mock', object: 'chat.completion', created: now(), model: body.model,
               choices: [{ index: 0, message: { role: 'assistant', content: null, tool_calls: [call] }, finish_reason: 'tool_calls' }],
               usage: { prompt_tokens: 12, completion_tokens: 9, total_tokens: 21 },
-            })
+            }, billed)
           }
-          const emit = sse(response)
+          const emit = sse(response, billed)
           const chunk = (delta, finish = null) => ({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', created: now(), model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })
           emit(undefined, chunk({ role: 'assistant', content: null, tool_calls: [{ index: 0, ...call }] }))
           emit(undefined, chunk({}, 'tool_calls'))
@@ -499,9 +606,9 @@ const server = createServer(async (request, response) => {
             id: 'chatcmpl-mock', object: 'chat.completion', created: now(), model: body.model,
             choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
             usage: { prompt_tokens: 12, completion_tokens: 9, total_tokens: 21 },
-          })
+          }, billed)
         }
-        const emit = sse(response)
+        const emit = sse(response, billed)
         const chunk = (delta, finish = null) => ({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', created: now(), model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })
         emit(undefined, chunk({ role: 'assistant', content: '' }))
         for (const word of text.split(' ')) emit(undefined, chunk({ content: `${word} ` }))
@@ -511,12 +618,13 @@ const server = createServer(async (request, response) => {
         return response.end()
       }
       if (request.method === 'POST' && path === '/v1/messages') {
+        const billed = bill(used, body.model, 12, 9)
         const text = replyText(body.model, lastUserText(body.messages))
         const message = { id: 'msg_mock', type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 12, output_tokens: 1 } }
         if (body.stream !== true) {
-          return send(response, 200, { ...message, content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { input_tokens: 12, output_tokens: 9 } })
+          return send(response, 200, { ...message, content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { input_tokens: 12, output_tokens: 9 } }, billed)
         }
-        const emit = sse(response)
+        const emit = sse(response, billed)
         emit('message_start', { type: 'message_start', message })
         emit('content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
         for (const word of text.split(' ')) emit('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: `${word} ` } })
@@ -526,13 +634,14 @@ const server = createServer(async (request, response) => {
         return response.end()
       }
       if (request.method === 'POST' && path === '/v1/responses') {
+        const billed = bill(used, body.model, 12, 9)
         const input = Array.isArray(body.input) ? body.input : [{ role: 'user', content: body.input }]
         const text = replyText(body.model, lastUserText(input.map(item => ({ role: item.role, content: Array.isArray(item.content) ? item.content : item.content }))))
         const item = { id: 'msg_mock', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] }
         const base = { id: 'resp_mock', object: 'response', created_at: now(), model: body.model, status: 'in_progress', output: [] }
         const done = { ...base, status: 'completed', output: [item], usage: { input_tokens: 12, output_tokens: 9, total_tokens: 21, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 } } }
-        if (body.stream !== true) return send(response, 200, done)
-        const emit = sse(response)
+        if (body.stream !== true) return send(response, 200, done, billed)
+        const emit = sse(response, billed)
         let sequence = 0
         const event = (type, data) => { emit(type, { type, sequence_number: sequence++, ...data }) }
         event('response.created', { response: base })

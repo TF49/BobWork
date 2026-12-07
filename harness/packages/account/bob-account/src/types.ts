@@ -193,3 +193,41 @@ export interface BobApiNodeList {
   readonly status: 'listed'
   readonly nodes: readonly BobApiNode[]
 }
+
+/** Account paths the usage plugin may read with the sign-in session; every one is a read. */
+export type BobUsagePath = '/api/log/self' | '/api/log/self/stat' | '/api/log/self/export' | '/api/data/self' | '/api/data/self/daily'
+
+/** Outcome of one usage read: the site's answer, or why no request was made or answered. */
+export type BobUsageRead =
+  | {
+    readonly status: 'answered'
+    /** HTTP status. */
+    readonly httpStatus: number
+    /** Parsed JSON body; absent when it was empty or not JSON. */
+    readonly body: unknown
+    /** JSON lines of an `application/x-ndjson` answer. */
+    readonly lines?: readonly unknown[]
+  }
+  | { readonly status: 'signed-out' }
+  | { readonly status: 'unavailable' }
+
+/** A model's price: per million input and output tokens, or per request. */
+export type BobUsagePrice =
+  | { readonly currency: string; readonly unit: 'million-tokens'; readonly input: number; readonly output: number }
+  | { readonly currency: string; readonly unit: 'request'; readonly request: number }
+
+/** What the usage plugin needs to read and price the account's usage; never a credential. */
+export interface BobUsageContext {
+  /** Site origin the account is signed in to. */
+  readonly origin: string
+  /** Name and site id of the key model requests use, once model access is ready. */
+  readonly key?: { readonly name: string; readonly id: number }
+  /** The site's quota units per US dollar. */
+  readonly quotaPerUnit: number
+  /** Currency the site displays amounts in. */
+  readonly currency: 'CNY' | 'USD'
+  /** Yuan per US dollar for a yuan site; 1 otherwise. */
+  readonly rate: number
+  /** Price of each priced model in {@link currency}, keyed by model id. */
+  readonly prices: Readonly<Record<string, BobUsagePrice>>
+}

@@ -514,7 +514,7 @@ export type Config = LocalConfig
 ## `@deepseek-ai/dsh-bob-account`
 
 - `inject`: `credentials`
-- `source`: [`packages/account/bob-account/src/index.ts:144`](../packages/account/bob-account/src/index.ts)
+- `source`: [`packages/account/bob-account/src/index.ts:149`](../packages/account/bob-account/src/index.ts)
 
 ```ts config-catalog
 /** Deployment choices of the account service. */
@@ -639,6 +639,35 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-memory -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-usage -->
+<a id="deepseek-aidsh-bob-usage"></a>
+
+## `@deepseek-ai/dsh-bob-usage`
+
+- `inject`: `bobAccount`
+- `source`: [`packages/account/bob-usage/src/index.ts:49`](../packages/account/bob-usage/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the usage service. */
+export interface Config {
+  /** Absolute directory of the task request files and the spending caps. */
+  root: string
+  /** Days a task's request file is kept after its last request. */
+  taskRetentionDays: number
+  /** Most rows one CSV file holds. */
+  maxExportRows: number
+  /** Milliseconds today's spending total from the site is reused by the daily cap before it is read again. */
+  todayMaxAgeMs: number
+  /** Milliseconds after a task's cost is shown before its requests are matched with the site's log. */
+  matchDelayMs: number
+  /** Milliseconds between further matches while requests of the last ten minutes stay unmatched. */
+  matchRetryMs: number
+  /** Milliseconds a site without the daily-usage endpoint is not asked for it again. */
+  dailyEndpointRetryMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-usage -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-cli-account -->
 <a id="deepseek-aidsh-cli-account"></a>

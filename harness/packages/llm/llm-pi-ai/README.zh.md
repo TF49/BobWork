@@ -185,6 +185,8 @@ Config 更新严格验证发生变化的 provider。初始加载将已存储的�
 
 该事件覆盖有无 Session id 的推理调用及辅助调用，不用于模型发现。贡献器异常或无效 HTTP 标头会在推理发送前以 `REQUEST_HEADERS` 使调用失败，不发送部分准备好的请求。失败信息包含 provider 和贡献器的顶层错误消息，该消息必须排除凭据与标头值。原生标头校验可能在 `TypeError` 中回显值，因此 TypeError 详情与非 Error 抛出值改用安全的排查提示；嵌套 cause 仍附在抛出的错误上，但不会复制到公开失败信息中。贡献不会改变消息、工具 schema 或 Session 日志。直接使用 `PiAiAdapter` 的调用方可提供等效的 `prepareHeaders` 回调。
 
+每次 provider 有应答的推理调用在流结束、失败或被放弃后，插件发出 `llm-pi-ai/response`，携带 `PiAiResponseRecord`：同样的路由元数据、HTTP 状态、响应头，以及流最后报告的 token 用量。pi-ai 不为被拒绝的 HTTP 应答报告响应，因此在流开始前被拒绝的调用没有记录。每个监听器单独运行；抛出异常或返回被拒绝 promise 的监听器以警告记入日志，既不使调用失败，也不影响其他监听器。[`bob-usage`](../../account/bob-usage/README.zh.md) 读取 Bob API 放在响应头中的请求 ID。
+
 ### 源码地图
 
 | 文件 | 职责 |

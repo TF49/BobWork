@@ -181,8 +181,10 @@ flowchart LR
   pkg_bob_account["bob-account"]
   svc_bobAccount["ctx.bobAccount<br/>Bob API account"]
   pkg_bob_image["bob-image"]
+  pkg_bob_usage["bob-usage"]
   pkg_bob_memory["bob-memory"]
   svc_bobMemory["ctx.bobMemory<br/>Project memory"]
+  svc_bobUsage["ctx.bobUsage<br/>Bob API usage"]
   pkg_deepseek_account["deepseek-account"]
   svc_deepseekAccount["ctx.deepseekAccount<br/>DeepSeek account"]
   pkg_llm_deepseek_account["llm-deepseek-account"]
@@ -394,6 +396,7 @@ flowchart LR
   pkg_bash_sandbox --> svc_shell
   pkg_bob_account --> svc_bobAccount
   pkg_bob_memory --> svc_bobMemory
+  pkg_bob_usage --> svc_bobUsage
   pkg_browser_use --> svc_browserUse
   pkg_cli_account --> svc_cliAccounts
   pkg_client_config --> svc_config
@@ -583,6 +586,7 @@ flowchart LR
   svc_attachments --> pkg_tool_fs
   svc_authorization --> pkg_llm_pi_ai
   svc_bobAccount --> pkg_bob_image
+  svc_bobAccount --> pkg_bob_usage
   svc_browserUse --> pkg_experimental_browser_use_chrome_devtools_mcp
   svc_browserUse --> pkg_experimental_browser_use_playwright_mcp
   svc_browserUse --> pkg_experimental_browser_use_stagehand_native
@@ -816,8 +820,9 @@ flowchart LR
 | `ctx.settings` | `core` | [`settings`](../packages/settings/settings) | - | [`api-settings-controller`](../packages/api/settings-controller) | - | Forms project volatile Config fields from active profile entries and delegate validated edits to config-editor. Plugins consume their own Config references. |
 | `ctx.subagentModelSelection` | `core` | [`tool-subagent`](../packages/subagent/tool-subagent) | - | [`tool-subagent`](../packages/subagent/tool-subagent) | - | 拥有默认关闭的设置命名空间；Agent 作用域的委派工具会在组合新顶层 Session 时读取它。 |
 | `ctx.credentials` | `seam` | [`credentials`](../packages/credentials/credentials) | [`credentials-local`](../packages/credentials/credentials-local) | [`api-settings-controller`](../packages/api/settings-controller), [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | 配置携带对机密信息的引用；提供方拥有实际值。消费方按操作解析，因此轮换后的凭据会在紧接着的下一次请求中生效；settings controller 提供不含实际值的视图和只写存储。 |
-| `ctx.bobAccount` | `service` | [`bob-account`](../packages/account/bob-account) | - | [`bob-image`](../packages/account/bob-image) | - | Host 用密码登录 Bob API、续期会话，并准备模型密钥和模型路由；图片生成在每次请求时向它获取密钥，UI 使用方收到的状态不含凭据。 |
+| `ctx.bobAccount` | `service` | [`bob-account`](../packages/account/bob-account) | - | [`bob-image`](../packages/account/bob-image), [`bob-usage`](../packages/account/bob-usage) | - | Host 用密码登录 Bob API、续期会话，并准备模型密钥和模型路由；图片生成在每次请求时向它获取密钥，用量服务用会话读取账号用量，UI 使用方收到的状态不含凭据。 |
 | `ctx.bobMemory` | `service` | [`bob-memory`](../packages/account/bob-memory) | - | - | - | 每个项目目录的记忆以 Markdown 文件保存在本机；本服务声明记忆工具，在每一步之前加入记忆索引，在后台回顾已完成的轮次，并为 Session 面板的记忆分区提供仅限所有者的记忆列表。 |
+| `ctx.bobUsage` | `service` | [`bob-usage`](../packages/account/bob-usage) | - | - | - | Host 从 Bob API 读取账号的请求记录和每日用量，按应答中的请求 ID 记录每个任务的请求并与日志对账，并在 Bob API 路由的每个模型步骤之前检查花费上限；用量面板和花费分区通过仅限所有者的 Remote 方法读取它。 |
 | `ctx.deepseekAccount` | `service` | [`deepseek-account`](../packages/account/deepseek-account) | - | [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-deepseek-account`](../packages/llm/llm-deepseek-account) | - | Host 负责浏览器授权和本地凭证，并向 DeepSeek 请求鉴权释放按请求的凭据；账号模型路由注册其运行中任务报告，UI 使用方只接收不含 token 的状态。 |
 | `ctx.deepseekAuth` | `service` | [`deepseek-auth`](../packages/account/deepseek-auth) | - | [`llm-deepseek-account`](../packages/llm/llm-deepseek-account), [`llm-deepseek-api-key`](../packages/llm/llm-deepseek-api-key), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-search-deepseek`](../packages/web/web-search-deepseek) | - | 每个 DeepSeek API 消费方给出其 API 接受的凭据种类；服务按计费方式排定 API 密钥与账号登录的顺序，把每一种绑定到其部署，并释放请求头。 |
 | `ctx.authorization` | `seam` | [`authorization`](../packages/credentials/authorization) | - | [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | flow 由知道如何取得某份凭据的插件注册，并以其写入的记录为键；seam 拥有这段对话与"每个键同时只跑一次尝试"的生命周期，而非协议本身。 |

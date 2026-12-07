@@ -56,6 +56,23 @@ Password sign-in, session renewal, model key and model routes of one Bob API acc
 @Remote async getBalance(client: AccountClientMetadata): Promise<AccountDetails['balance'] | null>
 
 /**
+ * Read one of the signed-in user's usage listings with the sign-in session. Only the usage paths are sent, and
+ * the answer carries the site's body as it came, which holds no credential.
+ * @param path - one of the usage paths.
+ * @param query - query parameters; absent values are left out.
+ * @param signal - cancellation.
+ * @returns the site's answer, or why there was none.
+ * @throws {Error} for a path that is not a usage path.
+ */
+async readUsage(path: BobUsagePath, query: Readonly<Record<string, string | number | undefined>>, signal?: AbortSignal): Promise<BobUsageRead>
+
+/**
+ * What reading and pricing the account's usage needs: the key in use, the site's currency and model prices.
+ * @returns the context; `signed-out` without a session, `unavailable` while the site's display settings cannot be read.
+ */
+async usageContext(): Promise<BobUsageContext | 'signed-out' | 'unavailable'>
+
+/**
  * Account notifications; Bob API publishes none.
  * @param client - identity of the requesting UI; unused.
  * @returns null, the answer of an account without notifications.
@@ -291,6 +308,98 @@ projectOf(session: Session): Promise<BobMemoryProject>
 Types: [Session](session.md)
 
 Source: [`packages/account/bob-memory/src/index.ts`](../../packages/account/bob-memory/src/index.ts)
+
+<a id="ctxbobusage--bobusageservice"></a>
+
+### `ctx.bobUsage` — `BobUsageService`
+
+The account's usage read from the site, task costs, and spending caps.
+
+```ts cordis-catalog
+/**
+ * Read one page of the account's billed requests, newest first.
+ * @param query - page, period and filters.
+ * @param signal - Client cancellation.
+ * @returns the page, or why there is none.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.
+ */
+@Remote async logs(query: BobUsageLogQuery, signal: AbortSignal): Promise<BobUsageLogPage | BobUsageFailure>
+
+/**
+ * Read the account's usage per local day and model.
+ * @param query - days, the user's time zone and the key filter.
+ * @param signal - Client cancellation.
+ * @returns every day of the period, or why there is none.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.
+ */
+@Remote async daily(query: BobUsageDailyQuery, signal: AbortSignal): Promise<BobUsageDaily | BobUsageFailure>
+
+/**
+ * Make a CSV file of the account's billed requests in a period, newest first.
+ * @param query - period, filters and the user's time zone.
+ * @param columns - the column names in the user's language: time, model, key, input tokens, output tokens, cost,
+ *   seconds, request id. The cost column gets the currency appended.
+ * @param signal - Client cancellation.
+ * @returns the file, or why there is none.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.
+ */
+@Remote async exportLogs(query: BobUsageExportQuery, columns: readonly string[], signal: AbortSignal): Promise<BobUsageExport | BobUsageFailure>
+
+/**
+ * Make a CSV file of the account's usage per local day and model.
+ * @param query - days, the user's time zone and the key filter.
+ * @param columns - the column names in the user's language: date, model, requests, tokens, cost. The cost column
+ *   gets the currency appended.
+ * @param signal - Client cancellation.
+ * @returns the file, or why there is none.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.
+ */
+@Remote async exportDaily(query: BobUsageDailyQuery, columns: readonly string[], signal: AbortSignal): Promise<BobUsageExport | BobUsageFailure>
+
+/**
+ * The task a conversation's requests count toward: the conversation itself, or for a subagent the conversation
+ * that started it.
+ * @param sessionId - the conversation.
+ * @returns the task's conversation id.
+ */
+taskOf(sessionId: SessionId): SessionId
+
+/**
+ * Follow what a task has spent: the current cost first, then the cost after each recorded or matched request.
+ * @param sessionId - the task's conversation, or one of its subagents.
+ * @param signal - subscription lifetime; service disposal also ends it.
+ * @returns the cost after each change, or why it cannot be priced.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner.
+ */
+@Remote({ mode: 'stream' }) async *watchTask(sessionId: SessionId, signal: AbortSignal): AsyncIterable<BobTaskCost | BobUsageFailure>
+
+/**
+ * Match a task's unmatched requests with the site's log.
+ * @param task - the task's conversation id.
+ * @returns whether requests stay unmatched.
+ */
+async match(task: string): Promise<boolean>
+
+/**
+ * Read the spending caps.
+ * @returns the caps; both off when none were saved, in the site's currency when it is known.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner.
+ */
+@Remote async limits(): Promise<BobSpendingLimits>
+
+/**
+ * Save the spending caps.
+ * @param limits - the caps; null turns one off.
+ * @returns the saved caps.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for caps that
+ *   are not positive amounts of at most a million.
+ */
+@Remote async setLimits(limits: BobSpendingLimits): Promise<BobSpendingLimits>
+```
+
+Types: [SessionId](core.md)
+
+Source: [`packages/account/bob-usage/src/index.ts`](../../packages/account/bob-usage/src/index.ts)
 
 <a id="ctxdeepseekaccount--deepseekaccount"></a>
 

@@ -151,6 +151,14 @@
       config:
         root: !!js dshPath('data', 'bob-memory')
 
+    # Usage of the Bob API account: the Usage panel with the request log, daily usage and CSV export read from the
+    # site; each task's cost, recorded under `$DSH_HOME/data/bob-usage` from the request ids Bob API answers with;
+    # and the spending caps asked about before a model step of a Bob API route.
+    - id: bob-usage
+      name: '@deepseek-ai/dsh-bob-usage'
+      config:
+        root: !!js dshPath('data', 'bob-usage')
+
     # DeepSeek model routes and web providers ask this service for the API key or the account sign-in of each request.
     - id: deepseek-auth
       name: '@deepseek-ai/dsh-deepseek-auth'

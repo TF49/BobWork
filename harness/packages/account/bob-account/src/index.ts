@@ -46,7 +46,8 @@ import { parsePricing, priceOf } from './pricing.ts'
 import type { BobModelPrice, BobPricing } from './pricing.ts'
 import type {
   BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaVerification, BobErrorCode, BobFailure, BobKeyList, BobKeySummary,
-  BobApiNodeList, BobLoginOptions, BobModelAccess, BobModelAccessReason, BobSignInResult,
+  BobApiNodeList, BobLoginOptions, BobModelAccess, BobModelAccessReason, BobSignInResult, BobUsageContext, BobUsagePath,
+  BobUsageRead,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -78,6 +79,10 @@ const SITE_SETTINGS_MAX_AGE_MS = 600_000
 const PRICING_MAX_AGE_MS = 600_000
 /** Deadline of the sign-out request; local sign-out never waits longer for the site. */
 const LOGOUT_TIMEOUT_MS = 5_000
+/** The only account paths {@link BobAccount.readUsage} sends; each is a read of the signed-in user's own usage. */
+const USAGE_PATHS: ReadonlySet<string> = new Set<BobUsagePath>([
+  '/api/log/self', '/api/log/self/stat', '/api/log/self/export', '/api/data/self', '/api/data/self/daily',
+])
 /** First delay before model access is prepared again after the site could not be reached; doubles up to ten minutes. */
 const RETRY_DELAY_MS = 30_000
 const RETRY_DELAY_MAX_MS = 600_000
@@ -363,6 +368,8 @@ export class BobAccount extends TypertRemoteService {
   private pricing: { readonly at: number; readonly value: BobPricing; readonly userGroup: string } | undefined
   /** Price of each listed model for the current key. */
   private prices: ReadonlyMap<string, BobModelPrice> = new Map()
+  /** Provider ids of the Bob API model routes, registered or not. */
+  readonly routeProviders: ReadonlySet<string> = BOB_PROVIDERS
   private retry: { timer: ReturnType<typeof setTimeout>; delay: number } | undefined
   /** Steps of Bob-routed Agents waiting for the expired session's account to sign in again. */
   private readonly expiryHold = new ExpiryHold()
@@ -508,6 +515,48 @@ export class BobAccount extends TypertRemoteService {
     const dollars = self.quota / settings.quotaPerUnit
     const balance = (settings.currency === 'CNY' ? dollars * settings.rate : dollars).toFixed(2)
     return { status: 'ready', value: [{ currency: settings.currency, balance }], bonusWallets: [] }
+  }
+
+  /**
+   * Read one of the signed-in user's usage listings with the sign-in session. Only the usage paths are sent, and
+   * the answer carries the site's body as it came, which holds no credential.
+   * @param path - one of the usage paths.
+   * @param query - query parameters; absent values are left out.
+   * @param signal - cancellation.
+   * @returns the site's answer, or why there was none.
+   * @throws {Error} for a path that is not a usage path.
+   */
+  async readUsage(path: BobUsagePath, query: Readonly<Record<string, string | number | undefined>>,
+    signal?: AbortSignal): Promise<BobUsageRead> {
+    if (!USAGE_PATHS.has(path)) throw new Error(`bob-account: ${path} is not a usage path`)
+    const search = new URLSearchParams()
+    for (const [name, value] of Object.entries(query)) if (value !== undefined) search.set(name, String(value))
+    const target = search.size === 0 ? path : `${path}?${search.toString()}`
+    try {
+      const response = await this.authed('GET', target, { repeatable: true, ...signal === undefined ? {} : { signal } })
+      if (typeof response === 'string') return { status: response }
+      return { status: 'answered', httpStatus: response.status, body: response.body, ...response.lines === undefined ? {} : { lines: response.lines } }
+    } catch (error) {
+      if (error instanceof BobTransportError) return { status: 'unavailable' }
+      throw error
+    }
+  }
+
+  /**
+   * What reading and pricing the account's usage needs: the key in use, the site's currency and model prices.
+   * @returns the context; `signed-out` without a session, `unavailable` while the site's display settings cannot be read.
+   */
+  async usageContext(): Promise<BobUsageContext | 'signed-out' | 'unavailable'> {
+    if (await this.readSession() === undefined) return 'signed-out'
+    const settings = await this.displaySettings()
+    if (settings === undefined) return 'unavailable'
+    const { keyName, keyId } = this.modelAccess
+    return {
+      origin: this.origin,
+      ...this.modelAccess.status === 'ready' && keyName !== undefined && keyId !== undefined ? { key: { name: keyName, id: keyId } } : {},
+      quotaPerUnit: settings.quotaPerUnit, currency: settings.currency, rate: settings.rate,
+      prices: Object.fromEntries(this.prices),
+    }
   }
 
   /**
@@ -1416,11 +1465,15 @@ export class BobAccount extends TypertRemoteService {
    * One management request under the login token. A request that only reads is repeated once after renewal when
    * the site reports the token expired; one that creates is never repeated.
    */
-  private async authed(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, options: { body?: unknown; repeatable: boolean }): Promise<BobResponse | AccessMiss> {
+  private async authed(method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string,
+    options: { body?: unknown; repeatable: boolean; signal?: AbortSignal }): Promise<BobResponse | AccessMiss> {
     for (let round = 0; ; round++) {
       const access = await this.ensureAccess()
       if (typeof access === 'string') return access
-      const response = await this.send(method, path, { bearer: access.token, ...options.body === undefined ? {} : { body: options.body } })
+      const response = await this.send(method, path, {
+        bearer: access.token, ...options.body === undefined ? {} : { body: options.body },
+        ...options.signal === undefined ? {} : { signal: options.signal },
+      })
       if (response.status !== 401 || round > 0 || !options.repeatable) return response
       if (this.access === access) this.access = undefined
     }

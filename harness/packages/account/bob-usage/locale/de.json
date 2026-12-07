@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Nutzung",
+    "description": "Zeigt das Anfrageprotokoll und die tägliche Nutzung des Bob-API-Kontos und exportiert sie als CSV, nennt die Kosten jeder Aufgabe und fragt beim Erreichen der Grenze pro Aufgabe oder pro Tag, ob es weitergehen soll."
+  }
+}

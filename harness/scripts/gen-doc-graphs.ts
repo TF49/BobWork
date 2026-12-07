@@ -590,8 +590,8 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Bob API account',
     mode: 'service',
     implementations: [],
-    consumers: ['bob-image'],
-    note: 'The Host signs in to Bob API with a password, renews the session, and prepares the model key and model routes; image generation asks it for the key of each request, and UI consumers receive state without credentials.',
+    consumers: ['bob-image', 'bob-usage'],
+    note: 'The Host signs in to Bob API with a password, renews the session, and prepares the model key and model routes; image generation asks it for the key of each request, the usage service reads the account\'s usage with the session, and UI consumers receive state without credentials.',
   },
   {
     key: 'bobMemory',
@@ -601,6 +601,15 @@ const SERVICE_ROLES: ServiceRole[] = [
     implementations: [],
     consumers: [],
     note: 'Memories of each project directory stay as Markdown files on this computer; the service declares the memory tools, adds the memory index before steps, reviews finished turns in the background, and serves the owner-only memory list behind the Session panel section.',
+  },
+  {
+    key: 'bobUsage',
+    pkg: 'bob-usage',
+    title: 'Bob API usage',
+    mode: 'service',
+    implementations: [],
+    consumers: [],
+    note: 'The Host reads the account\'s request log and daily usage from Bob API, records each task\'s requests from the request ids in the answers and matches them with the log, and checks the spending caps before each model step of a Bob API route; the Usage panel and the Cost section read it through owner-only Remote methods.',
   },
   {
     key: 'deepseekAccount',

@@ -120,6 +120,8 @@ export interface BobResponse {
   readonly status: number
   /** Parsed JSON body, or undefined when the body was empty or not JSON. */
   readonly body: unknown
+  /** Each JSON line of a newline-delimited JSON body (`application/x-ndjson`), in order; lines that are not JSON are left out. */
+  readonly lines?: readonly unknown[]
   /** `Retry-After` in seconds, when the site sent a usable one. */
   readonly retryAfterSeconds?: number
 }
@@ -209,11 +211,26 @@ export async function bobRequest(origin: string, method: 'GET' | 'POST' | 'PATCH
     // A proxy or rate limiter may answer with HTML or plain text; the status then carries the outcome.
     body = undefined
   }
+  const lines = response.headers.get('content-type')?.includes('ndjson') === true ? jsonLines(text) : undefined
   const retryAfter = Number(response.headers.get('retry-after'))
   return {
     status: response.status, body,
+    ...lines === undefined ? {} : { lines },
     ...Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: Math.ceil(retryAfter) } : {},
   }
+}
+
+function jsonLines(text: string): unknown[] {
+  const lines: unknown[] = []
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') continue
+    try {
+      lines.push(JSON.parse(line))
+    } catch (_notJson) {
+      // A line cut short by a lost connection is not a log; the missing summary line tells the caller.
+    }
+  }
+  return lines
 }
 
 /**

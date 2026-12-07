@@ -573,6 +573,8 @@ interface LlmModelInfo {
    * omits it, and no model request or Session event carries it.
    */
   badge?: LlmModelBadge
+  /** Price the provider bills for this model, when it publishes one; display data only. */
+  price?: LlmModelPrice
 }
 ```
 
@@ -877,6 +879,8 @@ The [wire reference](../deepseek-llm-api-wire-extensions.md) defines the exact r
 ## Pi-ai request headers
 
 `PiAiRequestHeaderContext` contains the prepared call's provider, model, resolved model `baseURL`, and optional Session id and auxiliary purpose. It is immutable, contains no messages or authentication fields, and accompanies a request-owned `Headers` object in the synchronous `llm-pi-ai/request-headers` waterfall. The [adapter's request-header documentation](../../packages/llm/llm-pi-ai/README.md#request-headers) defines contribution ownership, attribution precedence, and failure behavior. This extension point is specific to pi-ai inference requests.
+
+`PiAiResponseRecord` adds the provider's HTTP status, the response headers, and the last token usage the stream reported to those routing fields. The `llm-pi-ai/response` event carries one after each inference call the provider answered, once its stream ended, failed, or was abandoned; a call refused before streaming has none. Each listener runs on its own, and a listener failure is logged without failing the call. The [adapter's request-header documentation](../../packages/llm/llm-pi-ai/README.md#request-headers) describes the event.
 
 ## Pi-ai provider rows
 
@@ -1344,6 +1348,25 @@ Prepare headers for one pi-ai inference call, excluding model discovery. Listene
  * @returns headers passed to pi-ai after Harness attribution is applied.
  */
 'llm-pi-ai/request-headers'(request: PiAiRequestHeaderContext, headers: Headers, next: () => Headers): Headers
+```
+
+Source: [`packages/llm/llm-pi-ai/src/index.ts`](../../packages/llm/llm-pi-ai/src/index.ts)
+
+<a id="llm-pi-airesponse--emit"></a>
+
+#### `llm-pi-ai/response` — emit
+
+One inference call the provider answered, once its stream ended, failed or was abandoned: the routing metadata, HTTP status, response headers and last reported usage. Each listener runs on its own; a throw or a rejected promise is logged and neither fails the call nor stops the other listeners.
+
+```ts cordis-catalog
+/**
+ * One inference call the provider answered, once its stream ended, failed or was abandoned: the routing
+ * metadata, HTTP status, response headers and last reported usage. Each listener runs on its own; a throw or a
+ * rejected promise is logged and neither fails the call nor stops the other listeners.
+ * @mode emit
+ * @param record - the answered call.
+ */
+'llm-pi-ai/response'(record: PiAiResponseRecord): void | Promise<void>
 ```
 
 Source: [`packages/llm/llm-pi-ai/src/index.ts`](../../packages/llm/llm-pi-ai/src/index.ts)

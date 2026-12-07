@@ -573,6 +573,8 @@ interface LlmModelInfo {
    * omits it, and no model request or Session event carries it.
    */
   badge?: LlmModelBadge
+  /** Price the provider bills for this model, when it publishes one; display data only. */
+  price?: LlmModelPrice
 }
 ```
 
@@ -877,6 +879,8 @@ interface LlmCallConfigAdapterDefaults {
 ## Pi-ai 请求头
 
 `PiAiRequestHeaderContext` 包含已准备调用的 provider、model、解析后的模型 `baseURL`，以及可选 Session id 和辅助用途。它不可变且不含消息或认证字段，与本次请求独有的 `Headers` 一起传入同步的 `llm-pi-ai/request-headers` waterfall。[适配器的请求头文档](../../packages/llm/llm-pi-ai/README.zh.md#request-headers)定义贡献的所有权、应用标识的优先级与失败行为。此扩展点仅适用于 pi-ai 推理请求。
+
+`PiAiResponseRecord` 在这些路由字段之外加入 provider 的 HTTP 状态、响应头，以及流最后报告的 token 用量。`llm-pi-ai/response` 事件在每次 provider 有应答的推理调用的流结束、失败或被放弃后携带一个这样的记录；流开始前被拒绝的调用没有记录。每个监听器单独运行，监听器失败会记入日志，不会使调用失败。[适配器的请求头文档](../../packages/llm/llm-pi-ai/README.zh.md#request-headers)说明了该事件。
 
 ## Pi-ai 提供方条目
 
@@ -1344,6 +1348,25 @@ Prepare headers for one pi-ai inference call, excluding model discovery. Listene
  * @returns headers passed to pi-ai after Harness attribution is applied.
  */
 'llm-pi-ai/request-headers'(request: PiAiRequestHeaderContext, headers: Headers, next: () => Headers): Headers
+```
+
+Source: [`packages/llm/llm-pi-ai/src/index.ts`](../../packages/llm/llm-pi-ai/src/index.ts)
+
+<a id="llm-pi-airesponse--emit"></a>
+
+#### `llm-pi-ai/response` — emit
+
+One inference call the provider answered, once its stream ended, failed or was abandoned: the routing metadata, HTTP status, response headers and last reported usage. Each listener runs on its own; a throw or a rejected promise is logged and neither fails the call nor stops the other listeners.
+
+```ts cordis-catalog
+/**
+ * One inference call the provider answered, once its stream ended, failed or was abandoned: the routing
+ * metadata, HTTP status, response headers and last reported usage. Each listener runs on its own; a throw or a
+ * rejected promise is logged and neither fails the call nor stops the other listeners.
+ * @mode emit
+ * @param record - the answered call.
+ */
+'llm-pi-ai/response'(record: PiAiResponseRecord): void | Promise<void>
 ```
 
 Source: [`packages/llm/llm-pi-ai/src/index.ts`](../../packages/llm/llm-pi-ai/src/index.ts)
