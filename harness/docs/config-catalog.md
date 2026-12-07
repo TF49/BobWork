@@ -515,7 +515,7 @@ export type Config = LocalConfig
 
 - `inject`: `llm` · `workingDirectory`
 - `refs`: `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/account/bob-acceptance/src/index.ts:43`](../packages/account/bob-acceptance/src/index.ts)
+- `source`: [`packages/account/bob-acceptance/src/index.ts:42`](../packages/account/bob-acceptance/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings of the checks. */
@@ -688,7 +688,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-bob-skills`
 
 - `inject`: `bobAccount` · `skills`
-- `source`: [`packages/account/bob-skills/src/index.ts:46`](../packages/account/bob-skills/src/index.ts)
+- `source`: [`packages/account/bob-skills/src/index.ts:43`](../packages/account/bob-skills/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings of the skills service. */
@@ -719,7 +719,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-bob-usage`
 
 - `inject`: `bobAccount`
-- `source`: [`packages/account/bob-usage/src/index.ts:49`](../packages/account/bob-usage/src/index.ts)
+- `source`: [`packages/account/bob-usage/src/index.ts:47`](../packages/account/bob-usage/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings of the usage service. */
@@ -6285,7 +6285,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-web-search-local`
 
 - `inject`: `web`
-- `source`: [`packages/web/web-search-local/src/index.ts:37`](../packages/web/web-search-local/src/index.ts)
+- `source`: [`packages/web/web-search-local/src/index.ts:33`](../packages/web/web-search-local/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config; every field has a default. */

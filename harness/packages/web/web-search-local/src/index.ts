@@ -15,17 +15,13 @@ import { HttpSearchPageLoader } from './http-loader.ts'
 import { LocalSearchProvider } from './provider.ts'
 import type { SearchEngineId } from './types.ts'
 
-export { SEARCH_ENGINE_DOMAINS, isSearchEngineUrl } from './domains.ts'
-export { SEARCH_ENGINES, SEARCH_ENGINE_IDS } from './engines.ts'
 export type { EnginePageReading, SearchEngine } from './engines.ts'
-export { HttpSearchPageLoader } from './http-loader.ts'
 export type { HttpSearchPageLoaderOptions } from './http-loader.ts'
-export { LOCAL_SEARCH_PROVIDER_ID, LocalSearchProvider } from './provider.ts'
 export type { LocalSearchProviderOptions, LocalSearchSettings, SearchPageLoader } from './provider.ts'
 export type { SearchEngineId, SearchPage, SearchPageRequest, WebSearchBrowser } from './types.ts'
 
 /** Default `User-Agent` of HTTP page requests: an explicit product agent, never a browser disguise. */
-export const DEFAULT_USER_AGENT = 'deepseek-harness/0.0.1 (+https://github.com/deepseek-ai)'
+const DEFAULT_USER_AGENT = 'deepseek-harness/0.0.1 (+https://github.com/deepseek-ai)'
 
 /** Cordis plugin name used by loader diagnostics. */
 export const name = 'web-search-local'

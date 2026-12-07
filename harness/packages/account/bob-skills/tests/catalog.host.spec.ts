@@ -1,6 +1,6 @@
 /** The site's signed catalog: version order, configured keys, and verification of signature and manifest. */
 import { describe, expect, it } from 'vitest'
-import { compareVersions, isVersion, keyIdOf, publicKeys, verifyCatalog } from '../src/index.ts'
+import { compareVersions, isVersion, keyIdOf, publicKeys, verifyCatalog } from '../src/catalog.ts'
 import { signedCatalog, signingKey } from './fixtures/skill-fixtures.ts'
 
 const ENTRY = {

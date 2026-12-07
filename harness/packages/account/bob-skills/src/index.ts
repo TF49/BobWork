@@ -34,12 +34,9 @@ declare module '@deepseek-ai/cordis' {
 }
 
 export type * from './types.ts'
-export { compareVersions, isVersion, keyIdOf, publicKeys, verifyCatalog } from './catalog.ts'
 export type { OnlineCatalog, OnlineEntry } from './catalog.ts'
-export { checkSkill, frontMatterOf, isScript, LEGACY_MARKER, listing, MARKER, pack, safePath, SkillPackageError, unpack } from './package.ts'
+export { SkillPackageError } from './package.ts'
 export type { PackageLimits, SkillFiles } from './package.ts'
-export { SAVE_SKILL, saveSkill } from './save-skill.ts'
-export { SkillStore } from './store.ts'
 export type { Inspection, Marker } from './store.ts'
 
 /** Deployment settings of the skills service. */

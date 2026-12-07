@@ -3,6 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import WebRuntime from '@deepseek-ai/dsh-web'
 import * as localSearch from '@deepseek-ai/dsh-web-search-local'
 import type { WebSearchBrowser } from '@deepseek-ai/dsh-web-search-local'
+import { LOCAL_SEARCH_PROVIDER_ID } from '../src/provider.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -11,7 +12,7 @@ afterEach(() => {
 /** A root context with the web seam selecting the local provider. */
 async function webContext(): Promise<Context> {
   const ctx = new Context()
-  await ctx.plugin(WebRuntime, { searchProvider: localSearch.LOCAL_SEARCH_PROVIDER_ID })
+  await ctx.plugin(WebRuntime, { searchProvider: LOCAL_SEARCH_PROVIDER_ID })
   return ctx
 }
 

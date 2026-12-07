@@ -2,7 +2,7 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkSkill, frontMatterOf, isScript, listing, pack, safePath, SkillPackageError, unpack } from '../src/index.ts'
+import { checkSkill, frontMatterOf, isScript, listing, pack, safePath, SkillPackageError, unpack } from '../src/package.ts'
 import { readSkillDir } from '../src/package.ts'
 import { filesOf, skillText, storedZip, temporaryDir, writeTree } from './fixtures/skill-fixtures.ts'
 

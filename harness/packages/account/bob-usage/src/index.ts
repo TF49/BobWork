@@ -40,9 +40,7 @@ declare module '@deepseek-ai/cordis' {
 }
 
 export type * from './types.ts'
-export { TaskLedger } from './ledger.ts'
 export type { LedgerRecord } from './ledger.ts'
-export { CAP_OPTIONS, capAnswerOf, capQuestion, LimitsFile, money, raisedLimit } from './limits.ts'
 export type { CapAnswer, CapKind } from './limits.ts'
 
 /** Deployment settings of the usage service. */

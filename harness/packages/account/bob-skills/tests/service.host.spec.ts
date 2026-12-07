@@ -12,7 +12,8 @@ import type { BobSkillRead, BobSkillRequest } from '@deepseek-ai/dsh-bob-account
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SkillRegistration } from '@deepseek-ai/dsh-skill'
 import type { PeerId, RemoteInvocation } from '@deepseek-ai/dsh-typert-protocol'
-import BobSkills, { SAVE_SKILL } from '../src/index.ts'
+import BobSkills from '../src/index.ts'
+import { SAVE_SKILL } from '../src/save-skill.ts'
 import type { BobSkillEntry, Config } from '../src/index.ts'
 import { digest, filesOf, signedCatalog, signingKey, skillText, storedZip, temporaryDir, writeTree } from './fixtures/skill-fixtures.ts'
 

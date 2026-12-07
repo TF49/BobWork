@@ -4,7 +4,7 @@ import type * as FsPromises from 'node:fs/promises'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SkillStore } from '../src/index.ts'
+import { SkillStore } from '../src/store.ts'
 import { filesOf, skillText, temporaryDir, writeTree } from './fixtures/skill-fixtures.ts'
 
 const injected = vi.hoisted(() => ({

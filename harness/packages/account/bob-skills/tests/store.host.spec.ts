@@ -2,7 +2,7 @@
 import { mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { SkillStore } from '../src/index.ts'
+import { SkillStore } from '../src/store.ts'
 import { digest, filesOf, skillText, temporaryDir, writeTree } from './fixtures/skill-fixtures.ts'
 
 /** File links on Windows need privileges that some test hosts lack. */
