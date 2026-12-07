@@ -512,8 +512,12 @@
 
     # The shared base enables the stable model-facing web_search and web_fetch
     # tools. The Web app disables this host row and composes both tools per agent
-    # preset; products with a stricter network policy override tool-web. Search
-    # composes no fixed provider, so dsh-web selects per model provider route:
+    # preset; products with a stricter network policy override tool-web. Bob Work
+    # pins search to local search (local), which reads Baidu, Bing, and Sogou
+    # result pages from this computer without a credential, so web_search stays
+    # available on the Bob API model routes; the desktop app loads those pages in
+    # its hidden browser window, and other applications request them over HTTP.
+    # Without that pin, dsh-web selects per model provider route:
     # legacy Messages search (deepseek-official) for a conversation on a DeepSeek
     # model route, because DeepSeek makes no per-search charge for it, and the
     # DeepSeek Search API (deepseek-search-api) for every other route. Fetch
@@ -537,6 +541,7 @@
     - id: web
       name: '@deepseek-ai/dsh-web'
       config:
+        searchProvider: local
         fetchProvider: http
 
     - id: web-search-deepseek
@@ -549,6 +554,9 @@
 
     - id: web-fetch-http
       name: '@deepseek-ai/dsh-web-fetch-http'
+
+    - id: web-search-local
+      name: '@deepseek-ai/dsh-web-search-local'
 
     - id: tool-web
       name: '@deepseek-ai/dsh-tool-web'

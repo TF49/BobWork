@@ -29,6 +29,8 @@ import {
 import { resolveDesktopPaths } from './paths.ts'
 import { DesktopProjectManager } from './project-manager.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
+import { createWebSearchChannel } from './web-search/channel.ts'
+import { DesktopSearchWindows } from './web-search/windows.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopFileDrag } from './file-drag.ts'
@@ -532,6 +534,16 @@ async function main(): Promise<void> {
     return mainWindow
   }
   const textures = createDesktopSharedTextures(app.getAppPath(), () => mainWindow)
+  const searchWindows = new DesktopSearchWindows({
+    confirmVerification: async (host) => {
+      const { response } = await ordinaryMessageBox({ type: 'info', title: locale.messages.webSearchVerifyTitle,
+        message: formatDesktopMessage(locale.messages.webSearchVerifyMessage, { host }), detail: locale.messages.webSearchVerifyDetail,
+        buttons: [locale.messages.webSearchVerifyOpen, locale.messages.webSearchVerifyLater], defaultId: 0, cancelId: 1 })
+      return response === 0
+    },
+    verificationTitle: () => locale.messages.webSearchVerifyTitle,
+  })
+  const webSearchChannel = createWebSearchChannel(request => searchWindows.handle(request))
   app.on('child-process-gone', (_event, details) => {
     // A new GPU process can composite on another adapter.
     if (details.type === 'GPU') void textures.reset({ gpuProcessGone: true }).catch((error: unknown) => {
@@ -563,7 +575,7 @@ async function main(): Promise<void> {
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
-      channels: [textures.channel],
+      channels: [textures.channel, webSearchChannel],
       onFailure(error) {
         void textures.dispose().catch((closeError: unknown) => { console.error('Shared texture cleanup failed', closeError) })
         onFailure(error)
@@ -1441,6 +1453,8 @@ async function main(): Promise<void> {
     window.on('closed', () => {
       if (mainWindow !== window) return
       mainWindow = undefined
+      // Search windows would otherwise keep the application open after its last visible window closes.
+      searchWindows.closeWindows()
       void textures.reset().catch((error: unknown) => { console.error('Shared texture cleanup failed', error) })
     })
     window.webContents.on('console-message', (details) => {
@@ -1606,6 +1620,7 @@ async function main(): Promise<void> {
     stopAccount?.()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
     if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.hide()
+    searchWindows.closeWindows()
     updateSchedule.dispose()
     updateDialog.dispose()
     mandatoryUI?.dispose()

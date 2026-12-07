@@ -595,7 +595,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-bob-memory`
 
 - `inject`: `agents` · `tools` · `llm` · `workingDirectory` · `sessionProjections`
-- `source`: [`packages/account/bob-memory/src/index.ts:71`](../packages/account/bob-memory/src/index.ts)
+- `source`: [`packages/account/bob-memory/src/index.ts:70`](../packages/account/bob-memory/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings of the memory service. */
@@ -6167,6 +6167,44 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-deepseek -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web-search-local -->
+<a id="deepseek-aidsh-web-search-local"></a>
+
+## `@deepseek-ai/dsh-web-search-local`
+
+- `inject`: `web`
+- `source`: [`packages/web/web-search-local/src/index.ts:37`](../packages/web/web-search-local/src/index.ts)
+
+```ts config-catalog
+/** Plugin config; every field has a default. */
+export interface Config {
+  /** Engines tried in order while the application provides a browser. Defaults to Baidu, Bing, then Sogou. */
+  browserEngines?: SearchEngineId[]
+  /** Engines tried in order over HTTP, where Baidu and Sogou answer with verifications. Defaults to Bing, then DuckDuckGo. */
+  httpEngines?: SearchEngineId[]
+  /** Sources after which no further engine is tried; a smaller source bound of the request wins. Defaults to 5. */
+  minResults?: number
+  /** Deadline of one page load, in milliseconds. Defaults to 15,000. */
+  pageTimeoutMs?: number
+  /** Least time between two page loads from one engine, in milliseconds. Defaults to 1,000. */
+  engineIntervalMs?: number
+  /** How long an engine that showed a human verification is skipped, in milliseconds. Defaults to 30 minutes. */
+  verificationPauseMs?: number
+  /** `User-Agent` header of HTTP page requests. */
+  userAgent?: string
+  /** `Accept-Language` header of HTTP page requests. Defaults to Simplified Chinese, then English. */
+  acceptLanguage?: string
+  /** Bytes of an HTTP page body read at most. Defaults to 3,000,000. */
+  maxPageBytes?: number
+  /** Redirects an HTTP page request follows at most, each to an engine address. Defaults to 3. */
+  maxRedirects?: number
+}
+
+/** Search engines whose result pages the provider reads. */
+export type SearchEngineId = 'baidu' | 'bing' | 'sogou' | 'duckduckgo'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-local -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-webhook-github -->
 <a id="deepseek-aidsh-webhook-github"></a>

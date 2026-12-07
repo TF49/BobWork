@@ -5798,6 +5798,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'webSearchBrowser',
+    summary: 'Loads result pages and reads them as a person\'s browser would, with the engines\' own scripts and cookies.',
+    description: 'Loads result pages and reads them as a person\'s browser would, with the engines\' own scripts and cookies. An application that has a browser provides it as `ctx.webSearchBrowser` (Bob Work desktop does); without one the provider requests the pages over HTTP.',
+    methods: [
+      {
+        signature: 'load(request: SearchPageRequest, signal?: AbortSignal): Promise<SearchPage>',
+        description: 'Load one result page in a hidden window.',
+        parameters: [{ name: 'request', description: 'the page and the deadline of its load.' }, { name: 'signal', description: 'aborts the load.' }],
+        returns: 'the page once `readySelector` matches or the deadline leaves no time to wait; rejects when the page does not load.',
+      },
+      {
+        signature: 'verify(url: string): Promise<boolean>',
+        description: 'Ask the user to complete an engine\'s human verification in a visible window. The provider never completes one.',
+        parameters: [{ name: 'url', description: 'the page that showed the verification.' }],
+        returns: 'true after the user opened the page and closed its window; false when the user declined or another verification window is open.',
+      },
+    ],
+  },
+  {
     key: 'webServer',
     summary: 'The browser HTTP carrier service.',
     description: 'The browser HTTP carrier service. Activation loads any configured TLS material, then listens immediately; a material or listen failure rejects initialization, and the boot process reports the failed fiber. Route registration order does not affect requests because configured named routes must be distinct, and a request no named route matches is answered 404 until the fallback owner registers. HTTP and upgrade admission refusals carry `Cache-Control: no-store`.',
@@ -11041,6 +11060,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SearchMatchesResultView',
     declaration: 'export interface SearchMatchesResultView {\n    card: \'search\';\n    shape: \'matches\';\n    title?: string;\n    files: SearchFileMatches[];\n    truncated: boolean;\n    total: number;\n}',
+  },
+  {
+    name: 'SearchPage',
+    declaration: 'export interface SearchPage {\n    readonly url: string;\n    readonly html: string;\n}',
+  },
+  {
+    name: 'SearchPageRequest',
+    declaration: 'export interface SearchPageRequest {\n    readonly url: string;\n    readonly readySelector: string;\n    readonly timeoutMs: number;\n}',
   },
   {
     name: 'SearchPathsResultView',

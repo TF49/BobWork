@@ -1039,9 +1039,17 @@ const SERVICE_ROLES: ServiceRole[] = [
     pkg: 'web',
     title: 'Web access provider registry',
     mode: 'seam',
-    implementations: ['web-search-deepseek', 'web-deepseek-api', 'web-fetch-http'],
+    implementations: ['web-search-deepseek', 'web-deepseek-api', 'web-fetch-http', 'web-search-local'],
     consumers: ['tool-web'],
     note: 'Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names.',
+  },
+  {
+    key: 'webSearchBrowser',
+    pkg: 'web-search-local',
+    title: 'Local web search browser',
+    mode: 'seam',
+    consumers: ['web-search-local'],
+    note: 'An application with a browser, such as Desktop Host, provides it to load search engine result pages in hidden windows and show human verifications; without it the local provider requests pages over HTTP.',
   },
   {
     key: 'spillStore',
