@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf8f2">
+  <meta name="description" content="看看 Bob Work 实际怎样查找资料、生成插画和编辑图片。">
+  <title>Bob Work · 桌面任务工作室</title>
+  <link rel="icon" href="../../assets/bob-work.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./tasks.js"></script>
+</head>
+<body>
+  <a href="#tasks" class="skip">跳到任务展示</a>
+  <header class="site-head">
+    <div class="wrap site-bar">
+      <a class="brand" href="../../" aria-label="Bob Work 项目首页"><img src="../../assets/bob-work.svg" alt="" width="32" height="32">Bob Work</a>
+      <nav aria-label="主导航">
+        <a class="nav-link" href="#tasks">任务现场</a>
+        <a class="nav-link" href="../harness/">工作台版</a>
+        <a class="pill" href="https://github.com/d100000/BobWork#from-source">从源码运行 <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="intro" aria-labelledby="hero-title">
+      <div class="intro-heading">
+        <p class="eyebrow"><span class="wave" aria-hidden="true">✳</span> 开源桌面智能体</p>
+        <h1 id="hero-title">查资料，<em>做插画。</em></h1>
+      </div>
+      <p class="intro-copy">在 Bob Work 里，说说想查的问题，或描述想画的场景。<br class="desktop-break">打开一次真实任务，看看它交回了什么。</p>
+    </section>
+
+    <section id="tasks" aria-label="任务现场">
+      <div class="scene">
+        <div class="chooser">
+          <h2>选择一项任务</h2>
+          <div class="task-tabs" aria-label="任务场景">
+            <a class="task active" href="#research" id="choice-research">
+              <span class="icon glass" aria-hidden="true"></span>
+              <span class="choice-name">查找发布资料</span>
+              <span class="choice-arrow" aria-hidden="true">↗</span>
+            </a>
+            <a class="task" href="#illustrate" id="choice-illustrate">
+              <span class="icon sun" aria-hidden="true"></span>
+              <span class="choice-name">生成水彩插画</span>
+              <span class="choice-arrow" aria-hidden="true">↗</span>
+            </a>
+            <a class="task" href="#edit" id="choice-edit">
+              <span class="icon layers" aria-hidden="true"></span>
+              <span class="choice-name">修改参考图</span>
+              <span class="choice-arrow" aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="portfolio">
+          <article class="sheet" id="research" aria-labelledby="research-title">
+            <header class="sheet-heading"><span>联网研究</span><h3 id="research-title">查一查 Node.js 24 的发布资料</h3></header>
+            <a class="shot" href="../../assets/task-search.webp" aria-label="放大联网研究的真实截图"><img src="../../assets/task-search.webp" width="1800" height="901" alt="Bob Work 的搜索结果列出 Node.js 24 发布相关的三个来源，包含 Node.js 官方发布页。" fetchpriority="high"></a>
+            <div class="caption"><p>工作区返回三个来源，可以打开官方发布说明核对版本细节。</p><a class="expand" href="../../assets/task-search.webp" aria-label="查看联网研究原图"><span aria-hidden="true">⤢</span> 查看原图</a></div>
+          </article>
+          <article class="sheet" id="illustrate" aria-labelledby="illustrate-title">
+            <header class="sheet-heading"><span>图像生成</span><h3 id="illustrate-title">画一只坐在咖啡馆窗边的橘猫</h3></header>
+            <a class="shot" href="../../assets/task-result.webp" aria-label="放大水彩插画的真实截图"><img src="../../assets/task-result.webp" width="1800" height="1154" alt="Bob Work 显示用户提交的橘猫插画要求、生成的方形水彩图，以及工作目录中的保存位置。" loading="lazy"></a>
+            <div class="caption"><p>方形水彩图保留了红围巾和咖啡馆窗边的细节。完成后，可从会话打开图片所在的文件夹。</p><a class="expand" href="../../assets/task-result.webp" aria-label="查看水彩插画原图"><span aria-hidden="true">⤢</span> 查看原图</a></div>
+          </article>
+          <article class="sheet" id="edit" aria-labelledby="edit-title">
+            <header class="sheet-heading"><span>参考图编辑</span><h3 id="edit-title">让窗外入夜，保留窗边的猫</h3></header>
+            <a class="shot" href="../../assets/image-edit.webp" aria-label="放大参考图编辑的真实截图"><img src="../../assets/image-edit.webp" width="1586" height="1300" alt="Bob Work 将插画窗外改为夜景，保留窗边橘猫、红围巾和暖色灯光，返回 PNG 文件。" loading="lazy"></a>
+            <div class="caption"><p>沿用原图构图，调暗窗外天色、点亮路灯，在同一会话里查看成图。</p><a class="expand" href="../../assets/image-edit.webp" aria-label="查看参考图编辑原图"><span aria-hidden="true">⤢</span> 查看原图</a></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="start" aria-labelledby="start-title">
+      <div><h2 id="start-title">在自己的项目里试试</h2><p>按照仓库指南启动桌面工作区，登录 Bob API，选择一个本地项目就可以开始。</p></div>
+      <a class="text-link" href="https://github.com/d100000/BobWork#from-source">打开运行指南 <span aria-hidden="true">↗</span></a>
+    </section>
+  </main>
+  <footer class="wrap"><a href="../../">Bob Work 首页</a><a href="../harness/">对比工作台版 <span aria-hidden="true">→</span></a></footer>
+  <dialog aria-labelledby="detail-title" id="detail">
+    <div class="viewer-head"><h2 id="detail-title">任务截图</h2><button type="button" id="zoom" aria-pressed="false">原始尺寸</button><button type="button" id="close">关闭 <span aria-hidden="true">×</span></button></div>
+    <div class="viewer-body"><img id="detail-image" alt=""></div>
+  </dialog>
+</body>
+</html>

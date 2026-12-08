@@ -19,7 +19,6 @@
     <symbol id="expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></symbol>
-    <symbol id="folder-icon" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
     <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .9a11.1 11.1 0 0 0-3.5 21.64c.55.1.76-.24.76-.53l-.02-2.07c-3.09.68-3.74-1.31-3.74-1.31-.51-1.28-1.24-1.62-1.24-1.62-1.01-.68.08-.67.08-.67 1.11.08 1.7 1.14 1.7 1.14 1 1.7 2.61 1.21 3.24.93.1-.72.39-1.21.7-1.49-2.47-.28-5.07-1.23-5.07-5.49 0-1.22.43-2.21 1.14-2.99-.12-.28-.49-1.42.11-2.94 0 0 .94-.3 3.05 1.14a10.6 10.6 0 0 1 5.56 0c2.11-1.44 3.04-1.14 3.04-1.14.61 1.52.23 2.66.12 2.94.71.78 1.14 1.77 1.14 2.99 0 4.26-2.61 5.2-5.09 5.48.4.35.76 1.03.76 2.07l-.02 3.03c0 .3.2.64.77.53A11.1 11.1 0 0 0 12 .9Z"/></symbol>
   </svg>
@@ -43,9 +42,11 @@
             <a class="button secondary" href="#workspace"><svg class="icon"><use href="#eye"/></svg>看看工作台</a>
           </div>
         </div>
-        <figure class="hero-art">
-          <img src="./assets/folder.webp" width="1248" height="936" fetchpriority="high" alt="蓝色透明文件夹中展开的项目文档">
-          <figcaption><svg class="icon"><use href="#folder-icon"/></svg><code>~/BobWork</code></figcaption>
+        <figure class="hero-shot">
+          <a id="hero-shot-link" href="./assets/task-result.webp" aria-label="放大 Bob Work 水彩插画任务实拍截图">
+            <img src="./assets/task-result.webp" width="1800" height="1154" fetchpriority="high" alt="Bob Work 对话中，用户请它画一只围红围巾的橘猫。回复里展示了水彩成图和工作目录中的保存位置。">
+          </a>
+          <figcaption><span>任务实录 · 从一句描述到一幅水彩画</span><a class="hero-zoom" href="./assets/task-result.webp" aria-label="查看任务截图原图"><svg class="icon"><use href="#expand"/></svg>看原图</a></figcaption>
         </figure>
       </div>
     </section>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141815">
+  <meta name="description" content="回放 Bob Work 桌面工作区中的一次真实任务，从调用图像工具到保存成品。获取 Harness 工作区的源码启动说明。">
+  <title>Bob Work · Harness 桌面工作区</title>
+  <link rel="icon" href="../../assets/bob-work.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./harness.css">
+  <script defer src="./harness.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="../../" aria-label="Bob Work 项目首页"><img src="../../assets/bob-work.svg" width="30" height="30" alt="">Bob Work</a>
+      <nav aria-label="页面导航"><a href="#quickstart">从源码运行</a><a class="github" href="https://github.com/d100000/BobWork">GitHub <span aria-hidden="true">↗</span></a></nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="kicker"><span aria-hidden="true"></span>Harness 桌面工作区</p>
+          <h1 id="hero-title">看见任务的<br><em>每一步。</em></h1>
+          <p class="intro">在 Bob Work 里描述想要的图像，跟着工具调用看它生成，再打开保存在项目目录里的成品。</p>
+          <a class="primary" href="#quickstart">从源码运行 <span aria-hidden="true">↓</span></a>
+        </div>
+        <figure class="record" id="record" aria-labelledby="record-title">
+          <div class="record-heading">
+            <h2 id="record-title">任务实录 <span>/</span> 窗边的水彩橘猫</h2>
+            <a id="original" href="../../assets/task-result.webp" target="_blank" rel="noopener" aria-label="在新标签页查看当前截图原图">查看原图 <span aria-hidden="true">↗</span></a>
+          </div>
+          <div id="frame-panel" role="region" aria-label="任务截图，窄屏可横向滚动" tabindex="0">
+            <img id="frame" class="frame" src="../../assets/task-result.webp" width="1800" height="1154" fetchpriority="high" alt="Bob Work 会话显示任务已完成，一只戴红围巾的水彩橘猫坐在咖啡馆窗边，下方提供图片保存目录。">
+          </div>
+          <div class="record-toolbar" hidden>
+              <div class="stages" role="group" aria-label="选择任务截图">
+                <button type="button" aria-pressed="false" data-frame="0">调用工具</button>
+                <button type="button" aria-pressed="false" data-frame="1">生成中</button>
+                <button type="button" aria-pressed="true" data-frame="2">查看成品</button>
+              </div>
+              <button class="play" type="button" id="play" aria-label="重播任务过程"><i aria-hidden="true"></i><span>重播</span></button>
+          </div>
+          <figcaption role="status" aria-live="polite"><span class="frame-time" id="frame-time">00:56</span><span id="frame-caption">插图已生成，可从会话打开保存目录。</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="quickstart" class="quickstart" aria-labelledby="quickstart-title">
+      <div class="wrap quickstart-grid">
+        <div class="guide-copy">
+          <p class="kicker light"><span aria-hidden="true"></span>开发者指南</p>
+          <h2 id="quickstart-title">在本机启动<br>Harness 工作区。</h2>
+          <p>准备好 Node.js <code>^24.22.3 || &gt;=26.13.1</code> 和 pnpm <code>11.28.5</code>。首次启动会下载运行组件。登录 Bob API 后，即可在自己的工作区发起任务。</p>
+          <a class="doc-link" href="https://github.com/d100000/BobWork/blob/main/harness/apps/desktop/README.zh.md">桌面开发文档 <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="setup">
+          <div class="setup-head"><h3>启动命令</h3><button id="copy" type="button" hidden>复制命令</button></div>
+          <pre><code id="commands">git clone https://github.com/d100000/BobWork.git
+cd BobWork/harness
+pnpm install --frozen-lockfile
+pnpm run dev:desktop</code></pre>
+          <span class="sr-only" id="copy-feedback" role="status"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer><div class="wrap footer-inner"><a class="footer-brand" href="../../">Bob Work</a><nav aria-label="其他页面"><a href="../workbuddy/">查看 WorkBuddy 方向 <span aria-hidden="true">→</span></a><a href="../../">返回项目首页</a></nav></div></footer>
+</body>
+</html>

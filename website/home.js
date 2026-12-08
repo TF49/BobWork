@@ -43,25 +43,31 @@ function sizeImage() {
   viewerImage.style.width = width + 'px';
   document.querySelector('#zoom-output').textContent = zoom.value + '%';
 }
-function showShot(event) {
+let viewerTrigger;
+function showShot(event, file, alt, title) {
   if (typeof viewer.showModal !== 'function' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  viewerImage.src = screen.file;
-  viewerImage.alt = screen.alt;
-  document.querySelector('#viewer-title').textContent = screen.title;
+  viewerTrigger = event.currentTarget;
+  viewerImage.src = file;
+  viewerImage.alt = alt;
+  document.querySelector('#viewer-title').textContent = title;
   zoom.value = 100;
   viewer.showModal();
   sizeImage();
   viewport.scrollTo(0, 0);
   document.querySelector('#close-viewer').focus();
 }
-openShot.addEventListener('click', showShot);
+openShot.addEventListener('click', event => showShot(event, screen.file, screen.alt, screen.title));
+const heroImage = document.querySelector('.hero-shot img');
+document.querySelectorAll('.hero-shot a').forEach(link => {
+  link.addEventListener('click', event => showShot(event, link.href, heroImage.alt, 'Bob Work · 水彩插画任务'));
+});
 stageImage.addEventListener('click', () => openShot.click());
 viewerImage.addEventListener('load', sizeImage);
 zoom.addEventListener('input', sizeImage);
 window.addEventListener('resize', sizeImage);
 document.querySelector('#close-viewer').addEventListener('click', () => viewer.close());
-viewer.addEventListener('close', () => openShot.focus({ preventScroll: true }));
+viewer.addEventListener('close', () => viewerTrigger?.focus({ preventScroll: true }));
 viewer.addEventListener('click', event => {
   if (event.target !== viewer) return;
   const box = viewer.getBoundingClientRect();
