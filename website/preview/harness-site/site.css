@@ -33,8 +33,9 @@ h1,h2,h3,p{margin:0}
 .split .arrow .i{transition:transform .18s}.split[data-open] .arrow .i{transform:rotate(180deg)}
 .menu{position:absolute;top:calc(100% + 8px);right:0;min-width:220px;padding:6px;border-radius:16px;background:#262626;border:1px solid rgba(255,255,255,.08);box-shadow:0 16px 40px rgba(0,0,0,.45);display:none;z-index:60;text-align:left}
 .split[data-open] .menu{display:block}
-.menu a{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;font-size:14px;color:#fff}
-.menu a small{font-size:12px;color:var(--desc)}
+.menu [role="menuitem"]{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;font-size:14px;color:#fff}
+.menu [aria-disabled="true"]{color:var(--desc)}
+.menu small{font-size:12px;color:var(--desc)}
 .menu a:hover,.menu a:focus-visible{background:rgba(255,255,255,.06)}
 
 /* 导航 */
@@ -133,7 +134,7 @@ h1{font-family:var(--display);font-size:40px;line-height:1.5;font-weight:400;let
 .media>.stage{width:470px;height:calc(var(--h) * 1px);overflow:hidden;transition:opacity .6s ease;font-family:var(--font);color:#f3f4f6;text-align:left}
 .media.fade>.stage{opacity:0}
 .snap .stage *{transition:none!important}
-.media.paused *{animation-play-state:paused!important}
+.media.paused *,.media.paused .typing::after{animation-play-state:paused!important}
 .pause{position:absolute;top:6px;right:6px;z-index:5;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(30,30,32,.8);border:1px solid rgba(255,255,255,.12);color:#fff;opacity:0;transition:opacity .2s}
 .media:hover .pause,.pause:focus-visible{opacity:1}
 .pause .i{width:12px;height:12px}.pause .pl{display:none}.paused .pause .pl{display:block}.paused .pause .pa{display:none}
@@ -357,6 +358,11 @@ h1{font-family:var(--display);font-size:40px;line-height:1.5;font-weight:400;let
 .jin{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:160px 0 240px}
 .jin p{max-width:652px;margin-top:24px;color:var(--desc);line-height:1.6}
 .jacts{display:flex;flex-wrap:wrap;justify-content:center;gap:16px;margin-top:40px}
+.submission-guide{display:none;width:min(100%,600px);margin-top:28px;padding:24px;border:1px solid var(--line);border-radius:16px;background:var(--page);text-align:left}
+.submission-guide:target{display:block}
+.submission-guide h3{font-size:18px;font-weight:500}
+.submission-guide ol{margin:16px 0 0;padding-inline-start:1.6em;color:var(--sec);line-height:1.6}
+.submission-guide li+li{margin-top:8px}
 
 /* 页脚 */
 footer{padding-bottom:32px}

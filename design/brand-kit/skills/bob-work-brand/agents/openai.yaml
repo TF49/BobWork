@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bob Work 品牌物料"
+  short_description: "按用途从 GitHub 选取并校验 Bob Work 的标志、站点图标与品牌发布素材"
+  default_prompt: "使用 $bob-work-brand 获取 Bob Work 的线条版网站图标，并接入当前项目。"

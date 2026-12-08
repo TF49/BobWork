@@ -1,0 +1,573 @@
+{
+  "label": "node",
+  "runtime": {
+    "execPath": "~/项目/Bob Work/.tooling/node/bin/node",
+    "node": "24.23.0",
+    "electron": null,
+    "icu": "78.3",
+    "unicode": "17.0",
+    "sqlite": "3.54.1",
+    "segmenterLocales": [
+      "zh",
+      "zh-CN",
+      "zh-TW",
+      "ja",
+      "en"
+    ]
+  },
+  "sqlite": {
+    "version": "3.54.1",
+    "options": [
+      "ATOMIC_INTRINSICS=1",
+      "COMPILER=clang-16.0.0",
+      "DEFAULT_AUTOVACUUM",
+      "DEFAULT_CACHE_SIZE=-2000",
+      "DEFAULT_FILE_FORMAT=4",
+      "DEFAULT_JOURNAL_SIZE_LIMIT=-1",
+      "DEFAULT_MEMSTATUS=0",
+      "DEFAULT_MMAP_SIZE=0",
+      "DEFAULT_PAGE_SIZE=4096",
+      "DEFAULT_PCACHE_INITSZ=20",
+      "DEFAULT_RECURSIVE_TRIGGERS",
+      "DEFAULT_SECTOR_SIZE=4096",
+      "DEFAULT_SYNCHRONOUS=2",
+      "DEFAULT_WAL_AUTOCHECKPOINT=1000",
+      "DEFAULT_WAL_SYNCHRONOUS=2",
+      "DEFAULT_WORKER_THREADS=0",
+      "DIRECT_OVERFLOW_READ",
+      "ENABLE_COLUMN_METADATA",
+      "ENABLE_DBSTAT_VTAB",
+      "ENABLE_FTS3",
+      "ENABLE_FTS3_PARENTHESIS",
+      "ENABLE_FTS5",
+      "ENABLE_GEOPOLY",
+      "ENABLE_MATH_FUNCTIONS",
+      "ENABLE_PERCENTILE",
+      "ENABLE_PREUPDATE_HOOK",
+      "ENABLE_RBU",
+      "ENABLE_RTREE",
+      "ENABLE_SESSION",
+      "MALLOC_SOFT_LIMIT=1024",
+      "MAX_ATTACHED=10",
+      "MAX_COLUMN=2000",
+      "MAX_COMPOUND_SELECT=500",
+      "MAX_DEFAULT_PAGE_SIZE=8192",
+      "MAX_EXPR_DEPTH=1000",
+      "MAX_FUNCTION_ARG=1000",
+      "MAX_LENGTH=1000000000",
+      "MAX_LIKE_PATTERN_LENGTH=50000",
+      "MAX_MMAP_SIZE=0x7fff0000",
+      "MAX_PAGE_COUNT=0xfffffffe",
+      "MAX_PAGE_SIZE=65536",
+      "MAX_SCHEMA=10000000",
+      "MAX_SQL_LENGTH=1000000000",
+      "MAX_TRIGGER_DEPTH=1000",
+      "MAX_VARIABLE_NUMBER=32766",
+      "MAX_VDBE_OP=250000000",
+      "MAX_WORKER_THREADS=8",
+      "MUTEX_PTHREADS",
+      "SYSTEM_MALLOC",
+      "TEMP_STORE=1",
+      "THREADSAFE=1"
+    ],
+    "tokenizers": {
+      "fts5 unicode61": "ok",
+      "fts5 unicode61 remove_diacritics 2": "ok",
+      "fts5 unicode61 tokenchars _": "ok",
+      "fts5 porter unicode61": "ok",
+      "fts5 ascii": "ok",
+      "fts5 trigram": "ok",
+      "fts5 trigram case_sensitive 0 remove_diacritics 1": "ok",
+      "fts5 icu": "error: no such tokenizer: icu",
+      "fts4 simple": "ok",
+      "fts4 icu": "error: unknown tokenizer: icu",
+      "fts3 simple": "ok",
+      "rtree": "ok"
+    },
+    "behaviour": {
+      "unicode61 MATCH 端口": 0,
+      "unicode61 MATCH 开发端口固定为": 1,
+      "unicode61 MATCH 开发端口固定为 (prefix 开发*)": 1,
+      "unicode61 MATCH DSH_HOME": 1,
+      "unicode61 MATCH dsh (underscore splits)": 1,
+      "trigram MATCH 端口 (2 chars)": 0,
+      "trigram MATCH 端口被 (3 chars)": 1,
+      "trigram MATCH dsh_home (case)": 1,
+      "trigram LIKE %端口%": 1,
+      "trigram LIKE %端%": 1
+    },
+    "api": {
+      "loadExtensionMethod": "function",
+      "loadMissing": "ERR_LOAD_SQLITE_EXTENSION dlopen(memprobe-no-such-extension.dylib, 0x000A): tried: 'memprobe-no-such-extension.dylib' (no such file), '/System/Volumes/Preboot/Cryptexes/OSmemprobe-no-such-extension.dylib' (no such file), '/usr/lib/memprobe-no-such-extension.dylib' (no such file, not in dyld cache), 'memprobe-no-such-extension.dylib' (no such file)",
+      "loadWithoutAllow": "ERR_INVALID_STATE extension loading is not allowed",
+      "functionMethod": "function",
+      "aggregateMethod": "function",
+      "userFunction": 0.5,
+      "walMode": "wal"
+    }
+  },
+  "segmentation": [
+    "开发 | 端 | 口 | 固定 | 为 | 3100 | 端 | 口 | 被 | 占用 | 时 | 直接 | 报 | 错",
+    "上下文 | 压缩 | 在 | 用到 | 窗口 | 的 | 80 | 时 | 触发",
+    "本地 | bob | api | 服务 | 端 | 登录 | 后 | 返回 | access_token",
+    "中文 | 全文 | 检索 | 不能 | 直接 | 用 | unicode61 | 分词 | 器",
+    "推荐 | 模型 | 列表 | 要 | 读 | 取 | 最新 | 的 | gpt | claude | kimi | 模型",
+    "生 | 图 | 工具 | 的 | file_name | 最长 | 64 | 个 | 字符",
+    "启动 | 开发 | 版 | 桌面 | 应用 | 时 | 必须 | 设置 | 独立 | 的 | dsh_home",
+    "用户 | 决定 | 暂时 | 不 | 给 | 1m | 上下文 | 的 | 模型 | 加 | 压缩 | 上限",
+    "默认 | 使用 | 分组 | 名为 | auto | 的 | api | 密 | 钥",
+    "不要 | 按 | 进程 | 名 | 结束 | 进程 | 只 | 按 | 记录 | 的 | pid | 结束"
+  ],
+  "eval": {
+    "S1 unicode61 原文": {
+      "all": {
+        "n": 43,
+        "hit1": 13,
+        "hit3": 14,
+        "mrr": 0.314
+      },
+      "byKind": {
+        "K2": {
+          "n": 10,
+          "hit1": 2,
+          "hit3": 2,
+          "mrr": 0.2
+        },
+        "K3": {
+          "n": 8,
+          "hit1": 1,
+          "hit3": 1,
+          "mrr": 0.125
+        },
+        "ID": {
+          "n": 9,
+          "hit1": 9,
+          "hit3": 9,
+          "mrr": 1
+        },
+        "S": {
+          "n": 9,
+          "hit1": 1,
+          "hit3": 2,
+          "mrr": 0.167
+        },
+        "P": {
+          "n": 7,
+          "hit1": 0,
+          "hit3": 0,
+          "mrr": 0
+        }
+      },
+      "misses": [
+        "K2 登录 → []",
+        "K2 缓存 → []",
+        "K2 遥测 → []",
+        "K2 额度 → []",
+        "K2 截图 → []",
+        "K2 压缩 → []",
+        "K2 部署 → []",
+        "K2 验证 → []",
+        "K3 上下文窗口 → []",
+        "K3 文件名 → []",
+        "K3 验证码 → []",
+        "K3 数据库 → []",
+        "K3 模型列表 → []",
+        "K3 工作区 → []",
+        "K3 工具链 → []",
+        "S 开发服务器用哪个端口 → []",
+        "S 怎么结束卡住的进程 → []",
+        "S 上下文用到多少时会触发压缩 → []",
+        "S 提交信息用什么格式 → []",
+        "S 中文搜索为什么搜不到 → []",
+        "S 用户喜欢用什么语言回复 → []",
+        "S 下载的文件能直接运行吗 → []",
+        "P 上线 → []",
+        "P 杀进程 → []",
+        "P 费用 → []",
+        "P 隐私 → []",
+        "P 埋点 → []",
+        "P kill process by name → [m30,m06]",
+        "P 图片保存在哪个目录 → []"
+      ]
+    },
+    "S2 Segmenter 预分词": {
+      "all": {
+        "n": 43,
+        "hit1": 26,
+        "hit3": 30,
+        "mrr": 0.654
+      },
+      "byKind": {
+        "K2": {
+          "n": 10,
+          "hit1": 5,
+          "hit3": 5,
+          "mrr": 0.5
+        },
+        "K3": {
+          "n": 8,
+          "hit1": 5,
+          "hit3": 7,
+          "mrr": 0.76
+        },
+        "ID": {
+          "n": 9,
+          "hit1": 9,
+          "hit3": 9,
+          "mrr": 1
+        },
+        "S": {
+          "n": 9,
+          "hit1": 7,
+          "hit3": 8,
+          "mrr": 0.837
+        },
+        "P": {
+          "n": 7,
+          "hit1": 0,
+          "hit3": 1,
+          "mrr": 0.071
+        }
+      },
+      "misses": [
+        "K2 端口 → []",
+        "K2 缓存 → []",
+        "K2 额度 → []",
+        "K2 截图 → []",
+        "K2 密钥 → []",
+        "K3 文件名 → [m35,m34,m23]",
+        "S 开发服务器用哪个端口 → [m33,m29,m39]",
+        "P 上线 → []",
+        "P 费用 → []",
+        "P 隐私 → []",
+        "P 埋点 → []",
+        "P kill process by name → [m30,m06]",
+        "P 图片保存在哪个目录 → [m28,m37,m23]"
+      ]
+    },
+    "S2b Segmenter+单字短语": {
+      "all": {
+        "n": 43,
+        "hit1": 32,
+        "hit3": 36,
+        "mrr": 0.789
+      },
+      "byKind": {
+        "K2": {
+          "n": 10,
+          "hit1": 10,
+          "hit3": 10,
+          "mrr": 1
+        },
+        "K3": {
+          "n": 8,
+          "hit1": 5,
+          "hit3": 7,
+          "mrr": 0.76
+        },
+        "ID": {
+          "n": 9,
+          "hit1": 9,
+          "hit3": 9,
+          "mrr": 1
+        },
+        "S": {
+          "n": 9,
+          "hit1": 8,
+          "hit3": 9,
+          "mrr": 0.926
+        },
+        "P": {
+          "n": 7,
+          "hit1": 0,
+          "hit3": 1,
+          "mrr": 0.071
+        }
+      },
+      "misses": [
+        "K3 文件名 → [m35,m34,m23]",
+        "P 上线 → []",
+        "P 费用 → []",
+        "P 隐私 → []",
+        "P 埋点 → []",
+        "P kill process by name → [m30,m06]",
+        "P 图片保存在哪个目录 → [m28,m37,m23]"
+      ]
+    },
+    "S5b RRF(S2b,S4)": {
+      "all": {
+        "n": 43,
+        "hit1": 34,
+        "hit3": 38,
+        "mrr": 0.829
+      },
+      "byKind": {
+        "K2": {
+          "n": 10,
+          "hit1": 10,
+          "hit3": 10,
+          "mrr": 1
+        },
+        "K3": {
+          "n": 8,
+          "hit1": 6,
+          "hit3": 8,
+          "mrr": 0.875
+        },
+        "ID": {
+          "n": 9,
+          "hit1": 9,
+          "hit3": 9,
+          "mrr": 1
+        },
+        "S": {
+          "n": 9,
+          "hit1": 8,
+          "hit3": 9,
+          "mrr": 0.926
+        },
+        "P": {
+          "n": 7,
+          "hit1": 1,
+          "hit3": 2,
+          "mrr": 0.19
+        }
+      },
+      "misses": [
+        "P 上线 → []",
+        "P 费用 → []",
+        "P 隐私 → []",
+        "P 埋点 → []",
+        "P 图片保存在哪个目录 → [m03,m28,m23]"
+      ]
+    },
+    "S3 二元切分": {
+      "all": {
+        "n": 43,
+        "hit1": 35,
+        "hit3": 37,
+        "mrr": 0.833
+      },
+      "byKind": {
+        "K2": {
+          "n": 10,
+          "hit1": 10,
+          "hit3": 10,
+          "mrr": 1
+        },
+        "K3": {
+          "n": 8,
+          "hit1": 8,
+          "hit3": 8,
+          "mrr": 1
+        },
+        "ID": {
+          "n": 9,
+          "hit1": 9,
+          "hit3": 9,
+          "mrr": 1
+        },
+        "S": {
+          "n": 9,
+          "hit1": 8,
+          "hit3": 9,
+          "mrr": 0.926
+        },
+        "P": {
+          "n": 7,
+          "hit1": 0,
+          "hit3": 1,
+          "mrr": 0.071
+        }
+      },
+      "misses": [
+        "P 上线 → []",
+        "P 费用 → []",
+        "P 隐私 → []",
+        "P 埋点 → []",
+        "P kill process by name → [m06,m30]",
+        "P 图片保存在哪个目录 → [m28,m37,m23]"
+      ]
+    },
+    "S4 trigram+LIKE": {
+      "all": {
+        "n": 43,
+        "hit1": 31,
+        "hit3": 33,
+        "mrr": 0.74
+      },
+      "byKind": {
+        "K2": {
+          "n": 10,
+          "hit1": 5,
+          "hit3": 5,
+          "mrr": 0.5
+        },
+        "K3": {
+          "n": 8,
+          "hit1": 7,
+          "hit3": 8,
+          "mrr": 0.938
+        },
+        "ID": {
+          "n": 9,
+          "hit1": 9,
+          "hit3": 9,
+          "mrr": 1
+        },
+        "S": {
+          "n": 9,
+          "hit1": 8,
+          "hit3": 9,
+          "mrr": 0.926
+        },
+        "P": {
+          "n": 7,
+          "hit1": 2,
+          "hit3": 2,
+          "mrr": 0.286
+        }
+      },
+      "misses": [
+        "K2 端口 → []",
+        "K2 缓存 → []",
+        "K2 额度 → []",
+        "K2 截图 → []",
+        "K2 密钥 → []",
+        "P 上线 → []",
+        "P 费用 → []",
+        "P 隐私 → []",
+        "P 埋点 → []",
+        "P 图片保存在哪个目录 → [m03,m07,m17]"
+      ]
+    },
+    "S5 RRF(S2,S4)": {
+      "all": {
+        "n": 43,
+        "hit1": 29,
+        "hit3": 33,
+        "mrr": 0.713
+      },
+      "byKind": {
+        "K2": {
+          "n": 10,
+          "hit1": 5,
+          "hit3": 5,
+          "mrr": 0.5
+        },
+        "K3": {
+          "n": 8,
+          "hit1": 6,
+          "hit3": 8,
+          "mrr": 0.875
+        },
+        "ID": {
+          "n": 9,
+          "hit1": 9,
+          "hit3": 9,
+          "mrr": 1
+        },
+        "S": {
+          "n": 9,
+          "hit1": 8,
+          "hit3": 9,
+          "mrr": 0.926
+        },
+        "P": {
+          "n": 7,
+          "hit1": 1,
+          "hit3": 2,
+          "mrr": 0.19
+        }
+      },
+      "misses": [
+        "K2 端口 → []",
+        "K2 缓存 → []",
+        "K2 额度 → []",
+        "K2 截图 → []",
+        "K2 密钥 → []",
+        "P 上线 → []",
+        "P 费用 → []",
+        "P 隐私 → []",
+        "P 埋点 → []",
+        "P 图片保存在哪个目录 → [m03,m28,m23]"
+      ]
+    },
+    "S6 RRF(S3,S4)": {
+      "all": {
+        "n": 43,
+        "hit1": 36,
+        "hit3": 38,
+        "mrr": 0.853
+      },
+      "byKind": {
+        "K2": {
+          "n": 10,
+          "hit1": 10,
+          "hit3": 10,
+          "mrr": 1
+        },
+        "K3": {
+          "n": 8,
+          "hit1": 8,
+          "hit3": 8,
+          "mrr": 1
+        },
+        "ID": {
+          "n": 9,
+          "hit1": 9,
+          "hit3": 9,
+          "mrr": 1
+        },
+        "S": {
+          "n": 9,
+          "hit1": 8,
+          "hit3": 9,
+          "mrr": 0.926
+        },
+        "P": {
+          "n": 7,
+          "hit1": 1,
+          "hit3": 2,
+          "mrr": 0.19
+        }
+      },
+      "misses": [
+        "P 上线 → []",
+        "P 费用 → []",
+        "P 隐私 → []",
+        "P 埋点 → []",
+        "P 图片保存在哪个目录 → [m03,m28,m23]"
+      ]
+    }
+  },
+  "scale": {
+    "entries": 10000,
+    "segmentAllMs": 60,
+    "buildAllTablesMs": 230,
+    "dbFileKb": 12404,
+    "latencyMs": {
+      "S2b Segmenter+单字短语": {
+        "p50": 0.23,
+        "p95": 0.72,
+        "max": 0.96
+      },
+      "S3 二元切分": {
+        "p50": 0.22,
+        "p95": 0.69,
+        "max": 1.09
+      },
+      "S4 trigram+LIKE": {
+        "p50": 1.44,
+        "p95": 6.18,
+        "max": 7.1
+      },
+      "S6 RRF(S3,S4)": {
+        "p50": 1.64,
+        "p95": 6.93,
+        "max": 8.24
+      }
+    }
+  },
+  "warnings": []
+}

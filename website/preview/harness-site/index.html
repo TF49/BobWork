@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=Montserrat:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="./site.css">
+<link rel="stylesheet" href="./site.css?v=e70d9dfc">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -79,7 +79,7 @@
         <button class="btn b-pri b-xs arrow" type="button" aria-label="选择下载的系统版本" aria-haspopup="menu" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#cd"/></svg></button>
         <div class="menu" role="menu">
           <a role="menuitem" href="https://github.com/d100000/BobWork/releases/latest" target="_blank" rel="noopener noreferrer">macOS 版<small>Apple 芯片 · DMG</small></a>
-          <a role="menuitem" href="https://github.com/d100000/BobWork/releases/latest" target="_blank" rel="noopener noreferrer">Windows 版<small>x64 · 安装程序</small></a>
+          <span role="menuitem" aria-disabled="true">Windows 版<small>暂未提供</small></span>
           <a role="menuitem" href="https://github.com/d100000/BobWork/releases" target="_blank" rel="noopener noreferrer">全部版本<small>GitHub Releases</small></a>
         </div>
       </div>
@@ -106,7 +106,7 @@
             <button class="btn b-pri b-m arrow" type="button" aria-label="选择下载的系统版本" aria-haspopup="menu" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#cd"/></svg></button>
             <div class="menu" role="menu">
               <a role="menuitem" href="https://github.com/d100000/BobWork/releases/latest" target="_blank" rel="noopener noreferrer">macOS 版<small>Apple 芯片 · DMG</small></a>
-              <a role="menuitem" href="https://github.com/d100000/BobWork/releases/latest" target="_blank" rel="noopener noreferrer">Windows 版<small>x64 · 安装程序</small></a>
+              <span role="menuitem" aria-disabled="true">Windows 版<small>暂未提供</small></span>
               <a role="menuitem" href="https://github.com/d100000/BobWork/releases" target="_blank" rel="noopener noreferrer">全部版本<small>GitHub Releases</small></a>
             </div>
           </div>
@@ -399,9 +399,17 @@
       <div class="jacts rise">
         <a class="btn b-pri b-m" href="https://github.com/d100000/BobWork" target="_blank" rel="noopener noreferrer"><svg class="i" aria-hidden="true"><use href="#gh"/></svg>查看 GitHub</a>
         <a class="btn b-sec b-m" href="https://github.com/d100000/BobWork/tree/main/harness/docs" target="_blank" rel="noopener noreferrer"><svg class="i" aria-hidden="true"><use href="#book"/></svg>开发者文档</a>
-        <a class="btn b-sec b-m" href="https://github.com/d100000/BobWork/blob/main/harness/packages/account/bob-skills/README.zh.md" target="_blank" rel="noopener noreferrer"><svg class="i" aria-hidden="true"><use href="#cube"/></svg>技能投稿</a>
+        <a class="btn b-sec b-m" href="#skill-submission"><svg class="i" aria-hidden="true"><use href="#cube"/></svg>技能投稿</a>
         <a class="btn b-sec b-m" href="https://github.com/d100000/BobWork/issues" target="_blank" rel="noopener noreferrer"><svg class="i" aria-hidden="true"><use href="#msg"/></svg>反馈问题</a>
       </div>
+      <section id="skill-submission" class="submission-guide" tabindex="-1" aria-labelledby="submission-title">
+        <h3 id="submission-title">如何投稿技能</h3>
+        <ol>
+          <li>在支持投稿的 Bob Work 桌面版中登录，依次打开「技能」和「我的技能」。</li>
+          <li>找到自己创建的技能，点击「投稿」，填写标题、简介和分类，然后点击「提交审核」。</li>
+          <li>在「我的投稿」查看审核状态。</li>
+        </ol>
+      </section>
     </section>
   </div>
 </main>
