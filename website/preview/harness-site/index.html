@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bob Work｜登录即用的桌面智能体</title>
+<meta name="claude:search" content="Bob Work 桌面智能体的产品首页，深色背景，蓝色渐变首屏和一个倾斜的应用窗口预览。页面用六段循环动画介绍技能、生图编排、长期记忆、文件交付、定时任务和用量花费，并提供下载按钮、源码运行命令和技能生态入口。类似 AI 桌面应用的落地页、产品官网。">
+<meta name="description" content="Bob Work 是 Bob API 的官方桌面智能体，基于开源的 DeepSeek Harness 构建。登录账号即可使用账号下的模型，支持技能、生图编排、长期记忆、定时任务和用量管理。">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=Montserrat:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="./site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="bwt" x1="0" y1="0" x2="96" y2="96" gradientUnits="userSpaceOnUse"><stop stop-color="#4FA0FF"/><stop offset=".5" stop-color="#1D63F0"/><stop offset="1" stop-color="#0B34B4"/></linearGradient>
+    <radialGradient id="bwg" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(21.12 11.52) scale(81.6)"><stop stop-color="#fff" stop-opacity=".32"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="bwc" x1="8" y1="0" x2="15.2" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#63E6FF"/><stop offset="1" stop-color="#34C4FF"/></linearGradient>
+    <linearGradient id="spk" x1="2" y1="22" x2="22" y2="2" gradientUnits="userSpaceOnUse"><stop stop-color="#D2E0FF" stop-opacity=".6"/><stop offset="1" stop-color="#A6C2FF" stop-opacity=".38"/></linearGradient>
+  </defs>
+  <symbol id="bob" viewBox="0 0 96 96"><rect width="96" height="96" rx="21.5" fill="url(#bwt)"/><rect width="96" height="96" rx="21.5" fill="url(#bwg)"/><g transform="translate(48 48) scale(3.1) translate(-11.75 -12)"><path fill-rule="evenodd" fill="#fff" d="M6.5 3H13.25A4.5 4.5 0 0 1 15.68 11.29A5 5 0 0 1 14 21H6.5A2 2 0 0 1 4.5 19V5A2 2 0 0 1 6.5 3ZM8 5.1H10.9L14 7.5L10.9 9.9H8L11.1 7.5ZM8.45 15H14.75A.45 .45 0 0 1 15.2 15.45V16.55A.45 .45 0 0 1 14.75 17H8.45A.45 .45 0 0 1 8 16.55V15.45A.45 .45 0 0 1 8.45 15Z"/><path fill="url(#bwc)" d="M8.45 15H14.75A.45 .45 0 0 1 15.2 15.45V16.55A.45 .45 0 0 1 14.75 17H8.45A.45 .45 0 0 1 8 16.55V15.45A.45 .45 0 0 1 8.45 15Z"/></g></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path fill="url(#spk)" d="M9 6c1.5 3.8 4.7 7 8.5 8.5C13.7 16 10.5 19.2 9 23 7.5 19.2 4.3 16 .5 14.5 4.3 13 7.5 9.8 9 6Z"/><path fill="url(#spk)" d="M19.5 1c.7 1.8 2.2 3.3 4 4-1.8.7-3.3 2.2-4 4-.7-1.8-2.2-3.3-4-4 1.8-.7 3.3-2.2 4-4Z"/></symbol>
+  <symbol id="dl" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v2.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
+  <symbol id="cd" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="cr" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="gh" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .9a11.1 11.1 0 0 0-3.5 21.64c.55.1.76-.24.76-.53l-.02-2.07c-3.09.68-3.74-1.31-3.74-1.31-.51-1.28-1.24-1.62-1.24-1.62-1.01-.68.08-.67.08-.67 1.11.08 1.7 1.14 1.7 1.14 1 1.7 2.61 1.21 3.24.93.1-.72.39-1.21.7-1.49-2.47-.28-5.07-1.23-5.07-5.49 0-1.22.43-2.21 1.14-2.99-.12-.28-.49-1.42.11-2.94 0 0 .94-.3 3.05 1.14a10.6 10.6 0 0 1 5.56 0c2.11-1.44 3.04-1.14 3.04-1.14.61 1.52.23 2.66.12 2.94.71.78 1.14 1.77 1.14 2.99 0 4.26-2.61 5.2-5.09 5.48.4.35.76 1.03.76 2.07l-.02 3.03c0 .3.2.64.77.53A11.1 11.1 0 0 0 12 .9Z"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M12 20h8M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 10 9-5m-9 5L3 7m9 5v10"/></symbol>
+  <symbol id="clk" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="cht" viewBox="0 0 24 24"><path d="M4 20V10m6 10V4m6 16v-7m4 7H3"/></symbol>
+  <symbol id="srch" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="sort" viewBox="0 0 24 24"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/></symbol>
+  <symbol id="fadd" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm9 3v6m-3-3h6"/></symbol>
+  <symbol id="fld" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+  <symbol id="fop" viewBox="0 0 24 24"><path d="M3 18V7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v1M3 18l3-7h15l-3 7Z"/></symbol>
+  <symbol id="side" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+  <symbol id="shd" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Zm0 16a2 2 0 0 1 2-2h13v2"/></symbol>
+  <symbol id="msg" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z"/></symbol>
+  <symbol id="glb" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="bell" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Zm4 11a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="img" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></symbol>
+  <symbol id="doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Zm0 0v5h5M9 13h6m-6 4h6"/></symbol>
+  <symbol id="tbl" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></symbol>
+  <symbol id="mou" viewBox="0 0 24 24"><path d="m5 3 14 7-6 2-2 6Z"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></symbol>
+  <symbol id="slash" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m14 7-4 10"/></symbol>
+  <symbol id="bm" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"/></symbol>
+  <symbol id="spk2" viewBox="0 0 24 24"><path d="M12 3c.8 3.6 2.4 5.2 6 6-3.6.8-5.2 2.4-6 6-.8-3.6-2.4-5.2-6-6 3.6-.8 5.2-2.4 6-6Zm6 11c.4 1.7 1.1 2.5 3 3-1.9.5-2.6 1.3-3 3-.4-1.7-1.1-2.5-3-3 1.9-.5 2.6-1.3 3-3Z"/></symbol>
+  <symbol id="warn" viewBox="0 0 24 24"><path d="M12 4 2.5 20h19Zm0 6v4m0 3v.5"/></symbol>
+  <symbol id="cpy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
+  <symbol id="pa" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></symbol>
+  <symbol id="pl" viewBox="0 0 24 24"><path d="M7 4.5v15L19 12Z"/></symbol>
+  <symbol id="rst" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></symbol>
+  <symbol id="hp" viewBox="0 0 64 60"><path d="M10 38v-6a22 22 0 0 1 44 0v6" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><rect x="4" y="33" width="14" height="23" rx="6" fill="currentColor"/><rect x="46" y="33" width="14" height="23" rx="6" fill="currentColor"/><rect x="9" y="38" width="4" height="13" rx="2" fill="rgba(0,0,0,.18)"/><rect x="51" y="38" width="4" height="13" rx="2" fill="rgba(0,0,0,.18)"/></symbol>
+</svg>
+
+<a class="skip" href="#main">跳到正文</a>
+
+<div class="hdr-wrap" id="hdr">
+  <header class="hdr">
+    <a class="logo" href="#top" aria-label="Bob Work 首页">
+      <svg class="mark" aria-hidden="true"><use href="#bob"/></svg>
+      <span class="word">Bob</span><span class="chip">WORK</span>
+      <span class="pv" title="Bob Work 预览版"><span>预览版</span></span>
+    </a>
+    <nav class="seg" aria-label="页面导航"><a href="#caps">能力</a><a href="#dev">开发者</a></nav>
+    <div class="acts">
+      <a class="btn b-sec b-xs" href="https://github.com/d100000/BobWork" target="_blank" rel="noopener noreferrer"><svg class="i" aria-hidden="true"><use href="#gh"/></svg>GitHub</a>
+      <div class="split" data-split>
+        <a class="btn b-pri b-xs" href="https://github.com/d100000/BobWork/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="i" aria-hidden="true"><use href="#dl"/></svg>下载</a>
+        <button class="btn b-pri b-xs arrow" type="button" aria-label="选择下载的系统版本" aria-haspopup="menu" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#cd"/></svg></button>
+        <div class="menu" role="menu">
+          <a role="menuitem" href="https://github.com/d100000/BobWork/releases/latest" target="_blank" rel="noopener noreferrer">macOS 版<small>Apple 芯片 · DMG</small></a>
+          <a role="menuitem" href="https://github.com/d100000/BobWork/releases/latest" target="_blank" rel="noopener noreferrer">Windows 版<small>x64 · 安装程序</small></a>
+          <a role="menuitem" href="https://github.com/d100000/BobWork/releases" target="_blank" rel="noopener noreferrer">全部版本<small>GitHub Releases</small></a>
+        </div>
+      </div>
+    </div>
+  </header>
+</div>
+
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="hero-bg" aria-hidden="true"><canvas id="sky"></canvas></div>
+    <div class="wrap hero-in">
+      <div class="hero-copy">
+        <div class="hero-head enter" style="--y:24px;--b:10px;animation-duration:.9s">
+          <span class="badge"><svg aria-hidden="true"><use href="#spark"/></svg>预览版</span>
+          <h1 id="hero-title"><span class="lat">Bob Work</span><br>登录账号，开箱即用</h1>
+        </div>
+        <div class="sub enter" style="--y:20px;--b:8px;animation-delay:.15s">
+          <p>无论处理日常工作、编写代码，还是生成成套图片、安排定时任务，都可以从这里开始。</p>
+          <p>Bob Work 是 Bob API 的官方桌面智能体，登录即可使用账号下的模型，无需配置地址和 Key。</p>
+        </div>
+        <div class="enter" style="--y:16px;animation-duration:.7s;animation-delay:.3s;position:relative;z-index:20;margin-top:8px">
+          <div class="split" data-split>
+            <a class="btn b-pri b-m" href="https://github.com/d100000/BobWork/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="i" aria-hidden="true"><use href="#dl"/></svg>下载 macOS 版</a>
+            <button class="btn b-pri b-m arrow" type="button" aria-label="选择下载的系统版本" aria-haspopup="menu" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#cd"/></svg></button>
+            <div class="menu" role="menu">
+              <a role="menuitem" href="https://github.com/d100000/BobWork/releases/latest" target="_blank" rel="noopener noreferrer">macOS 版<small>Apple 芯片 · DMG</small></a>
+              <a role="menuitem" href="https://github.com/d100000/BobWork/releases/latest" target="_blank" rel="noopener noreferrer">Windows 版<small>x64 · 安装程序</small></a>
+              <a role="menuitem" href="https://github.com/d100000/BobWork/releases" target="_blank" rel="noopener noreferrer">全部版本<small>GitHub Releases</small></a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="shotwrap">
+        <div class="surface" id="surface">
+          <div class="scaler shot" data-w="1020" role="img" aria-label="Bob Work 会话界面预览：左侧是带账号余额的侧栏，用户询问“可以介绍一下自己吗？”，Bob Work 介绍自身和五类工作能力，输入框在底部。">
+            <div class="stage win" aria-hidden="true">
+              <aside class="side">
+                <div class="tl"><span><i></i><i></i><i></i></span><svg class="i"><use href="#side"/></svg></div>
+                <div class="slogo"><svg class="mark"><use href="#bob"/></svg><span class="word">Bob</span><span class="chip">WORK</span></div>
+                <div class="nav">
+                  <div class="newc"><svg class="i"><use href="#pen"/></svg>新会话</div>
+                  <div class="it"><svg class="i"><use href="#cube"/></svg>技能</div>
+                  <div class="it"><svg class="i"><use href="#clk"/></svg>自动化任务</div>
+                  <div class="it"><svg class="i"><use href="#cht"/></svg>用量</div>
+                  <div class="ws"><span>工作区</span><span><svg class="i"><use href="#srch"/></svg><svg class="i"><use href="#sort"/></svg><svg class="i"><use href="#fadd"/></svg></span></div>
+                  <div class="it"><svg class="i open"><use href="#fop"/></svg>默认工作区</div>
+                  <div class="sess cur">认识 Bob Work</div>
+                  <div class="sess">为「云杉」耳机做 4 张海报</div>
+                  <div class="sess">整理本周客户反馈</div>
+                  <div class="sess">核对 11 月 API 账单</div>
+                  <div class="it" style="height:37px"><svg class="i"><use href="#fld"/></svg>品牌设计项目</div>
+                  <div class="it" style="height:37px"><svg class="i"><use href="#fld"/></svg>数据分析项目</div>
+                </div>
+                <div class="acct"><span class="av"><svg class="mark"><use href="#bob"/></svg></span>Bob 用户<span class="bal">余额 ¥128.40</span></div>
+              </aside>
+              <div class="mainw">
+                <div class="mhead"><span>认识 Bob Work</span><svg class="i"><use href="#side"/></svg></div>
+                <div class="chat">
+                  <div class="bub">可以介绍一下自己吗？</div>
+                  <div class="thought">已思考<svg class="i"><use href="#cr"/></svg></div>
+                  <div class="ans">
+                    <p>我是 Bob Work，Bob API 的官方桌面智能体，基于开源的 DeepSeek Harness 构建。登录 Bob API 账号后，账号下的模型都能直接使用，不用填写地址和 Key。</p>
+                    <p>我可以帮你：</p>
+                    <ol>
+                      <li><strong>辅助日常工作</strong> —— 整理资料、分析表格、撰写文档、制作汇报。</li>
+                      <li><strong>写代码、改仓库</strong> —— 理解项目、修复问题、开发功能、运行测试。</li>
+                      <li><strong>生成和编排图片</strong> —— 成套海报、风格一致的系列图，按参考图连续修改。</li>
+                      <li><strong>记住你的项目</strong> —— 偏好、约定和决定存进本机记忆，下次对话直接用上。</li>
+                      <li><strong>按计划执行任务</strong> —— 定时运行，把结果推送到企业微信、飞书或钉钉。</li>
+                    </ol>
+                    <p>更多事情，都可以交给我。</p>
+                  </div>
+                </div>
+                <div class="comp">
+                  <div class="phd">描述你想完成的工作，/调用技能，@文件或对话</div>
+                  <div class="bar">
+                    <span><span class="circ"><svg class="i"><use href="#plus"/></svg></span><svg class="i" style="width:13px;height:13px"><use href="#shd"/></svg>工作区内修改<svg class="i" style="width:11px;height:11px"><use href="#cd"/></svg></span>
+                    <span><span class="mdl">deepseek-v3.2<small>High</small></span><svg class="i" style="width:11px;height:11px"><use href="#cd"/></svg><span class="sendb"><svg class="i"><use href="#up"/></svg></span></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="caps wrap" id="caps" aria-labelledby="caps-title">
+    <div class="h2c rise"><h2 class="h2" id="caps-title">从一句交代，到一份交付</h2></div>
+    <div class="grid2">
+
+      <article class="card rise">
+        <div class="copy"><h3>一切皆技能</h3><p>在技能广场安装官方和社区技能，或用 /save-skill 把做完的任务存成技能，下次一句话复用。</p></div>
+        <div class="media scaler" style="--h:353" data-w="470" data-d="20" data-p="14">
+          <button class="pause" type="button" aria-label="暂停动画"><svg class="i pa"><use href="#pa"/></svg><svg class="i pl"><use href="#pl"/></svg></button>
+          <div class="stage s1" role="img" aria-label="动画：用户输入 /save-skill，Bob Work 读取会话、写入技能文件并安装；技能面板出现新的“周报整理”，在新会话里输入 /week 即可调用。">
+            <div class="ab cv k fo" data-t="0" data-u="3.1">
+              <div class="mode"><svg class="i"><use href="#fop"/></svg>默认工作区<svg class="i" style="width:11px"><use href="#cd"/></svg></div>
+              <div class="box">
+                <div class="pr"><span data-type="0.4,2.3">/save-skill 把刚才的周报流程存成技能</span></div>
+                <div class="tb"><span class="att"><svg class="i"><use href="#plus"/></svg></span><span class="snd" data-t="2.6" data-u="3.1"><svg class="i"><use href="#up"/></svg></span></div>
+              </div>
+            </div>
+            <div class="ab cht fl-col k" data-t="3.1" data-u="9.2">
+              <div class="bub">/save-skill 把刚才的周报流程存成技能</div>
+              <div class="ph" style="margin-top:8px"><span class="k fo" data-t="3.3" data-u="6.7"><span class="shine">Bob 工作中</span><svg class="i"><use href="#cr"/></svg></span><span class="k fo" data-t="6.7">用时 1分12秒<svg class="i"><use href="#cr"/></svg></span></div>
+              <div class="rows col" data-t="3.3" data-u="6.7">
+                <div class="tr k" data-t="3.5"><b>加载技能</b><i></i><span>skill-creator</span></div>
+                <div class="tr k" data-t="3.8"><b>读取</b><i></i><span>会话记录 · 第 1–6 轮</span></div>
+                <div class="tr k" data-t="4.1"><b class="gy">思考</b><i></i><span style="color:#8d919b">提炼出 4 个可复用步骤：收集记录、汇总进展、生成表格、导出 docx</span></div>
+                <div class="tr k" data-t="4.5"><b>写入</b><i></i><span>skills/weekly-report/SKILL.md</span><em><u>+64</u><s>−0</s></em></div>
+                <div class="tr k" data-t="4.9"><b>写入</b><i></i><span>skills/weekly-report/template.md</span><em><u>+38</u><s>−0</s></em></div>
+                <div class="tr k" data-t="5.3"><b class="bl">工具调用</b><i></i><span>bob_skills · install</span></div>
+                <div class="tr k" data-t="5.7"><b>运行命令</b><i></i><span>校验技能格式</span></div>
+              </div>
+              <p class="done k" data-t="7.0" style="margin-top:4px">技能「周报整理」已保存到我的技能，之后输入 /weekly-report 就能调用。</p>
+            </div>
+            <div class="ab mgr k fr" data-t="9.2">
+              <div class="mh">技能<small>技能广场</small></div>
+              <div class="lv">
+                <div class="trk" data-t="10.6">
+                  <div class="gl">官方</div>
+                  <div class="prow"><span class="well"><svg class="i"><use href="#img"/></svg></span><div><div class="nm">图片生成<small class="g">内置</small></div><div class="ds">成套海报、系列图与改图</div></div></div>
+                  <div class="prow"><span class="well"><svg class="i"><use href="#doc"/></svg></span><div><div class="nm">文档处理</div><div class="ds">Word、PDF 的读取与排版</div></div></div>
+                  <div class="prow"><span class="well"><svg class="i"><use href="#tbl"/></svg></span><div><div class="nm">表格分析</div><div class="ds">清洗、透视与图表</div></div></div>
+                  <div class="prow"><span class="well"><svg class="i"><use href="#glb"/></svg></span><div><div class="nm">网页搜索</div><div class="ds">多引擎检索并给出来源</div></div></div>
+                  <div class="prow"><span class="well"><svg class="i"><use href="#mou"/></svg></span><div><div class="nm">浏览器操作<small>实验性</small></div><div class="ds">打开网页、点击与填写</div></div></div>
+                  <div class="prow"><span class="well"><svg class="i"><use href="#mic"/></svg></span><div><div class="nm">会议纪要</div><div class="ds">从录音或笔记整理要点</div></div></div>
+                  <div class="prow"><span class="well"><svg class="i"><use href="#code"/></svg></span><div><div class="nm">代码审查</div><div class="ds">逐项检查改动与风险</div></div></div>
+                  <div class="gl">我的技能</div>
+                  <div class="prow nw" data-t="11.5"><span class="well"><svg class="i"><use href="#bm"/></svg></span><div><div class="nm">周报整理<small>新</small></div><div class="ds">/weekly-report · 刚刚保存</div></div><span class="tg" data-t="11.9"><i></i></span></div>
+                </div>
+              </div>
+            </div>
+            <div class="ab sl k fs" data-t="13.0">
+              <div class="t">新会话</div>
+              <div class="in"><span data-type="13.5,14.3">/week</span></div>
+              <div class="op k fo" data-t="14.4"><svg class="i"><use href="#slash"/></svg><span><b>/weekly-report</b><small>周报整理 · 我的技能</small></span></div>
+              <div class="op k fo" data-t="14.6"><svg class="i"><use href="#slash"/></svg><span><b>/web-search</b><small>网页搜索 · 官方</small></span></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="card rise">
+        <div class="copy"><h3>生图编排</h3><p>一句话做出成套海报、风格一致的系列图：先定一张基准图，再以它为参考并行生成其余各张，还能按参考图连续修改。</p></div>
+        <div class="media scaler" style="--h:353" data-w="470" data-d="18" data-p="9.5">
+          <button class="pause" type="button" aria-label="暂停动画"><svg class="i pa"><use href="#pa"/></svg><svg class="i pl"><use href="#pl"/></svg></button>
+          <div class="stage s2" role="img" aria-label="动画：用户要求为“云杉”耳机做 4 张风格统一的海报。Bob Work 先生成基准图，再以它为参考同时生成其余 3 张；随后按要求把第 3 张改成夜景。">
+            <div class="ab cht fl-col">
+              <div class="bub k" data-t="0.2">为新品「云杉」耳机做 4 张社媒海报，风格统一</div>
+              <div class="ph k fo" data-t="0.8" style="margin-top:6px"><span class="k fo" data-t="0.8" data-u="8.0"><span class="shine">Bob 工作中</span><svg class="i"><use href="#cr"/></svg></span><span class="k fo" data-t="8.0">用时 48 秒<svg class="i"><use href="#cr"/></svg></span></div>
+              <div class="rows col" data-t="0.9" data-u="8.0">
+                <div class="tr k" data-t="1.1"><b>加载技能</b><i></i><span>image-generation</span></div>
+                <div class="tr k" data-t="1.6"><b class="bl">生成图片</b><i></i><span>基准图 · poster-01 · 1080×1350</span></div>
+                <div class="tr k" data-t="4.2"><b class="bl">生成图片</b><i></i><span>3 张并行 · 参考 poster-01.png</span></div>
+              </div>
+              <div class="tiles">
+                <div class="tile k fo" data-t="1.8"><div class="pf"><div class="shim">生成中</div><div class="art a1" data-t="3.6"><span class="sun"></span><svg viewBox="0 0 64 60"><use href="#hp"/></svg><div class="tx"><small>SPRUCE</small><b>云杉</b><i>安静，是一种力量</i></div></div></div><small><span>poster-01.png</span></small></div>
+                <div class="tile k fo" data-t="4.4"><div class="pf"><div class="shim">生成中</div><div class="art a2" data-t="6.2"><span class="sun"></span><svg viewBox="0 0 64 60"><use href="#hp"/></svg><div class="tx"><small>SPRUCE</small><b>云杉</b><i>雾里也听得清</i></div></div></div><small><span>poster-02.png</span></small></div>
+                <div class="tile k fo" data-t="4.4"><div class="pf"><div class="shim">生成中</div><div class="art a3" data-t="6.7" data-u="11.0"><span class="sun"></span><svg viewBox="0 0 64 60"><use href="#hp"/></svg><div class="tx"><small>SPRUCE</small><b>云杉</b><i>把清晨戴在耳边</i></div></div><div class="art a5" data-t="13.0"><span class="sun"></span><svg viewBox="0 0 64 60"><use href="#hp"/></svg><div class="tx"><small>SPRUCE</small><b>云杉</b><i>夜深，声音更近</i></div></div></div><small><span class="k fo" data-t="0" data-u="13.0">poster-03.png</span><span class="k fo" data-t="13.0" style="color:#9db8f2">poster-03-v2.png</span></small></div>
+                <div class="tile k fo" data-t="4.4"><div class="pf"><div class="shim">生成中</div><div class="art a4" data-t="7.1"><span class="sun"></span><svg viewBox="0 0 64 60"><use href="#hp"/></svg><div class="tx"><small>SPRUCE</small><b>云杉</b><i>通勤路上的独处</i></div></div></div><small><span>poster-04.png</span></small></div>
+              </div>
+              <p class="done k col dn" data-t="8.3" data-u="10.2">4 张海报已保存到 generated-images/，字体、构图和产品造型保持一致。</p>
+              <div class="bub k col q2" data-t="10.2" style="font-size:12.6px">把第 3 张换成夜景，其余不变</div>
+              <p class="done k col dn" data-t="13.4">已以 poster-03.png 为参考修改，另存为 poster-03-v2.png。</p>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="card rise">
+        <div class="copy"><h3>长期记忆</h3><p>偏好、约定和做过的决定，按项目以 Markdown 文件保存在本机。每次对话开始前自动读到，不用反复交代。</p></div>
+        <div class="media scaler" style="--h:294" data-w="470" data-d="16" data-p="10">
+          <button class="pause" type="button" aria-label="暂停动画"><svg class="i pa"><use href="#pa"/></svg><svg class="i pl"><use href="#pl"/></svg></button>
+          <div class="stage s3" role="img" aria-label="动画：周一用户说明周报格式，Bob Work 存为一条偏好记忆，后台回顾又补充一条事实；周四在新会话里只说“生成本周周报”，Bob Work 检索记忆后按原来的格式和命名交付。">
+            <div class="ab ga k fo" data-t="0" data-u="6.2">
+              <div class="when"><i></i>周一 · 季度复盘</div>
+              <div class="bub k" data-t="0.3">以后周报都用表格，金额保留两位小数</div>
+              <div class="tr k" data-t="1.3" style="margin-top:6px"><b class="bl">保存记忆</b><i></i><span>偏好 · 周报格式</span></div>
+              <p class="done k" data-t="2.0">好的，已经记下：周报用表格，金额保留两位小数。</p>
+              <div class="rev k" data-t="3.8"><svg class="i"><use href="#spk2"/></svg>后台回顾本轮对话，新增 1 条记忆</div>
+            </div>
+            <div class="ab gb k fo" data-t="6.4">
+              <div class="when"><i style="background:#7fd3a0"></i>周四 · 新会话</div>
+              <div class="bub k" data-t="6.7">生成本周周报</div>
+              <div class="tr k" data-t="7.4" style="margin-top:6px"><b>读取记忆索引</b><i></i><span>6 条</span></div>
+              <div class="tr k" data-t="7.9"><b class="bl">检索记忆</b><i></i><span>周报 格式 命名</span></div>
+              <p class="done k" data-t="8.8">已按你的习惯用表格整理，金额保留两位小数，保存为 2026-12-11-周报.docx。</p>
+              <div class="minif k" data-t="9.4"><span class="fi w">W</span><span><b>2026-12-11-周报.docx</b><small>Word 文档</small></span></div>
+            </div>
+            <div class="ab mem">
+              <div class="mh">记忆<small><span class="k fo" data-t="0" data-u="1.6">4 条</span><span class="k fo" data-t="1.6" data-u="4.0">5 条</span><span class="k fo" data-t="4.0">6 条</span></small></div>
+              <div class="lo">当前项目 · 仅保存在本机</div>
+              <div class="mi col nw" data-t="1.6"><div class="tp"><em class="kp">偏好</em>周报格式</div><p>用表格；金额保留两位小数</p><div class="og">Bob 保存 · 周一</div></div>
+              <div class="mi col nw" data-t="4.0"><div class="tp"><em class="kf">事实</em>重点客户</div><p>A 类客户 12 家，名单在 crm/a-list.csv</p><div class="og">后台回顾 · 周一</div></div>
+              <div class="mi hit" data-t="7.9" data-u="11.5"><div class="tp"><em class="kc">约定</em>文件命名</div><p>日期在前，例如 2026-12-04-周报.docx</p><div class="og">你添加 · 11-28</div></div>
+              <div class="mi"><div class="tp"><em class="kd">决定</em>收入口径</div><p>按到账日统计，不按开票日</p><div class="og">Bob 保存 · 11-26</div></div>
+              <div class="mi"><div class="tp"><em class="kf">事实</em>销售数据</div><p>在 data/sales.xlsx，每周一更新</p><div class="og">后台回顾 · 11-25</div></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="card rise">
+        <div class="copy"><h3>完成各类任务</h3><p>整理文档、分析表格、编写代码，直接预览任务成果；交付后再对照你的要求逐项验收，每一轮改动都能恢复。</p></div>
+        <div class="media scaler" style="--h:294" data-w="470" data-d="17.5" data-p="5">
+          <button class="pause" type="button" aria-label="暂停动画"><svg class="i pa"><use href="#pa"/></svg><svg class="i pl"><use href="#pl"/></svg></button>
+          <div class="stage s4" role="img" aria-label="动画：左侧依次滚过 Word、Excel、图片、网页、代码等交付文件；右侧是第 1 轮改动的代码对比，底部显示交付验收通过。">
+            <div class="ab car">
+              <div class="ftr" id="ftr"></div>
+            </div>
+            <div class="ab dp">
+              <div class="tab"><span>第 1 轮改动<svg class="i"><use href="#x"/></svg></span></div>
+              <div class="dh"><span class="fi t">TS</span>src/format.ts<u>+2</u><s>−1</s><span class="rs">恢复本轮</span></div>
+              <div class="db">
+                <div class="hk">@@ -12,3 +12,4 @@</div>
+                <div class="ln"><span>12</span><span>12</span><b> </b>export function money(v: number) {</div>
+                <div class="ln dl"><span>13</span><span></span><b>−</b>  return String(v);</div>
+                <div class="ln ad"><span></span><span>13</span><b>+</b>  const n = Number(v) || 0;</div>
+                <div class="ln ad"><span></span><span>14</span><b>+</b>  return n.toFixed(2);</div>
+                <div class="ln"><span>14</span><span>15</span><b> </b>}</div>
+              </div>
+              <div class="acc"><svg class="i"><use href="#ok"/></svg>交付验收：3 项要求均已满足<small>查看依据</small></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="card rise">
+        <div class="copy"><h3>适应你的工作方式</h3><p>随时发起任务，让重复工作按计划执行。结果推送到企业微信、飞书或钉钉群，离开电脑也不会错过。</p></div>
+        <div class="media scaler" style="--h:294" data-w="470" data-d="12.5" data-p="8.4">
+          <button class="pause" type="button" aria-label="暂停动画"><svg class="i pa"><use href="#pa"/></svg><svg class="i pl"><use href="#pl"/></svg></button>
+          <div class="stage s5" role="img" aria-label="动画：用户要求每周五 17:00 生成周报并发到钉钉群，Bob Work 调用 schedule_create 创建“项目周报”定时任务；随后右上角弹出群机器人发来的周报完成通知。">
+            <div class="ab cht fl-col">
+              <div class="bub k" data-t="0.2">每周五 17:00（北京时间），整理本周项目记录，生成周报，发到钉钉群。</div>
+              <div class="ph k fo" data-t="0.7" style="margin-top:6px"><span class="k fo" data-t="0.7" data-u="3.8"><span class="shine">Bob 工作中</span><svg class="i"><use href="#cd"/></svg></span><span class="k fo" data-t="3.8">已完成工作<svg class="i"><use href="#cr"/></svg></span></div>
+              <div class="tool col" data-t="1.0" data-u="4.4">
+                <div class="trh"><svg class="i"><use href="#cd"/></svg>创建定时任务<span>整理本周项目记录，生成周报。</span></div>
+                <div class="code"><div class="lb"><span>输入</span><span>schedule_create</span></div>{
+  <span class="p">"title"</span>: <span class="s">"项目周报"</span>,
+  <span class="p">"prompt"</span>: <span class="s">"整理本周项目记录，生成周报。"</span>,
+  <span class="p">"rrule"</span>: <span class="s">"FREQ=WEEKLY;BYDAY=FR;BYHOUR=17;BYMINUTE=0"</span>
+}</div>
+              </div>
+              <div class="k" data-t="4.8">
+                <p class="done">已创建「项目周报」，每周五 17:00（北京时间）触发，结果会推送到钉钉群。</p>
+                <div class="task"><span class="cw"><svg class="i"><use href="#clk"/></svg></span><span><b>项目周报</b><small>每周五 17:00（UTC+08:00 · 中国标准时间）· 推送到钉钉群</small></span><span class="op">打开</span></div>
+              </div>
+            </div>
+            <div class="ab toast k fd" data-t="6.6">
+              <div class="hd"><span class="ic"><svg class="i"><use href="#bell"/></svg></span>钉钉群机器人<time>周五 17:03</time></div>
+              <b>项目周报 · 已完成</b>
+              <p>本周完成 12 项、延期 2 项，周报已保存为 2026-12-11-周报.docx。</p>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="card rise">
+        <div class="copy"><h3>花费心中有数</h3><p>余额、每日用量和每个任务的花费随时可查，记录可导出 CSV。设好单任务和每日上限，快超出时先问你再继续。</p></div>
+        <div class="media scaler" style="--h:294" data-w="470" data-d="13" data-p="8">
+          <button class="pause" type="button" aria-label="暂停动画"><svg class="i pa"><use href="#pa"/></svg><svg class="i pl"><use href="#pl"/></svg></button>
+          <div class="stage s6" role="img" aria-label="动画：用量面板显示余额、今日用量和本月花费，近 14 天的用量柱状图逐根升起，下方列出请求记录；随后弹出“已达到单任务上限”的确认框。">
+            <div class="ab use">
+              <div class="ut"><span class="cur">每日用量</span><span>请求记录</span><span>花费上限</span><span class="ex"><svg class="i"><use href="#dl"/></svg>导出 CSV</span></div>
+              <div class="sts">
+                <div class="st"><small>账户余额</small><b>¥128.40</b></div>
+                <div class="st"><small>今日用量</small><b>4.21<em>万 tokens</em></b></div>
+                <div class="st"><small>本月花费</small><b>¥36.72</b></div>
+              </div>
+              <div class="chart" id="bars"></div>
+              <div class="ax"><span>11-28</span><span>12-04</span><span>今天</span></div>
+              <div class="rq">
+                <div class="r hd"><span>时间</span><span>模型</span><span>用量</span><span>花费</span></div>
+                <div class="r k" data-t="2.4"><span>17:02</span><span>deepseek-v3.2</span><span>18,240</span><span>¥0.21</span></div>
+                <div class="r k" data-t="2.7"><span>16:55</span><span>gpt-image-2 · 4 张</span><span>—</span><span>¥1.20</span></div>
+                <div class="r k" data-t="3.0"><span>16:41</span><span>deepseek-v3.2</span><span>9,412</span><span>¥0.11</span></div>
+                <div class="r k" data-t="3.3"><span>16:20</span><span>glm-4.6</span><span>6,075</span><span>¥0.09</span></div>
+              </div>
+            </div>
+            <div class="ab cap k" data-t="6.0">
+              <b><svg class="i"><use href="#warn"/></svg>已达到单任务上限 ¥5.00</b>
+              <p>「海报设计」已花费 ¥5.02。继续运行会产生新的费用，要继续吗？</p>
+              <div class="bt"><span>停止</span><span class="go" data-t="8.6" data-u="8.9">继续</span></div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
+    <p class="note">以上为界面示意动画，其中的任务、文件和数据都是演示样例。</p>
+  </section>
+
+  <section class="dev wrap" id="dev" aria-labelledby="dev-title">
+    <h2 class="h2 rise" id="dev-title">开发者体验</h2>
+    <div class="dgrid">
+      <div class="dcard rise">
+        <h3>源码安装</h3>
+        <p>获取完整项目源码。准备 Node.js（^24.22.3 或 ≥26.13.1）和 pnpm 11.28.5。</p>
+        <div class="cmd"><code><span>$ </span>git clone https://github.com/d100000/BobWork.git</code><button class="cpy" type="button" data-copy="git clone https://github.com/d100000/BobWork.git">复制</button></div>
+      </div>
+      <div class="dcard rise">
+        <h3>启动桌面端</h3>
+        <p>进入 harness 目录，安装依赖并启动 Bob Work 桌面开发版。</p>
+        <div class="cmd"><code><span>$ </span>cd BobWork/harness &amp;&amp; pnpm install --frozen-lockfile &amp;&amp; pnpm run dev:desktop</code><button class="cpy" type="button" data-copy="cd BobWork/harness &amp;&amp; pnpm install --frozen-lockfile &amp;&amp; pnpm run dev:desktop">复制</button></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="join">
+    <div class="jbg" aria-hidden="true"><div class="jgrid"></div><div class="glow g1"></div><div class="glow g2"></div><div class="glow g3"></div></div>
+    <section class="wrap jin" id="join" aria-labelledby="join-title">
+      <h2 class="h2 rise" id="join-title">加入 <span class="lat">Bob Work</span> 技能生态</h2>
+      <p class="rise">Bob Work 预览版的技能库和内置插件将持续迭代。把你的技能投稿到 Bob API 站点的技能库，签名发布后，就能和更多用户一起使用。</p>
+      <div class="jacts rise">
+        <a class="btn b-pri b-m" href="https://github.com/d100000/BobWork" target="_blank" rel="noopener noreferrer"><svg class="i" aria-hidden="true"><use href="#gh"/></svg>查看 GitHub</a>
+        <a class="btn b-sec b-m" href="https://github.com/d100000/BobWork/tree/main/harness/docs" target="_blank" rel="noopener noreferrer"><svg class="i" aria-hidden="true"><use href="#book"/></svg>开发者文档</a>
+        <a class="btn b-sec b-m" href="https://github.com/d100000/BobWork/blob/main/harness/packages/account/bob-skills/README.zh.md" target="_blank" rel="noopener noreferrer"><svg class="i" aria-hidden="true"><use href="#cube"/></svg>技能投稿</a>
+        <a class="btn b-sec b-m" href="https://github.com/d100000/BobWork/issues" target="_blank" rel="noopener noreferrer"><svg class="i" aria-hidden="true"><use href="#msg"/></svg>反馈问题</a>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="wrap">
+  <div class="fline"></div>
+  <div class="frow">
+    <a class="l" href="https://bob-api.com" target="_blank" rel="noopener noreferrer"><svg class="i" aria-hidden="true"><use href="#glb"/></svg>Bob API 官网</a>
+    <p>开源 · MIT · © 2026 Bob Work</p>
+    <nav aria-label="项目资源"><a href="https://github.com/d100000/BobWork/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT 许可</a><span>·</span><a href="https://github.com/d100000/BobWork/releases" target="_blank" rel="noopener noreferrer">版本发布</a></nav>
+  </div>
+</footer>
+
+<script src="./site.js"></script>
+</body>
+</html>
