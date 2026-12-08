@@ -100,8 +100,8 @@
   });
   motion.addEventListener('change', finish);
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(([entry]) => {
-      onScreen = entry.isIntersecting;
+    new IntersectionObserver(entries => {
+      onScreen = entries[entries.length - 1].isIntersecting;
       if (onScreen) playWhenVisible();
       else finish();
     }).observe(quote);

@@ -138,6 +138,7 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 @media (max-width: 360px) {
   .bw-nav__inner { width: calc(100% - 22px); gap: 6px; }
+  .bw-nav .bw-brand span { display: none; }
   .bw-nav nav { gap: 8px; }
   .bw-tour__views button { font-size: .78rem; padding-inline: 6px; }
   .bw-tour__expand, #tour-play { font-size: .78rem; }
