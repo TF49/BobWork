@@ -6,7 +6,7 @@ const screens = {
     caption: 'Bob Work 桌面客户端 · 技能广场，截图使用内置预览数据。'
   },
   image: {
-    file: './assets/image-edit.webp',
+    file: './assets/image-edit-full.webp',
     title: 'Harness 图像编辑',
     alt: 'Harness 会话根据参考图将窗外改成夜景，保留橘猫和红围巾，并返回 PNG 文件。',
     caption: 'Harness 桌面工作区 · 保留橘猫和窗边构图，将窗外改成夜景。'
@@ -60,7 +60,7 @@ function showShot(event, file, alt, title) {
 openShot.addEventListener('click', event => showShot(event, screen.file, screen.alt, screen.title));
 const heroImage = document.querySelector('.hero-shot img');
 document.querySelectorAll('.hero-shot a').forEach(link => {
-  link.addEventListener('click', event => showShot(event, link.href, heroImage.alt, 'Bob Work · 水彩插画任务'));
+  link.addEventListener('click', event => showShot(event, link.href, heroImage.alt, 'Bob Work · 40 款 Logo 设计'));
 });
 stageImage.addEventListener('click', () => openShot.click());
 viewerImage.addEventListener('load', sizeImage);
