@@ -26,6 +26,12 @@ const repoRoot = path.resolve(__dirname, '..');
 const pkgPath = path.join(repoRoot, 'package.json');
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 
+// This legacy release synchronizer generates TF49/AI-Helper download metadata.
+if (pkg.name === 'bob-work') {
+  console.log('[sync-website] Bob Work 的静态首页由 GitHub Pages 直接发布，跳过版本同步。');
+  process.exit(0);
+}
+
 let targetVersion = process.argv[2] ? process.argv[2].trim().replace(/^v/, '') : pkg.version;
 if (!targetVersion) {
   console.error('[sync-website] 无法获取目标版本号');

@@ -12,7 +12,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-3d8154?style=flat-square" alt="MIT license"></a>
 </p>
 
-<p><a href="#use-cases">Use cases</a> · <a href="#first-task">First task</a> · <a href="#download">Download</a> · <a href="#from-source">Run from source</a> · <a href="./README.md">简体中文</a></p>
+<p><a href="https://d100000.github.io/BobWork/">Website</a> · <a href="#use-cases">Use cases</a> · <a href="#first-task">First task</a> · <a href="#download">Download</a> · <a href="#from-source">Run from source</a> · <a href="./README.md">简体中文</a></p>
 
 </div>
 
