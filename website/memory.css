@@ -1,0 +1,178 @@
+.bw-memory {
+  --memory-ink: #151c31;
+  --memory-muted: #505d75;
+  --memory-blue: #285fe9;
+  --memory-rule: #d6dfed;
+  background: #fff;
+  color: var(--memory-ink);
+  scroll-margin-top: 80px;
+}
+
+.bw-memory__inner {
+  width: min(var(--width, 1160px), calc(100% - clamp(40px, 8vw, 128px)));
+  margin-inline: auto;
+  padding-block: clamp(52px, 7vw, 96px);
+}
+
+.bw-memory__intro, .bw-memory__panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: clamp(30px, 7vw, 100px);
+}
+
+.bw-memory__intro { align-items: end; margin-bottom: clamp(26px, 4vw, 52px); }
+
+.bw-memory__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  color: var(--memory-blue);
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 650;
+}
+
+.bw-memory__status::before {
+  content: '';
+  width: 16px;
+  height: 2px;
+  background: currentColor;
+}
+
+.bw-memory__intro h2 {
+  margin: 0;
+  font-size: clamp(32px, 4.5vw, 62px);
+  font-weight: 650;
+  line-height: 1.13;
+  letter-spacing: -.045em;
+}
+
+.bw-memory__summary, .bw-memory__copy p, .bw-memory__example p {
+  margin: 0;
+  color: var(--memory-muted);
+  line-height: 1.8;
+  font-size: clamp(15px, 1.25vw, 17px);
+}
+
+.bw-memory__tabs {
+  display: flex;
+  gap: clamp(20px, 4vw, 54px);
+  border-bottom: 1px solid var(--memory-rule);
+}
+
+.bw-memory__tabs button {
+  position: relative;
+  background: transparent;
+  border: 0;
+  color: var(--memory-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 12px 0 14px;
+}
+
+.bw-memory__tabs button:hover, .bw-memory__tabs button[aria-selected="true"] { color: var(--memory-blue); }
+.bw-memory__tabs button[aria-selected="true"]::after {
+  content: '';
+  position: absolute;
+  height: 3px;
+  inset: auto 0 -1px;
+  background: currentColor;
+}
+
+.bw-memory__tabs button:focus-visible, .bw-memory__panel:focus-visible {
+  outline: 3px solid var(--memory-blue);
+  outline-offset: 3px;
+}
+
+.bw-memory__panel {
+  align-items: center;
+  padding-block: clamp(22px, 3.1vw, 42px);
+  border-bottom: 1px solid var(--memory-rule);
+}
+
+.bw-memory__copy h3 {
+  margin: 0 0 12px;
+  font-size: clamp(22px, 2.2vw, 31px);
+  font-weight: 630;
+  line-height: 1.35;
+  letter-spacing: -.035em;
+}
+
+.bw-memory__example {
+  margin: 0;
+  min-height: 150px;
+  padding: clamp(18px, 2vw, 30px);
+  background: #eff5ff;
+  border-left: 2px solid #88aafa;
+}
+
+.bw-memory__example figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin-bottom: 16px;
+  font-weight: 650;
+  font-size: 12px;
+  color: #284b8d;
+}
+
+.bw-memory__example figcaption span {
+  border-left: 1px solid #b5c9e8;
+  padding-left: 9px;
+  color: var(--memory-muted);
+  font-weight: 500;
+}
+
+.bw-memory__example blockquote {
+  margin: 0;
+  font-size: clamp(17px, 1.45vw, 21px);
+  line-height: 1.65;
+  font-weight: 550;
+}
+
+.bw-memory__example p { font-size: 14px; }
+.bw-memory__example samp, .bw-memory__change del { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.bw-memory__example samp { color: #20499b; font-size: clamp(16px, 1.5vw, 20px); font-weight: 600; }
+.bw-memory__example > samp, .bw-memory__change { display: flex; margin-top: 10px; }
+.bw-memory__change { align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.bw-memory__change del { color: var(--memory-muted); }
+.bw-memory [hidden] { display: none; }
+
+@media (max-width: 730px) {
+  .bw-memory__intro, .bw-memory__panel { grid-template-columns: 1fr; row-gap: 16px; }
+  .bw-memory__tabs { justify-content: space-between; gap: 8px; }
+  .bw-memory__tabs button { font-size: 14px; }
+  .bw-memory__example { min-height: 0; }
+}
+
+.bw-memory__example blockquote { position: relative; }
+.memory-quote-reveal { position: absolute; inset: 0; pointer-events: none; user-select: none; }
+.is-typing > .memory-quote-text { color: transparent; }
+.is-typing > .memory-quote-reveal::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: .92em;
+  margin-left: 2px;
+  vertical-align: -.08em;
+  background: var(--memory-blue);
+}
+.memory-quote-replay {
+  margin-left: auto;
+  border: 0;
+  padding: 4px 0 4px 8px;
+  background: transparent;
+  color: #20499b;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.memory-quote-replay:hover { text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .memory-quote-replay, .memory-quote-reveal { display: none; }
+  .is-typing > .memory-quote-text { color: inherit; }
+}

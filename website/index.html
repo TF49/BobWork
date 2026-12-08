@@ -4,113 +4,237 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="application-name" content="Bob Work">
-  <meta name="description" content="Bob Work 是连接 Bob API 的开源桌面智能体。选择一个本地文件夹，和 AI 一起读代码、整理会议，将成果写回项目。">
-  <meta name="theme-color" content="#ffffff">
-  <title>Bob Work · 本地项目桌面智能体</title>
+  <meta name="theme-color" content="#101934">
+  <meta name="description" content="Bob Work 是连接 Bob API 的开源桌面智能体。在本地工作区读写文件、编排系列图像、预览交付成果，了解开发版的项目长期记忆。">
+  <title>Bob Work · 项目里的桌面智能体</title>
   <link rel="icon" href="./assets/bob-work.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./home.css">
-  <link rel="stylesheet" href="./gallery.css">
-  <script defer src="./gallery.js"></script>
-  <script defer src="./home.js"></script>
+  <link rel="stylesheet" href="./home.css?v=workspace2">
+  <link rel="stylesheet" href="./memory.css">
+  <link rel="stylesheet" href="./image-studio.css">
+  <script defer src="./home.js?v=workspace2"></script>
+  <script defer src="./memory.js"></script>
+  <script defer src="./image-studio.js"></script>
+  <link rel="stylesheet" href="./deliverables.css">
+  <script defer src="./deliverables.js"></script>
 </head>
 <body>
-  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="terminal" viewBox="0 0 24 24"><path d="m5 6 5 5-5 5m8 1h6"/></symbol>
-    <symbol id="expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
-    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
-    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></symbol>
-    <symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
-    <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .9a11.1 11.1 0 0 0-3.5 21.64c.55.1.76-.24.76-.53l-.02-2.07c-3.09.68-3.74-1.31-3.74-1.31-.51-1.28-1.24-1.62-1.24-1.62-1.01-.68.08-.67.08-.67 1.11.08 1.7 1.14 1.7 1.14 1 1.7 2.61 1.21 3.24.93.1-.72.39-1.21.7-1.49-2.47-.28-5.07-1.23-5.07-5.49 0-1.22.43-2.21 1.14-2.99-.12-.28-.49-1.42.11-2.94 0 0 .94-.3 3.05 1.14a10.6 10.6 0 0 1 5.56 0c2.11-1.44 3.04-1.14 3.04-1.14.61 1.52.23 2.66.12 2.94.71.78 1.14 1.77 1.14 2.99 0 4.26-2.61 5.2-5.09 5.48.4.35.76 1.03.76 2.07l-.02 3.03c0 .3.2.64.77.53A11.1 11.1 0 0 0 12 .9Z"/></symbol>
+  <a class="bw-skip" href="#main">跳到正文</a>
+  <svg aria-hidden="true" class="bw-symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="bw-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .9a11.1 11.1 0 0 0-3.5 21.64c.55.1.76-.24.76-.53l-.02-2.07c-3.09.68-3.74-1.31-3.74-1.31-.51-1.28-1.24-1.62-1.24-1.62-1.01-.68.08-.67.08-.67 1.11.08 1.7 1.14 1.7 1.14 1 1.7 2.61 1.21 3.24.93.1-.72.39-1.21.7-1.49-2.47-.28-5.07-1.23-5.07-5.49 0-1.22.43-2.21 1.14-2.99-.12-.28-.49-1.42.11-2.94 0 0 .94-.3 3.05 1.14a10.6 10.6 0 0 1 5.56 0c2.11-1.44 3.04-1.14 3.04-1.14.61 1.52.23 2.66.12 2.94.71.78 1.14 1.77 1.14 2.99 0 4.26-2.61 5.2-5.09 5.48.4.35.76 1.03.76 2.07l-.02 3.03c0 .3.2.64.77.53A11.1 11.1 0 0 0 12 .9Z"/></symbol>
+    <symbol id="bw-terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></symbol>
+    <symbol id="bw-expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+    <symbol id="bw-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></symbol>
   </svg>
-  <a class="skip" href="#main">跳到正文</a>
-  <header class="topbar">
-    <div class="wrap navbar">
-      <a class="brand" href="#top" aria-label="Bob Work 首页"><img src="./assets/bob-work.svg" width="32" height="32" alt="">Bob Work</a>
-      <nav class="sections" aria-label="章节导航"><a href="#workspace">工作台</a><a href="#tasks">任务演示</a><a href="#start">快速开始</a></nav>
-      <a class="repo" href="https://github.com/d100000/BobWork"><svg class="icon"><use href="#github"/></svg>GitHub</a>
+  <header class="bw-nav">
+    <div class="bw-nav__inner">
+      <a class="bw-brand" href="#main" aria-label="Bob Work 首页"><img src="./assets/bob-work.svg" alt="" width="31" height="31"><span>Bob Work</span></a>
+      <nav aria-label="页内导航"><a href="#workspace">工作区</a><a href="#memory">长期记忆</a><a href="#image-studio">生图编排</a><a href="#deliverables">文件交付</a><a href="#start">快速开始</a></nav>
+      <a class="bw-github" href="https://github.com/d100000/BobWork" aria-label="Bob Work 的 GitHub 仓库"><svg class="bw-icon" aria-hidden="true"><use href="#bw-github"/></svg><span>GitHub</span></a>
     </div>
   </header>
   <main id="main">
-    <section class="hero" id="top" aria-labelledby="hero-title">
-      <div class="wrap hero-grid">
-        <div class="hero-copy">
-          <p class="eyebrow"><span class="line"></span>开源桌面智能体</p>
-          <h1 id="hero-title">打开文件夹，<br><em>一起开工。</em></h1>
-          <p class="hero-intro">让 Bob Work 和你在同一个项目里工作。读代码、整理会议，把做好的文件放回你的文件夹。</p>
-          <div class="actions">
-            <a class="button primary" href="#start"><svg class="icon"><use href="#terminal"/></svg>从源码开始</a>
-            <a class="button secondary" href="#workspace"><svg class="icon"><use href="#eye"/></svg>看看工作台</a>
-          </div>
-        </div>
-        <figure class="hero-shot">
-          <a id="hero-shot-link" href="./assets/logo-workspace.webp" aria-label="放大 Bob Work 三栏工作区截图">
-            <img src="./assets/logo-workspace.webp" width="1922" height="1241" fetchpriority="high" alt="Bob Work 完整窗口。左侧是项目与会话，中间是 40 款 Logo 的设计索引和交付压缩包，右侧预览第 33 至 40 款方案。">
-          </a>
-          <figcaption><span>40 款 Logo 设计 · 工作区与成果预览</span><a class="hero-zoom" href="./assets/logo-workspace.webp" aria-label="查看任务截图原图"><svg class="icon"><use href="#expand"/></svg>看原图</a></figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section class="screen-section" id="workspace" aria-labelledby="workspace-title">
-      <div class="wrap">
-        <div class="section-head">
-          <div><p class="eyebrow">桌面工作台</p><h2 id="workspace-title">在工作台里，<wbr>看见每一步。</h2></div>
-          <p>浏览 Bob Work 的实际界面。选择技能，或在 Harness 工作区里用参考图继续创作。</p>
-        </div>
-        <figure class="screen-frame">
-          <div class="screen-toolbar">
-            <div class="view-picker" role="group" aria-label="选择产品截图">
-              <button type="button" data-screen="skills" aria-pressed="true">技能广场</button>
-              <button type="button" data-screen="image" aria-pressed="false">图像编辑</button>
+    <section class="bw-hero" aria-labelledby="hero-heading">
+      <div class="bw-horizon" aria-hidden="true"></div>
+      <div class="bw-hero__copy">
+        <h1 id="hero-heading">Bob <span>Work</span></h1>
+        <p class="bw-hero__lead">让 AI 在你的项目里工作。</p>
+        <p class="bw-hero__intro">在同一个桌面工作区里查资料、读写文件、编排图像，直接打开做好的成果。</p>
+        <div class="bw-launch">
+          <a class="bw-hero__start" href="#start" data-start-mode="workspace"><svg class="bw-icon" aria-hidden="true"><use href="#bw-terminal"/></svg>从源码运行</a>
+          <details class="bw-launch__options" hidden>
+            <summary aria-label="选择启动入口"><svg class="bw-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+            <div class="bw-launch__menu">
+              <a href="#start" data-start-mode="workspace"><strong>桌面工作区</strong><small>Electron · Harness</small></a>
+              <a href="#start" data-start-mode="tauri"><strong>Tauri 客户端</strong><small>Rust · Tauri 2</small></a>
             </div>
-            <a class="open-shot" id="open-shot" href="./assets/skills.webp" aria-label="放大当前截图"><svg class="icon"><use href="#expand"/></svg><span>放大截图</span></a>
-          </div>
-          <div class="screen-stage" id="screen-stage">
-            <img id="screen-preview" src="./assets/skills.webp" alt="Bob Work 桌面客户端的技能广场" loading="lazy">
-          </div>
-          <figcaption id="screen-caption" aria-live="polite">Bob Work 桌面客户端 · 技能广场，截图使用内置预览数据。</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section class="task-section" id="tasks" aria-labelledby="tasks-title">
-      <div class="wrap">
-        <div class="section-head"><div><p class="eyebrow">任务演示</p><h2 id="tasks-title">看看 Bob Work 怎么做。</h2></div><p>从一句交代到一份文件，跟着三个任务示例走一遍。</p></div>
-        <div id="task-gallery"></div>
-        <noscript><p>你可以让 Bob Work 把会议整理为纪要、审查代码改动，或把本周进展汇总成周报。<a href="https://github.com/d100000/BobWork#use-cases">查看任务示例</a></p></noscript>
-      </div>
-    </section>
-
-    <section class="start-section" id="start" aria-labelledby="start-title">
-      <div class="wrap start-grid">
-        <div class="start-copy"><p class="eyebrow">快速开始</p><h2 id="start-title">从你的项目开始。</h2>
-          <p>选一个桌面入口，准备好对应的开发环境，再把启动命令复制到终端。</p>
-          <a class="text-link" href="https://github.com/d100000/BobWork#from-source">完整安装与运行时配置</a>
+          </details>
         </div>
-        <div class="setup">
-          <div class="setup-choices" role="group" aria-label="选择桌面入口">
-            <button type="button" data-setup="desktop" aria-pressed="true">Bob Work 桌面端</button>
-            <button type="button" data-setup="harness" aria-pressed="false">Harness 工作区</button>
+      </div>
+      <figure class="bw-tour" id="workspace" aria-label="Bob Work 工作区实录">
+        <div class="bw-tour__tools">
+          <div class="bw-tour__views" role="group" aria-label="选择工作区实拍画面" hidden>
+            <button type="button" data-view="welcome" aria-pressed="false">新会话</button>
+            <button type="button" data-view="search" aria-pressed="false">联网检索</button>
+            <button type="button" data-view="delivery" aria-pressed="true">项目交付</button>
           </div>
-          <div class="terminal">
-            <div class="terminal-bar"><span><svg class="icon"><use href="#terminal"/></svg>Terminal</span><button id="copy-command" type="button"><svg class="icon"><use href="#copy"/></svg><span>复制</span></button></div>
-            <pre tabindex="0" aria-label="启动命令"><code id="commands">git clone https://github.com/d100000/BobWork.git
-cd BobWork
+          <a class="bw-tour__expand" href="./assets/logo-workspace.webp" data-zoom><svg class="bw-icon" aria-hidden="true"><use href="#bw-expand"/></svg>放大截图</a>
+        </div>
+        <a class="bw-tour__image" href="./assets/logo-workspace.webp" data-zoom aria-label="放大当前工作区实拍截图"><img id="tour-shot" src="./assets/logo-workspace.webp" width="1922" height="1241" fetchpriority="high" alt="Bob Work 完整三栏窗口。左侧选择项目，中间是 40 款 Logo 的设计索引和压缩包，右侧预览第 33 至 40 款方案。"></a>
+        <figcaption><span id="tour-caption" aria-live="polite">40 款 Logo 的设计索引、交付文件和图稿预览。</span><button type="button" id="tour-play" hidden><span aria-hidden="true" class="play-glyph"></span><span class="play-label">播放导览</span></button></figcaption>
+      </figure>
+    </section>
+    <section class="bw-memory" id="memory" aria-labelledby="memory-heading">
+      <div class="bw-memory__inner">
+        <header class="bw-memory__intro">
+          <div>
+            <p class="bw-memory__status">本地开发版预览</p>
+            <h2 id="memory-heading">项目长期记忆</h2>
+          </div>
+          <p class="bw-memory__summary">同一项目里，已经定下的命名规则、写作偏好和设计决定，可以留给下次对话。每个项目目录都有自己的一份记忆，以 Markdown 文件保存在本机。</p>
+        </header>
+
+        <div class="bw-memory__tabs" aria-label="了解项目记忆" hidden>
+          <button type="button" id="memory-save-tab" aria-controls="memory-save-panel">记录约定</button>
+          <button type="button" id="memory-recall-tab" aria-controls="memory-recall-panel">跨会话使用</button>
+          <button type="button" id="memory-edit-tab" aria-controls="memory-edit-panel">修改与删除</button>
+        </div>
+
+        <article class="bw-memory__panel" id="memory-save-panel" aria-labelledby="memory-save-title">
+          <div class="bw-memory__copy">
+            <h3 id="memory-save-title">告诉 Bob Work 哪些事要记住</h3>
+            <p>可以在对话中请它记住一条约定，也可以在会话面板的「记忆」中手动添加。一轮对话结束并空闲后，后台也会调用模型，选出值得长期保留的信息。</p>
+          </div>
+          <figure class="bw-memory__example">
+            <figcaption>用法示例 <span>品牌设计项目</span></figcaption>
+            <blockquote>“记住，标志导出的文件名用两位编号，后面跟上方案名。”</blockquote>
+          </figure>
+        </article>
+
+        <article class="bw-memory__panel" id="memory-recall-panel" aria-labelledby="memory-recall-title">
+          <div class="bw-memory__copy">
+            <h3 id="memory-recall-title">在同一目录继续做下一批</h3>
+            <p>重新打开这个项目并新建对话时，近期记忆的索引会进入上下文。需要较早的约定时，Bob Work 还可以按关键词检索。</p>
+          </div>
+          <figure class="bw-memory__example">
+            <figcaption>用法示例 <span>品牌设计项目</span></figcaption>
+            <p>下次导出「星轨」方案时，可以沿用之前的约定命名。</p>
+            <samp>01-星轨.png</samp>
+          </figure>
+        </article>
+
+        <article class="bw-memory__panel" id="memory-edit-panel" aria-labelledby="memory-edit-title">
+          <div class="bw-memory__copy">
+            <h3 id="memory-edit-title">规范变了，记忆也能改</h3>
+            <p>在会话面板打开「记忆」，选择条目即可查看或编辑。已经过期的约定可以从条目菜单删除。</p>
+          </div>
+          <figure class="bw-memory__example">
+            <figcaption>用法示例 <span>品牌设计项目</span></figcaption>
+            <p>方案增多后，把命名规范从两位编号改为三位。</p>
+            <div class="bw-memory__change"><del>01-星轨.png</del><span aria-hidden="true">→</span><samp>001-星轨.png</samp></div>
+          </figure>
+        </article>
+      </div>
+    </section>
+    <div id="tasks">
+    <section class="image-studio" id="image-studio" aria-labelledby="image-studio-title">
+      <div class="image-studio-inner">
+        <header class="image-studio-header">
+          <h2 id="image-studio-title">生图编排</h2>
+          <p>先确定角色和画风，再为每一幕写下分镜。你也可以带上已有的图片，在 Harness 工作区里继续改下一版。</p>
+        </header>
+        <div class="image-studio-layout">
+          <div class="image-studio-choices" aria-label="图像任务">
+            <a class="image-studio-choice is-active" id="studio-series" href="./assets/image-series-full.webp" target="_blank" rel="noopener"
+               data-caption="橘猫走出咖啡馆，在雪地里回望。两幅分镜以独立的 PNG 文件出现在会话中。"
+               data-alt="Bob Work 的雪天橘猫双图会话，预览第二幅雪地插画，下方列出两张分镜的 PNG 文件。">
+              <strong>系列组图</strong><span>让第一张图成为后续分镜的参考，延续同一角色和画风。</span>
+            </a>
+            <a class="image-studio-choice" id="studio-generate" href="./assets/task-result-full.webp" target="_blank" rel="noopener"
+               data-caption="一句描述指定了橘猫、红围巾、咖啡馆窗边和水彩风格，结果直接显示在会话里。"
+               data-alt="Bob Work 的文字生图会话，提示词下方展示一只戴红围巾的橘猫坐在咖啡馆窗边的水彩插画。">
+              <strong>文字生图</strong><span>说明主体、构图和尺寸，直接从文字开始生成。</span>
+            </a>
+            <a class="image-studio-choice" id="studio-edit" href="./assets/image-edit-full.webp" target="_blank" rel="noopener"
+               data-caption="以第一张为构图参考，把窗外改为夜景。橘猫和红围巾仍在原位，街灯映亮了积雪。"
+               data-alt="Bob Work 的参考图编辑结果，橘猫仍坐在窗边，窗外已改为有路灯的雪夜，下方显示新图片文件。">
+              <strong>参考图编辑</strong><span>用 PNG、JPEG 或 WebP 作参考，指定要修改与保留的部分。</span>
+            </a>
+          </div>
+          <div class="image-studio-display" id="studio-panel">
+            <figure>
+              <a class="image-studio-picture" href="./assets/image-series-full.webp" target="_blank" rel="noopener" aria-label="在新标签页打开系列组图原图">
+                <img src="./assets/image-series-full.webp" width="2560" height="1640" loading="lazy" decoding="async"
+                     alt="Bob Work 的雪天橘猫双图会话，预览第二幅雪地插画，下方列出两张分镜的 PNG 文件。">
+              </a>
+              <figcaption>
+                <p id="studio-caption">橘猫走出咖啡馆，在雪地里回望。两幅分镜以独立的 PNG 文件出现在会话中。</p>
+                <a class="image-studio-original" href="./assets/image-series-full.webp" target="_blank" rel="noopener">查看原图 <span aria-hidden="true">↗</span></a>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+        <div class="image-studio-foot">
+          <p>需要具备图像模型权限的 Bob API 账号。图片默认保存至 <code>generated-images/</code>。</p>
+          <a href="https://github.com/d100000/BobWork/blob/main/harness/packages/account/bob-image/README.zh.md">图像工具说明 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+    </div>
+    <section class="bw-deliverables" id="deliverables" aria-labelledby="deliverables-title">
+      <div class="bw-deliverables__inner">
+        <div class="bw-deliverables__files">
+          <h2 id="deliverables-title">文件交付</h2>
+          <p>这次 Logo 设计任务交付了 40 款概念稿。选一份文件，查看它在工作区里的样子。</p>
+          <div class="bw-deliverables__list" aria-label="选择交付文件">
+            <a id="file-choice-overview" href="#file-detail-overview">
+              <span class="bw-deliverables__kind" aria-hidden="true">PNG</span><span>overview-33-40.png<small>分组总览</small></span>
+            </a>
+            <a id="file-choice-index" href="#file-detail-index">
+              <span class="bw-deliverables__kind" aria-hidden="true">MD</span><span>design-index.md<small>设计索引</small></span>
+            </a>
+            <a id="file-choice-package" href="#file-detail-package">
+              <span class="bw-deliverables__kind" aria-hidden="true">ZIP</span><span>bob-api-logo-40.zip<small>完整交付包</small></span>
+            </a>
+          </div>
+        </div>
+        <div class="bw-deliverables__previews">
+          <figure id="file-detail-overview" class="bw-deliverables__detail">
+            <a href="./assets/logo-workspace.webp" target="_blank" rel="noopener" class="bw-deliverables__source">
+              <span class="bw-deliverables__bar"><span>预览面板 · 实拍局部</span><span>打开完整实拍 ↗</span></span>
+              <span class="bw-deliverables__mat"><span class="bw-deliverables__crop"><img src="./assets/logo-workspace.webp" width="1922" height="1241" loading="lazy" decoding="async" alt="第 33 至 40 款 Logo 概念稿按两行四列排开。"></span></span>
+            </a>
+            <figcaption>第 33 至 40 款方案排在同一张总览图中，方便按编号比较造型和配色。</figcaption>
+          </figure>
+          <figure id="file-detail-index" class="bw-deliverables__detail">
+            <a href="./assets/logo-workspace.webp" target="_blank" rel="noopener" class="bw-deliverables__source">
+              <span class="bw-deliverables__bar"><span>会话记录 · 实拍局部</span><span>打开完整实拍 ↗</span></span>
+              <span class="bw-deliverables__mat"><span class="bw-deliverables__crop"><img src="./assets/logo-workspace.webp" width="1922" height="1241" loading="lazy" decoding="async" alt="会话中的已编辑记录显示 design-index.md 新增了 68 行。"></span></span>
+            </a>
+            <figcaption>会话记录显示设计索引新增了 68 行，文件名和改动行数都留在这次任务里。</figcaption>
+          </figure>
+          <figure id="file-detail-package" class="bw-deliverables__detail">
+            <a href="./assets/logo-workspace.webp" target="_blank" rel="noopener" class="bw-deliverables__source">
+              <span class="bw-deliverables__bar"><span>会话附件 · 实拍局部</span><span>打开完整实拍 ↗</span></span>
+              <span class="bw-deliverables__mat"><span class="bw-deliverables__crop"><img src="./assets/logo-workspace.webp" width="1922" height="1241" loading="lazy" decoding="async" alt="会话底部列出 bob-api-logo-40.zip 压缩包。"></span></span>
+            </a>
+            <figcaption>40 张独立 PNG 汇成一个压缩包，作为整套方案的交付附件列在会话中。</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+    <section class="bw-start" id="start" aria-labelledby="start-heading">
+      <div class="bw-start__inner">
+        <div class="bw-start__intro">
+          <p class="bw-overline">快速开始</p>
+          <h2 id="start-heading">打开你的第一个工作区。</h2>
+          <p>以下命令启动公开源码版本。登录 Bob API 后，选择项目文件夹，就能开始第一次对话。</p>
+          <a class="bw-text-link" href="https://github.com/d100000/BobWork#from-source">完整环境与运行时配置</a>
+        </div>
+        <div class="bw-setup">
+          <div class="bw-setup__bar">
+            <div class="bw-setup__switch" role="group" aria-label="选择启动入口" hidden>
+              <button type="button" aria-pressed="true" data-setup="workspace">桌面工作区</button><button type="button" aria-pressed="false" data-setup="tauri">Tauri 客户端</button>
+            </div>
+            <button type="button" id="copy-command" hidden><svg class="bw-icon" aria-hidden="true"><use href="#bw-copy"/></svg><span>复制命令</span></button>
+          </div>
+          <pre tabindex="0" aria-label="启动命令"><code id="commands">git clone https://github.com/d100000/BobWork.git
+cd BobWork/harness
 pnpm install --frozen-lockfile
-pnpm dev</code></pre>
-          </div>
-          <p class="requirements" id="setup-description">桌面端需要 Node.js 22.12.0、pnpm 10.12.3、Rust 1.95 和 Tauri 2 开发依赖。使用对话功能还需配置 Harness 运行时。</p>
-          <span class="sr-only" role="status" id="copy-result"></span>
+pnpm run dev:desktop</code></pre>
+          <p id="requirements">需要 pnpm 11.28.5，Node.js 版本满足 ^24.22.3 或 &gt;=26.13.1。首次启动会下载运行组件。</p>
+          <span class="bw-sr" id="copy-status" role="status"></span>
         </div>
       </div>
     </section>
   </main>
-  <footer class="footer"><div class="wrap foot-inner"><a class="brand" href="#top"><img src="./assets/bob-work.svg" width="26" height="26" alt="">Bob Work</a>
-    <nav aria-label="项目资源"><a href="https://github.com/d100000/BobWork/blob/main/LICENSE">MIT 许可</a><a href="https://github.com/d100000/BobWork/issues">反馈问题</a><a href="https://github.com/d100000/BobWork/releases">版本发布</a></nav></div></footer>
-  <dialog id="viewer" aria-labelledby="viewer-title">
-    <div class="viewer-bar"><p id="viewer-title">工作台截图</p><button class="icon-button" type="button" id="close-viewer" aria-label="关闭截图"><svg class="icon"><use href="#close"/></svg></button></div>
-    <div class="viewer-scroll" tabindex="0" aria-label="截图，可滚动查看细节"><img id="viewer-image" alt=""></div>
-    <div class="viewer-tools"><label for="zoom">缩放</label><input id="zoom" type="range" min="100" max="220" step="10" value="100"><output for="zoom" id="zoom-output">100%</output></div>
+  <footer class="bw-footer"><div class="bw-footer__inner">
+    <a class="bw-brand" href="#main"><img src="./assets/bob-work.svg" alt="" width="25" height="25">Bob Work</a>
+    <nav aria-label="项目资源"><a href="https://github.com/d100000/BobWork/blob/main/LICENSE">MIT 许可</a><a href="https://github.com/d100000/BobWork/issues">反馈问题</a><a href="https://github.com/d100000/BobWork/commits/main/">更新记录</a></nav>
+  </div></footer>
+  <dialog id="bw-viewer" aria-labelledby="viewer-title">
+    <div class="bw-viewer__bar"><strong id="viewer-title">工作区实拍</strong><button type="button" id="close-viewer" aria-label="关闭截图">关闭</button></div>
+    <div class="bw-viewer__canvas" tabindex="0" aria-label="放大后可滚动查看截图"><img id="viewer-shot" alt=""></div>
+    <div class="bw-viewer__tools"><label for="viewer-zoom">缩放</label><input id="viewer-zoom" type="range" min="100" max="250" step="10" value="100"><output for="viewer-zoom">100%</output></div>
   </dialog>
 </body>
 </html>

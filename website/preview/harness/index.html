@@ -3,76 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141815">
-  <meta name="description" content="查看 Bob Work 桌面工作区里的 Logo 设计交付，回放另一项水彩插画任务，并获取 Harness 工作区的源码启动说明。">
-  <title>Bob Work · Harness 桌面工作区</title>
-  <link rel="icon" href="../../assets/bob-work.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./harness.css">
-  <script defer src="./harness.js"></script>
+  <title>Bob Work · 工作区首页</title>
+  <link rel="canonical" href="https://d100000.github.io/BobWork/">
+  <script>
+    const homepage = new URL('../../', location.href);
+    homepage.search = location.search;
+    homepage.hash = location.hash === '#quickstart' ? '#start' : location.hash;
+    location.replace(homepage.href);
+  </script>
+  <noscript><meta http-equiv="refresh" content="0;url=../../"></noscript>
 </head>
-<body>
-  <a class="skip" href="#main">跳到正文</a>
-  <header class="masthead">
-    <div class="wrap masthead-inner">
-      <a class="brand" href="../../" aria-label="Bob Work 项目首页"><img src="../../assets/bob-work.svg" width="30" height="30" alt="">Bob Work</a>
-      <nav aria-label="页面导航"><a href="#quickstart">从源码运行</a><a class="github" href="https://github.com/d100000/BobWork">GitHub <span aria-hidden="true">↗</span></a></nav>
-    </div>
-  </header>
-  <main id="main">
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="wrap hero-grid">
-        <div class="hero-copy">
-          <p class="kicker"><span aria-hidden="true"></span>Harness 桌面工作区</p>
-          <h1 id="hero-title">看见任务的<br><em>每一步。</em></h1>
-          <p class="intro">在同一个工作区里查看对话、核对项目文件、预览设计方案。这里收录了 Logo 设计与水彩插画两项任务。</p>
-          <a class="primary" href="#quickstart">从源码运行 <span aria-hidden="true">↓</span></a>
-        </div>
-        <figure class="record" id="record" aria-labelledby="record-title">
-          <div class="record-heading">
-            <div class="record-nav">
-              <h2 id="record-title">任务实录</h2>
-              <div class="task-selector" role="group" aria-label="选择任务" hidden>
-                <button type="button" aria-pressed="true" aria-controls="frame-panel" data-task="logo">Logo 设计</button>
-                <button type="button" aria-pressed="false" aria-controls="frame-panel" data-task="illustration">水彩插画</button>
-              </div>
-            </div>
-            <a id="original" href="../../assets/logo-workspace.webp" target="_blank" rel="noopener" aria-label="在新标签页查看当前截图原图">查看原图 <span aria-hidden="true">↗</span></a>
-          </div>
-          <div id="frame-panel">
-            <img id="frame" class="frame" src="../../assets/logo-workspace.webp" width="1922" height="1241" fetchpriority="high" alt="Bob Work 三栏工作区显示 Bob API 标志设计会话、设计索引和压缩包，右侧预览第 33 至 40 款标志。">
-          </div>
-          <div class="record-toolbar" hidden>
-            <div class="stages" role="group" aria-label="选择水彩插画的执行阶段">
-              <button type="button" aria-pressed="false" data-frame="0">调用工具</button>
-              <button type="button" aria-pressed="false" data-frame="1">生成中</button>
-              <button type="button" aria-pressed="true" data-frame="2">查看成品</button>
-            </div>
-            <button class="play" type="button" id="play" aria-label="重播插画任务"><i aria-hidden="true"></i><span>重播</span></button>
-          </div>
-          <figcaption role="status" aria-live="polite"><span class="frame-time" id="frame-time" hidden></span><span id="frame-caption">40 款 Bob API 标志方案按编号归档，工作区内可查看设计索引、压缩包和方案预览。</span></figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section id="quickstart" class="quickstart" aria-labelledby="quickstart-title">
-      <div class="wrap quickstart-grid">
-        <div class="guide-copy">
-          <p class="kicker light"><span aria-hidden="true"></span>开发者指南</p>
-          <h2 id="quickstart-title">在本机启动<br>Harness 工作区。</h2>
-          <p>准备好 Node.js <code>^24.22.3 || &gt;=26.13.1</code> 和 pnpm <code>11.28.5</code>。首次启动会下载运行组件。登录 Bob API 后，即可在自己的工作区发起任务。</p>
-          <a class="doc-link" href="https://github.com/d100000/BobWork/blob/main/harness/apps/desktop/README.zh.md">桌面开发文档 <span aria-hidden="true">↗</span></a>
-        </div>
-        <div class="setup">
-          <div class="setup-head"><h3>启动命令</h3><button id="copy" type="button" hidden>复制命令</button></div>
-          <pre><code id="commands">git clone https://github.com/d100000/BobWork.git
-cd BobWork/harness
-pnpm install --frozen-lockfile
-pnpm run dev:desktop</code></pre>
-          <span class="sr-only" id="copy-feedback" role="status"></span>
-        </div>
-      </div>
-    </section>
-  </main>
-  <footer><div class="wrap footer-inner"><a class="footer-brand" href="../../">Bob Work</a><nav aria-label="其他页面"><a href="../workbuddy/">查看 WorkBuddy 方向 <span aria-hidden="true">→</span></a><a href="../../">返回项目首页</a></nav></div></footer>
-</body>
+<body><a href="../../">打开 Bob Work 首页</a></body>
 </html>
