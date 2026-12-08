@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-bob-memory",
   "description": "Long-term memory for each project: memory files on this computer, memory tools, the memory index in each request, and a Memory section in the Session panel",
-  "version": "0.2.3-alpha.3",
+  "version": "0.2.3-alpha.4",
   "publishConfig": {
     "access": "public"
   },

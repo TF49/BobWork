@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-bob-skills",
   "description": "Bob Work skills: the catalog of bundled and signed online skills with install, update and removal, saving a task as a skill, and submitting a skill to the Bob API catalog",
-  "version": "0.2.3-alpha.3",
+  "version": "0.2.3-alpha.4",
   "publishConfig": {
     "access": "public"
   },
