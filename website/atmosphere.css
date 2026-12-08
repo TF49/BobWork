@@ -1,0 +1,85 @@
+.bw-hero {
+  background: radial-gradient(ellipse at 8% 35%, #16365d 0, transparent 52%),
+    radial-gradient(ellipse at 93% 22%, #17294d 0, transparent 46%), #0a1227;
+}
+
+.bw-hero::before, .bw-hero::after { content: none; }
+
+.bw-hero .bw-horizon {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: min(100%, max(800px, 125svh));
+  pointer-events: none;
+  overflow: hidden;
+  animation: none;
+  transform: none;
+  mask-image: linear-gradient(#000 0 83%, transparent);
+  background: radial-gradient(ellipse at 0 38%, #23517864, transparent 47%),
+    radial-gradient(ellipse at 100% 28%, #283d775c, transparent 46%);
+}
+
+/* A painted backdrop is available while the canvas starts and with scripting disabled. */
+.bw-hero .bw-horizon::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  background: radial-gradient(ellipse 63% 18% at -7% 22%, #477fbc 0, #245396 36%, transparent 70%),
+    radial-gradient(ellipse 43% 23% at 105% 31%, #4264b4 0, #243c7f 32%, transparent 72%);
+}
+.bw-horizon[data-painted]::before { opacity: 0; }
+
+.bw-hero .bw-horizon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  background: radial-gradient(ellipse 37% 45% at 50% 15%, #071127b8 0%, #07112766 46%, transparent 100%);
+}
+.bw-horizon canvas { display: block; width: 100%; height: 100%; }
+
+.bw-atmosphere-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5em;
+  padding: 6px 10px;
+  min-height: 32px;
+  border: 1px solid #92aaca66;
+  border-radius: 999px;
+  background: #101c35c9;
+  color: #ecf4ff;
+  font: 500 .79rem/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  white-space: nowrap;
+}
+.bw-atmosphere-toggle:hover { background: #263c5c; }
+.bw-atmosphere-toggle::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 0;
+  border-inline: 2px solid currentColor;
+}
+.bw-atmosphere-toggle[data-playing="false"]::before {
+  border: 0;
+  border-block: 4px solid transparent;
+  border-inline-start: 6px solid currentColor;
+}
+@media (max-width: 700px) {
+  .bw-hero .bw-horizon::after {
+    background: radial-gradient(ellipse 47% 43% at 50% 24%, #071127b3 0, #07112757 56%, transparent 100%);
+  }
+}

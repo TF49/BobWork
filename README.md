@@ -50,9 +50,9 @@ Bob Work 的工作起点是一个文件夹。做代码审查时，可以直接�
 
 ## 下载安装
 
-[Releases 页面](https://github.com/d100000/BobWork/releases/latest)提供 Harness 桌面工作区的安装包 `BobWork-<版本号>-macos-arm64.dmg`。目前只有 Apple 芯片（M1 及以后）的 Mac 版本。
+[Releases 页面](https://github.com/d100000/BobWork/releases/tag/macos-0.2.3-alpha.3)提供 Harness 桌面工作区的安装包 `BobWork-<版本号>-macos-arm64.dmg`。目前只有 Apple 芯片（M1 及以后）的 Mac 版本。
 
-1. 打开 DMG，把 **DeepSeek Harness** 拖进「应用程序」文件夹。
+1. 打开 DMG，把 **Bob Work** 拖进「应用程序」文件夹。
 2. 安装包还没有 Apple 签名和公证，第一次打开时 macOS 会拦截。打开「系统设置 → 隐私与安全性」，在页面下方找到这款应用的提示，点「仍要打开」。
 3. 启动后用 Bob API 账号登录。
 

@@ -127,3 +127,15 @@
 @media (max-width: 560px) {
   .image-studio-controls { margin-inline: -18px; padding-inline: 12px; box-shadow: none; }
 }
+
+.image-studio-controls .studio-restart { color: #315593; font-size: 12px; }
+.image-studio-controls .studio-restart[hidden] { display: none; }
+.image-studio-controls .studio-stepper { margin-left: auto; }
+.image-studio-choices[role="tablist"] .image-studio-choice span { display: block; overflow: hidden; max-height: 0; margin-top: 0; opacity: 0; }
+.image-studio-choices[role="tablist"] .image-studio-choice.is-active span { max-height: 8em; margin-top: 8px; opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .image-studio-choices[role="tablist"] .image-studio-choice span { transition: max-height .42s ease, opacity .27s, margin .32s; }
+}
+@media (max-width: 800px) {
+  .image-studio-choices[role="tablist"] .image-studio-choice span { display: none; }
+}

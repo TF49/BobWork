@@ -50,9 +50,9 @@ Install any of the four bundled skills from the skills catalog (技能广场). S
 
 ## Download
 
-The [Releases page](https://github.com/d100000/BobWork/releases/latest) has an installer for the Harness desktop workspace, `BobWork-<version>-macos-arm64.dmg`. Only Apple silicon Macs (M1 and later) are supported for now.
+The [Releases page](https://github.com/d100000/BobWork/releases/tag/macos-0.2.3-alpha.3) has an installer for the Harness desktop workspace, `BobWork-<version>-macos-arm64.dmg`. Only Apple silicon Macs (M1 and later) are supported for now.
 
-1. Open the DMG and drag **DeepSeek Harness** into Applications.
+1. Open the DMG and drag **Bob Work** into Applications.
 2. The app is not yet signed or notarized by Apple, so macOS blocks the first launch. Open System Settings → Privacy & Security, find the message about this app near the bottom, and click **Open Anyway**.
 3. Sign in with your Bob API account.
 
