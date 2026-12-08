@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#141815">
-  <meta name="description" content="回放 Bob Work 桌面工作区中的一次真实任务，从调用图像工具到保存成品。获取 Harness 工作区的源码启动说明。">
+  <meta name="description" content="查看 Bob Work 桌面工作区里的 Logo 设计交付，回放另一项水彩插画任务，并获取 Harness 工作区的源码启动说明。">
   <title>Bob Work · Harness 桌面工作区</title>
   <link rel="icon" href="../../assets/bob-work.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./harness.css">
@@ -24,26 +24,32 @@
         <div class="hero-copy">
           <p class="kicker"><span aria-hidden="true"></span>Harness 桌面工作区</p>
           <h1 id="hero-title">看见任务的<br><em>每一步。</em></h1>
-          <p class="intro">在 Bob Work 里描述想要的图像，跟着工具调用看它生成，再打开保存在项目目录里的成品。</p>
+          <p class="intro">在同一个工作区里查看对话、核对项目文件、预览设计方案。这里收录了 Logo 设计与水彩插画两项任务。</p>
           <a class="primary" href="#quickstart">从源码运行 <span aria-hidden="true">↓</span></a>
         </div>
         <figure class="record" id="record" aria-labelledby="record-title">
           <div class="record-heading">
-            <h2 id="record-title">任务实录 <span>/</span> 窗边的水彩橘猫</h2>
-            <a id="original" href="../../assets/task-result.webp" target="_blank" rel="noopener" aria-label="在新标签页查看当前截图原图">查看原图 <span aria-hidden="true">↗</span></a>
+            <div class="record-nav">
+              <h2 id="record-title">任务实录</h2>
+              <div class="task-selector" role="group" aria-label="选择任务" hidden>
+                <button type="button" aria-pressed="true" aria-controls="frame-panel" data-task="logo">Logo 设计</button>
+                <button type="button" aria-pressed="false" aria-controls="frame-panel" data-task="illustration">水彩插画</button>
+              </div>
+            </div>
+            <a id="original" href="../../assets/logo-workspace.webp" target="_blank" rel="noopener" aria-label="在新标签页查看当前截图原图">查看原图 <span aria-hidden="true">↗</span></a>
           </div>
-          <div id="frame-panel" role="region" aria-label="任务截图，窄屏可横向滚动" tabindex="0">
-            <img id="frame" class="frame" src="../../assets/task-result.webp" width="1800" height="1154" fetchpriority="high" alt="Bob Work 会话显示任务已完成，一只戴红围巾的水彩橘猫坐在咖啡馆窗边，下方提供图片保存目录。">
+          <div id="frame-panel">
+            <img id="frame" class="frame" src="../../assets/logo-workspace.webp" width="1922" height="1241" fetchpriority="high" alt="Bob Work 三栏工作区显示 Bob API 标志设计会话、设计索引和压缩包，右侧预览第 33 至 40 款标志。">
           </div>
           <div class="record-toolbar" hidden>
-              <div class="stages" role="group" aria-label="选择任务截图">
-                <button type="button" aria-pressed="false" data-frame="0">调用工具</button>
-                <button type="button" aria-pressed="false" data-frame="1">生成中</button>
-                <button type="button" aria-pressed="true" data-frame="2">查看成品</button>
-              </div>
-              <button class="play" type="button" id="play" aria-label="重播任务过程"><i aria-hidden="true"></i><span>重播</span></button>
+            <div class="stages" role="group" aria-label="选择水彩插画的执行阶段">
+              <button type="button" aria-pressed="false" data-frame="0">调用工具</button>
+              <button type="button" aria-pressed="false" data-frame="1">生成中</button>
+              <button type="button" aria-pressed="true" data-frame="2">查看成品</button>
+            </div>
+            <button class="play" type="button" id="play" aria-label="重播插画任务"><i aria-hidden="true"></i><span>重播</span></button>
           </div>
-          <figcaption role="status" aria-live="polite"><span class="frame-time" id="frame-time">00:56</span><span id="frame-caption">插图已生成，可从会话打开保存目录。</span></figcaption>
+          <figcaption role="status" aria-live="polite"><span class="frame-time" id="frame-time" hidden></span><span id="frame-caption">40 款 Bob API 标志方案按编号归档，工作区内可查看设计索引、压缩包和方案预览。</span></figcaption>
         </figure>
       </div>
     </section>
