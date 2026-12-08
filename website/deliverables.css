@@ -116,3 +116,17 @@
 @media (max-width: 380px) {
   .bw-deliverables__list small { display: block; margin: 2px 0 0; }
 }
+
+.bw-deliverables__previews .bw-demo-controls { border-top: 1px solid #d4dce8; margin-top: 10px; }
+.bw-deliverables__detail[role="tabpanel"] .bw-deliverables__crop { transform-origin: center; }
+#file-detail-index[role="tabpanel"] .bw-deliverables__crop::after {
+  content: '';
+  position: absolute;
+  top: 51%; left: 16.4%; width: 13%; height: 25%;
+  border: 1.5px solid #2d8656;
+  border-radius: 3px;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bw-deliverables__list a { transition: background-color .2s, box-shadow .2s, color .2s; }
+}

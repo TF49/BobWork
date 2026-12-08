@@ -1,11 +1,11 @@
 (() => {
   const memory = document.getElementById('memory');
-  if (!memory) return;
+  if (!memory || !window.createBobDemo) return;
   const tablist = memory.querySelector('.bw-memory__tabs');
   const tabs = [...tablist.querySelectorAll('button')];
   const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
-
   const quote = panels[0].querySelector('blockquote');
+  const example = quote.closest('figure');
   const original = document.createElement('span');
   original.className = 'memory-quote-text';
   original.textContent = quote.textContent;
@@ -13,101 +13,68 @@
   overlay.className = 'memory-quote-reveal';
   overlay.setAttribute('aria-hidden', 'true');
   quote.replaceChildren(original, overlay);
-
   const replay = document.createElement('button');
   replay.type = 'button';
   replay.className = 'memory-quote-replay';
   replay.textContent = '重播示例';
-  quote.closest('figure').querySelector('figcaption').append(replay);
-
-  const letters = [...original.textContent];
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  let pending = true;
-  let onScreen = false;
+  example.querySelector('figcaption').append(replay);
+  const record = document.createElement('div');
+  record.className = 'bw-memory__record';
+  record.innerHTML = '<span>已记录的项目约定</span><strong>标志文件名使用两位编号，后接方案名。</strong>';
+  example.append(record);
   let timer;
-
-  function finish() {
+  function finishQuote() {
     clearInterval(timer);
     quote.classList.remove('is-typing');
     overlay.textContent = '';
   }
-
-  function playWhenVisible() {
-    if (!pending || !onScreen || document.hidden || panels[0].hidden) return;
-    pending = false;
-    finish();
-    if (motion.matches) return;
+  function typeQuote() {
+    const letters = [...original.textContent];
     let count = 1;
     overlay.textContent = letters[0];
     quote.classList.add('is-typing');
     timer = setInterval(() => {
-      if (++count >= letters.length) finish();
+      if (++count >= letters.length) finishQuote();
       else overlay.textContent = letters.slice(0, count).join('');
-    }, 50);
+    }, 48);
   }
-
-  function select(index, animate = false) {
+  function render(step, animate) {
+    const index = Math.max(0, step - 1);
+    finishQuote();
     tabs.forEach((tab, i) => {
       const selected = i === index;
       tab.setAttribute('aria-selected', String(selected));
       tab.tabIndex = selected ? 0 : -1;
       panels[i].hidden = !selected;
     });
-    finish();
-    pending = index === 0 && animate;
-    playWhenVisible();
+    record.hidden = step !== 1;
+    if (step === 0 && animate) typeQuote();
+    if (animate && step > 0) {
+      const detail = step === 1 ? record : panels[index].querySelector('figure');
+      detail.animate([{ opacity: 0.3, transform: 'translateY(12px)', clipPath: 'inset(0 0 45% 0)' },
+        { opacity: 1, transform: 'none', clipPath: 'inset(0)' }], { duration: 480, easing: 'ease-out' });
+    }
   }
-
+  const player = window.createBobDemo({
+    root: memory, viewport: memory.querySelector('.bw-memory__inner'), mount: memory.querySelector('.bw-memory__inner'),
+    name: '项目记忆', stages: ['输入约定', '保存为记忆', '新对话沿用', '更新约定'], render, onPause: finishQuote
+  });
+  function chooseTab(i, animate) { player.choose(i === 0 ? 0 : i + 1, animate); }
   tablist.setAttribute('role', 'tablist');
   tabs.forEach((tab, i) => {
     tab.setAttribute('role', 'tab');
     panels[i].setAttribute('role', 'tabpanel');
     panels[i].setAttribute('aria-labelledby', tab.id);
     panels[i].tabIndex = 0;
-    tab.addEventListener('click', event => select(i, event.detail > 0));
+    tab.addEventListener('click', event => chooseTab(i, event.detail > 0));
     tab.addEventListener('keydown', event => {
-      let index;
-      switch (event.key) {
-        case 'ArrowLeft': index = (i + tabs.length - 1) % tabs.length; break;
-        case 'ArrowRight': index = (i + 1) % tabs.length; break;
-        case 'Home': index = 0; break;
-        case 'End': index = tabs.length - 1; break;
-        default: return;
-      }
+      const index = { ArrowLeft: (i + tabs.length - 1) % tabs.length, ArrowRight: (i + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+      if (index === undefined) return;
       event.preventDefault();
-      select(index);
+      chooseTab(index, false);
       tabs[index].focus();
     });
   });
-
-  replay.addEventListener('click', () => {
-    pending = true;
-    playWhenVisible();
-  });
-  memory.addEventListener('focusin', event => {
-    if (event.target.matches(':focus-visible')) {
-      pending = false;
-      finish();
-    }
-  });
-  memory.addEventListener('keydown', () => {
-    pending = false;
-    finish();
-  }, true);
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) finish();
-    else playWhenVisible();
-  });
-  motion.addEventListener('change', finish);
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(entries => {
-      onScreen = entries[entries.length - 1].isIntersecting;
-      if (onScreen) playWhenVisible();
-      else finish();
-    }).observe(quote);
-  } else {
-    onScreen = true;
-  }
-  select(0, 'IntersectionObserver' in window);
+  replay.addEventListener('click', () => player.choose(0));
   tablist.hidden = false;
 })();

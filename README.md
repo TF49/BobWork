@@ -12,7 +12,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-3d8154?style=flat-square" alt="MIT license"></a>
 </p>
 
-<p><a href="https://d100000.github.io/BobWork/">项目首页</a> · <a href="#use-cases">能做什么</a> · <a href="#first-task">第一次对话</a> · <a href="#from-source">从源码运行</a> · <a href="./README.en.md">English</a></p>
+<p><a href="https://d100000.github.io/BobWork/">项目首页</a> · <a href="#use-cases">能做什么</a> · <a href="#first-task">第一次对话</a> · <a href="#download">下载 Mac 客户端</a> · <a href="#from-source">从源码运行</a> · <a href="./README.en.md">English</a></p>
 
 </div>
 
@@ -46,11 +46,19 @@ Bob Work 的工作起点是一个文件夹。做代码审查时，可以直接�
 
 > 请把以下交接记录整理成 handoff.md，保存到当前目录。周四完成中文文案，周五由小林核对，预算还没确认。把已有安排和待确认事项分开。
 
+<a name="download"></a>
+
+## 下载 Mac 客户端
+
+[下载 Bob Work 0.2.3-alpha.3（DMG）](https://github.com/d100000/BobWork/releases/download/macos-0.2.3-alpha.3/BobWork-0.2.3-alpha.3-macos-arm64.dmg)
+
+支持 Apple 芯片 Mac，系统需为 macOS 13 或更高版本。打开 DMG，将 **Bob Work** 拖到「应用程序」。此测试版采用 ad-hoc 签名，尚未获得 Apple Developer ID 签名或公证。 [版本说明与 SHA-256 校验值](https://github.com/d100000/BobWork/releases/tag/macos-0.2.3-alpha.3)
+
 <a name="from-source"></a>
 
 ## 从源码运行
 
-当前源码版本为 **0.1.0**。本仓库尚未发布 Bob Work 安装包。[查看 Releases](https://github.com/d100000/BobWork/releases)
+根目录的 Tauri 应用源码版本为 **0.1.0**。
 
 ```sh
 git clone https://github.com/d100000/BobWork.git

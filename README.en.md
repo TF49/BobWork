@@ -12,7 +12,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-3d8154?style=flat-square" alt="MIT license"></a>
 </p>
 
-<p><a href="https://d100000.github.io/BobWork/">Website</a> · <a href="#use-cases">Use cases</a> · <a href="#first-task">First task</a> · <a href="#from-source">Run from source</a> · <a href="./README.md">简体中文</a></p>
+<p><a href="https://d100000.github.io/BobWork/">Website</a> · <a href="#use-cases">Use cases</a> · <a href="#first-task">First task</a> · <a href="#download">Download for Mac</a> · <a href="#from-source">Run from source</a> · <a href="./README.md">简体中文</a></p>
 
 </div>
 
@@ -46,11 +46,19 @@ Install any of the four bundled skills from the skills catalog (技能广场). S
 
 > Save these handoff notes as handoff.md in the current directory. The Chinese copy is due Thursday, Lin will review it on Friday, and the budget is unconfirmed. Separate agreed actions from open questions.
 
+<a name="download"></a>
+
+## Download for Mac
+
+[Download Bob Work 0.2.3-alpha.3 (DMG)](https://github.com/d100000/BobWork/releases/download/macos-0.2.3-alpha.3/BobWork-0.2.3-alpha.3-macos-arm64.dmg)
+
+Requires an Apple silicon Mac running macOS 13 or later. Open the DMG and drag **Bob Work** into Applications. This test build is ad-hoc signed and has no Apple Developer ID signature or notarization. [Release notes and SHA-256 checksum](https://github.com/d100000/BobWork/releases/tag/macos-0.2.3-alpha.3)
+
 <a name="from-source"></a>
 
 ## Run from source
 
-The root app is versioned **0.1.0**. This repository has not published a Bob Work installer yet. [Releases](https://github.com/d100000/BobWork/releases)
+The Tauri app at the repository root is versioned **0.1.0**.
 
 ```sh
 git clone https://github.com/d100000/BobWork.git

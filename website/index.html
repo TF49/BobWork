@@ -5,22 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="application-name" content="Bob Work">
   <meta name="theme-color" content="#101934">
-  <meta name="description" content="Bob Work 是连接 Bob API 的开源桌面智能体。在本地工作区读写文件、编排系列图像、预览交付成果，了解开发版的项目长期记忆。">
+  <meta name="description" content="Bob Work 是连接 Bob API 的开源桌面智能体。在本地工作区读写文件、编排系列图像、预览交付成果，了解 Mac 测试版的项目长期记忆。">
   <title>Bob Work · 项目里的桌面智能体</title>
   <link rel="icon" href="./assets/bob-work.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./home.css?v=workspace2">
-  <link rel="stylesheet" href="./memory.css">
-  <link rel="stylesheet" href="./image-studio.css">
-  <script defer src="./home.js?v=workspace2"></script>
-  <script defer src="./memory.js"></script>
-  <script defer src="./image-studio.js"></script>
-  <link rel="stylesheet" href="./deliverables.css">
-  <script defer src="./deliverables.js"></script>
+  <link rel="stylesheet" href="./home.css?v=motion3">
+  <link rel="stylesheet" href="./atmosphere.css?v=motion3">
+  <link rel="stylesheet" href="./memory.css?v=motion3">
+  <link rel="stylesheet" href="./image-studio.css?v=motion3">
+  <link rel="stylesheet" href="./deliverables.css?v=motion3">
+  <script defer src="./demo-player.js?v=motion3"></script>
+  <script defer src="./home.js?v=motion3"></script>
+  <script defer src="./atmosphere.js?v=motion3"></script>
+  <script defer src="./memory.js?v=motion3"></script>
+  <script defer src="./image-studio.js?v=motion3"></script>
+  <script defer src="./deliverables.js?v=motion3"></script>
 </head>
 <body>
   <a class="bw-skip" href="#main">跳到正文</a>
   <svg aria-hidden="true" class="bw-symbols" xmlns="http://www.w3.org/2000/svg">
     <symbol id="bw-github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .9a11.1 11.1 0 0 0-3.5 21.64c.55.1.76-.24.76-.53l-.02-2.07c-3.09.68-3.74-1.31-3.74-1.31-.51-1.28-1.24-1.62-1.24-1.62-1.01-.68.08-.67.08-.67 1.11.08 1.7 1.14 1.7 1.14 1 1.7 2.61 1.21 3.24.93.1-.72.39-1.21.7-1.49-2.47-.28-5.07-1.23-5.07-5.49 0-1.22.43-2.21 1.14-2.99-.12-.28-.49-1.42.11-2.94 0 0 .94-.3 3.05 1.14a10.6 10.6 0 0 1 5.56 0c2.11-1.44 3.04-1.14 3.04-1.14.61 1.52.23 2.66.12 2.94.71.78 1.14 1.77 1.14 2.99 0 4.26-2.61 5.2-5.09 5.48.4.35.76 1.03.76 2.07l-.02 3.03c0 .3.2.64.77.53A11.1 11.1 0 0 0 12 .9Z"/></symbol>
+    <symbol id="bw-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
     <symbol id="bw-terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></symbol>
     <symbol id="bw-expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
     <symbol id="bw-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></symbol>
@@ -28,8 +32,11 @@
   <header class="bw-nav">
     <div class="bw-nav__inner">
       <a class="bw-brand" href="#main" aria-label="Bob Work 首页"><img src="./assets/bob-work.svg" alt="" width="31" height="31"><span>Bob Work</span></a>
-      <nav aria-label="页内导航"><a href="#workspace">工作区</a><a href="#memory">长期记忆</a><a href="#image-studio">生图编排</a><a href="#deliverables">文件交付</a><a href="#start">快速开始</a></nav>
+      <nav class="bw-nav__chapters" aria-label="页内导航"><a href="#workspace">工作区</a><a href="#memory">长期记忆</a><a href="#image-studio">生图编排</a><a href="#deliverables">文件交付</a><a href="#start">开发者</a></nav>
+      <div class="bw-nav__actions">
       <a class="bw-github" href="https://github.com/d100000/BobWork" aria-label="Bob Work 的 GitHub 仓库"><svg class="bw-icon" aria-hidden="true"><use href="#bw-github"/></svg><span>GitHub</span></a>
+        <a class="bw-nav__download" href="https://github.com/d100000/BobWork/releases/download/macos-0.2.3-alpha.3/BobWork-0.2.3-alpha.3-macos-arm64.dmg" data-mac-download hidden><svg class="bw-icon" aria-hidden="true"><use href="#bw-download"/></svg>下载 Mac 版</a>
+      </div>
     </div>
   </header>
   <main id="main">
@@ -39,35 +46,42 @@
         <h1 id="hero-heading">Bob <span>Work</span></h1>
         <p class="bw-hero__lead">让 AI 在你的项目里工作。</p>
         <p class="bw-hero__intro">在同一个桌面工作区里查资料、读写文件、编排图像，直接打开做好的成果。</p>
+        <div class="bw-hero__actions">
         <div class="bw-launch">
-          <a class="bw-hero__start" href="#start" data-start-mode="workspace"><svg class="bw-icon" aria-hidden="true"><use href="#bw-terminal"/></svg>从源码运行</a>
-          <details class="bw-launch__options" hidden>
-            <summary aria-label="选择启动入口"><svg class="bw-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+          <a class="bw-hero__start" href="https://github.com/d100000/BobWork/releases/download/macos-0.2.3-alpha.3/BobWork-0.2.3-alpha.3-macos-arm64.dmg" data-mac-download><svg class="bw-icon" aria-hidden="true"><use href="#bw-download"/></svg>下载 macOS 客户端</a>
+          <details class="bw-launch__options">
+            <summary aria-label="下载选项"><svg class="bw-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
             <div class="bw-launch__menu">
-              <a href="#start" data-start-mode="workspace"><strong>桌面工作区</strong><small>Electron · Harness</small></a>
-              <a href="#start" data-start-mode="tauri"><strong>Tauri 客户端</strong><small>Rust · Tauri 2</small></a>
+              <a href="#mac-download"><strong>Mac 安装说明</strong><small>Apple 芯片 · DMG</small></a>
+              <a href="#start" data-start-mode="workspace"><strong>从源码运行</strong><small>开发者入口</small></a>
             </div>
           </details>
+        </div>
+        <button type="button" class="bw-atmosphere-toggle" data-atmosphere-toggle hidden>播放背景动效</button>
         </div>
       </div>
       <figure class="bw-tour" id="workspace" aria-label="Bob Work 工作区实录">
         <div class="bw-tour__tools">
           <div class="bw-tour__views" role="group" aria-label="选择工作区实拍画面" hidden>
+            <button type="button" data-view="delivery" aria-pressed="true">设计交付</button>
+            <button type="button" data-view="illustration" aria-pressed="false">插画过程</button>
             <button type="button" data-view="welcome" aria-pressed="false">新会话</button>
             <button type="button" data-view="search" aria-pressed="false">联网检索</button>
-            <button type="button" data-view="delivery" aria-pressed="true">项目交付</button>
           </div>
-          <a class="bw-tour__expand" href="./assets/logo-workspace.webp" data-zoom><svg class="bw-icon" aria-hidden="true"><use href="#bw-expand"/></svg>放大截图</a>
+          <div class="bw-tour__actions">
+            <button type="button" id="tour-play" hidden><span aria-hidden="true" class="play-glyph"></span><span class="play-label">播放导览</span></button>
+            <a class="bw-tour__expand" href="./assets/logo-workspace.webp" data-zoom><svg class="bw-icon" aria-hidden="true"><use href="#bw-expand"/></svg>放大截图</a>
+          </div>
         </div>
-        <a class="bw-tour__image" href="./assets/logo-workspace.webp" data-zoom aria-label="放大当前工作区实拍截图"><img id="tour-shot" src="./assets/logo-workspace.webp" width="1922" height="1241" fetchpriority="high" alt="Bob Work 完整三栏窗口。左侧选择项目，中间是 40 款 Logo 的设计索引和压缩包，右侧预览第 33 至 40 款方案。"></a>
-        <figcaption><span id="tour-caption" aria-live="polite">40 款 Logo 的设计索引、交付文件和图稿预览。</span><button type="button" id="tour-play" hidden><span aria-hidden="true" class="play-glyph"></span><span class="play-label">播放导览</span></button></figcaption>
+        <a class="bw-tour__image" href="./assets/logo-workspace.webp" data-zoom aria-label="放大当前工作区实拍截图"><img id="tour-shot" src="./assets/logo-workspace.webp" width="1922" height="1241" fetchpriority="high" alt="Bob Work 完整三栏窗口。左侧选择项目，中间是 40 款 Logo 的设计索引和压缩包，右侧预览第 33 至 40 款方案。"><span class="bw-tour__focus" aria-hidden="true" hidden></span></a>
+        <figcaption><span id="tour-count" class="bw-tour__count" hidden>1 / 3</span><span id="tour-caption" aria-live="polite">40 款 Logo 的设计索引、交付文件和图稿预览。</span></figcaption>
       </figure>
     </section>
     <section class="bw-memory" id="memory" aria-labelledby="memory-heading">
       <div class="bw-memory__inner">
         <header class="bw-memory__intro">
           <div>
-            <p class="bw-memory__status">本地开发版预览</p>
+            <p class="bw-memory__status">macOS 测试版</p>
             <h2 id="memory-heading">项目长期记忆</h2>
           </div>
           <p class="bw-memory__summary">同一项目里，已经定下的命名规则、写作偏好和设计决定，可以留给下次对话。每个项目目录都有自己的一份记忆，以 Markdown 文件保存在本机。</p>
@@ -202,11 +216,21 @@
         </div>
       </div>
     </section>
+    <section class="bw-install" id="mac-download" aria-labelledby="mac-heading">
+      <div class="bw-install__inner">
+        <div><p class="bw-overline">macOS</p><h2 id="mac-heading">在 Mac 上使用 Bob Work</h2></div>
+        <div class="bw-install__details">
+          <p>Apple 芯片（M1 及后续）· macOS 13 或更高版本。打开 DMG，把 Bob Work 拖到「应用程序」。此测试版尚未获得 Apple Developer ID 签名或公证。</p>
+          <a class="bw-text-link" href="https://github.com/d100000/BobWork/releases/download/macos-0.2.3-alpha.3/BobWork-0.2.3-alpha.3-macos-arm64.dmg" data-mac-download>下载安装包 ↓</a>
+          <a class="bw-text-link" href="https://github.com/d100000/BobWork/releases/tag/macos-0.2.3-alpha.3">版本说明与 SHA-256 校验值 ↗</a>
+        </div>
+      </div>
+    </section>
     <section class="bw-start" id="start" aria-labelledby="start-heading">
       <div class="bw-start__inner">
         <div class="bw-start__intro">
-          <p class="bw-overline">快速开始</p>
-          <h2 id="start-heading">打开你的第一个工作区。</h2>
+          <p class="bw-overline">开发者</p>
+          <h2 id="start-heading">从源码运行 Bob Work</h2>
           <p>以下命令启动公开源码版本。登录 Bob API 后，选择项目文件夹，就能开始第一次对话。</p>
           <a class="bw-text-link" href="https://github.com/d100000/BobWork#from-source">完整环境与运行时配置</a>
         </div>
