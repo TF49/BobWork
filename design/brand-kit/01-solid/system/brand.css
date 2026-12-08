@@ -1,0 +1,55 @@
+/* Bob Work · Digital visual identity */
+
+@font-face {
+  font-family: "Bob Work Montserrat";
+  src: url("./fonts/montserrat-regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Bob Work Montserrat";
+  src: url("./fonts/montserrat-medium.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  --bw-color-cobalt: #2455E6;
+  --bw-color-ink: #101A32;
+  --bw-color-cyan: #49DDF2;
+  --bw-color-paper: #F4F6FB;
+  --bw-color-white: #FFFFFF;
+  --bw-color-single-ink-black: #000000;
+
+  --bw-brand-primary: var(--bw-color-cobalt);
+  --bw-brand-cursor: var(--bw-color-cyan);
+  --bw-brand-background: var(--bw-color-white);
+  --bw-brand-text: var(--bw-color-ink);
+  --bw-app-tile: var(--bw-color-cobalt);
+
+  --bw-font-sans: "Bob Work Montserrat", "PingFang SC", "Microsoft YaHei",
+    "Noto Sans CJK SC", system-ui, sans-serif;
+  --bw-font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --bw-weight-regular: 400;
+  --bw-weight-medium: 500;
+
+  /* Defaults at a 16px root size: 32/40, 16/24 and 12/16. */
+  --bw-heading-size: 2rem;
+  --bw-heading-leading: 1.25;
+  --bw-body-size: 1rem;
+  --bw-body-leading: 1.5;
+  --bw-meta-size: 0.75rem;
+  --bw-meta-leading: 1.333333;
+
+  --bw-space-unit: 4px;
+  --bw-space-1: var(--bw-space-unit);
+  --bw-space-2: calc(2 * var(--bw-space-unit));
+  --bw-space-3: calc(3 * var(--bw-space-unit));
+  --bw-space-4: calc(4 * var(--bw-space-unit));
+  --bw-space-6: calc(6 * var(--bw-space-unit));
+  --bw-space-8: calc(8 * var(--bw-space-unit));
+  --bw-space-12: calc(12 * var(--bw-space-unit));
+}

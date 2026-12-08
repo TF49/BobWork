@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
+<title id="title">Bob Work｜项目交接工作区概念</title>
+<desc id="desc">线条版界面以步骤轨迹展示文件读取与写入，右侧预览已生成的 handoff.md。</desc>
+<rect x="0" y="0" width="1440" height="900" rx="0" fill="#FFFFFF"/>
+<g id="workspace-header">
+<rect x="0" y="0" width="1440" height="73" rx="0" fill="#FFFFFF"/>
+<g transform="translate(23 20) scale(0.291519) translate(-0 -0)">
+  
+  <g id="symbol">
+  <g fill="none" stroke="#101A32" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M18.1 10 H52 C67.1 10 78 19.9 78 33.5 C78 42.4 73.2 50.1 64.2 55.1 C77.1 58.6 86 66.4 86 79.2 C86 92.8 74.9 102 59.5 102 H18.1 C13.6 102 10 98.4 10 93.9 V18.1 C10 13.6 13.6 10 18.1 10 Z"/>
+    <path d="M36 24 L49 34 L36 44"/>
+    <path stroke="#2455E6" d="M30 79 H63"/>
+  </g>
+  </g>
+  <g id="wordmark" fill="#101A32">
+    <path d="M114 89.12 L114 26.12 L142.26 26.12 Q153.15 26.12 159 30.485 Q164.85 34.85 164.85 42.41 Q164.85 47.54 162.555 51.05 Q160.26 54.56 156.39 56.45 Q152.52 58.34 148.02 58.34 L149.64 55.64 Q155.04 55.64 159.18 57.53 Q163.32 59.42 165.75 63.065 Q168.18 66.71 168.18 72.11 Q168.18 80.21 162.105 84.665 Q156.03 89.12 144.06 89.12 L114 89.12 Z M123 81.83 L143.7 81.83 Q151.17 81.83 155.13 79.31 Q159.09 76.79 159.09 71.39 Q159.09 65.9 155.13 63.38 Q151.17 60.86 143.7 60.86 L122.19 60.86 L122.19 53.57 L141.45 53.57 Q148.29 53.57 152.07 51.05 Q155.85 48.53 155.85 43.49 Q155.85 38.45 152.07 35.93 Q148.29 33.41 141.45 33.41 L123 33.41 L123 81.83 Z"/>
+    <path d="M199.68 89.66 Q192.48 89.66 186.9 86.51 Q181.32 83.36 178.08 77.825 Q174.84 72.29 174.84 65.27 Q174.84 58.16 178.08 52.67 Q181.32 47.18 186.9 44.075 Q192.48 40.97 199.68 40.97 Q206.79 40.97 212.415 44.075 Q218.04 47.18 221.235 52.625 Q224.43 58.07 224.43 65.27 Q224.43 72.38 221.235 77.87 Q218.04 83.36 212.415 86.51 Q206.79 89.66 199.68 89.66 Z M199.68 82.1 Q204.27 82.1 207.915 80.03 Q211.56 77.96 213.63 74.135 Q215.7 70.31 215.7 65.27 Q215.7 60.14 213.63 56.405 Q211.56 52.67 207.915 50.6 Q204.27 48.53 199.68 48.53 Q195.09 48.53 191.49 50.6 Q187.89 52.67 185.73 56.405 Q183.57 60.14 183.57 65.27 Q183.57 70.31 185.73 74.135 Q187.89 77.96 191.49 80.03 Q195.09 82.1 199.68 82.1 Z"/>
+    <path d="M260.34 89.66 Q254.22 89.66 249.315 86.915 Q244.41 84.17 241.575 78.77 Q238.74 73.37 238.74 65.27 Q238.74 57.17 241.665 51.77 Q244.59 46.37 249.495 43.67 Q254.4 40.97 260.34 40.97 Q267.36 40.97 272.76 44.03 Q278.16 47.09 281.31 52.535 Q284.46 57.98 284.46 65.27 Q284.46 72.56 281.31 78.05 Q278.16 83.54 272.76 86.6 Q267.36 89.66 260.34 89.66 Z M235.05 89.12 L235.05 22.34 L243.69 22.34 L243.69 54.11 L242.79 65.18 L243.33 76.25 L243.33 89.12 L235.05 89.12 Z M259.62 82.1 Q264.21 82.1 267.855 80.03 Q271.5 77.96 273.615 74.135 Q275.73 70.31 275.73 65.27 Q275.73 60.14 273.615 56.405 Q271.5 52.67 267.855 50.6 Q264.21 48.53 259.62 48.53 Q255.12 48.53 251.475 50.6 Q247.83 52.67 245.715 56.405 Q243.6 60.14 243.6 65.27 Q243.6 70.31 245.715 74.135 Q247.83 77.96 251.475 80.03 Q255.12 82.1 259.62 82.1 Z"/>
+    <path d="M335.04 89.12 L313.98 26.12 L323.25 26.12 L342.6 84.26 L337.92 84.26 L357.99 26.12 L366.27 26.12 L385.89 84.26 L381.39 84.26 L401.01 26.12 L409.56 26.12 L388.5 89.12 L379.05 89.12 L360.69 35.21 L363.12 35.21 L344.67 89.12 L335.04 89.12 Z"/>
+    <path d="M439.71 89.66 Q432.51 89.66 426.93 86.51 Q421.35 83.36 418.11 77.825 Q414.87 72.29 414.87 65.27 Q414.87 58.16 418.11 52.67 Q421.35 47.18 426.93 44.075 Q432.51 40.97 439.71 40.97 Q446.82 40.97 452.445 44.075 Q458.07 47.18 461.265 52.625 Q464.46 58.07 464.46 65.27 Q464.46 72.38 461.265 77.87 Q458.07 83.36 452.445 86.51 Q446.82 89.66 439.71 89.66 Z M439.71 82.1 Q444.3 82.1 447.945 80.03 Q451.59 77.96 453.66 74.135 Q455.73 70.31 455.73 65.27 Q455.73 60.14 453.66 56.405 Q451.59 52.67 447.945 50.6 Q444.3 48.53 439.71 48.53 Q435.12 48.53 431.52 50.6 Q427.92 52.67 425.76 56.405 Q423.6 60.14 423.6 65.27 Q423.6 70.31 425.76 74.135 Q427.92 77.96 431.52 80.03 Q435.12 82.1 439.71 82.1 Z"/>
+    <path d="M474.99 89.12 L474.99 41.42 L483.27 41.42 L483.27 54.38 L482.46 51.14 Q484.44 46.19 489.12 43.58 Q493.8 40.97 500.64 40.97 L500.64 49.34 Q500.1 49.25 499.605 49.25 Q499.11 49.25 498.66 49.25 Q491.73 49.25 487.68 53.39 Q483.63 57.53 483.63 65.36 L483.63 89.12 L474.99 89.12 Z"/>
+    <path d="M517.83 77.6 L518.01 66.53 L545.46 41.42 L555.9 41.42 L534.84 62.12 L530.16 66.08 L517.83 77.6 Z M510.81 89.12 L510.81 22.34 L519.45 22.34 L519.45 89.12 L510.81 89.12 Z M547.26 89.12 L528.54 65.9 L534.12 58.97 L557.88 89.12 L547.26 89.12 Z"/>
+  </g>
+</g>
+<line x1="219" y1="21" x2="219" y2="53" stroke="#DDE3EE" stroke-width="1"/>
+<g transform="translate(247 26) scale(0.916667)"><path d="M3 7.5V6a1.5 1.5 0 0 1 1.5-1.5H9l2.2 2.8h8.3A1.5 1.5 0 0 1 21 8.8v9.1a1.6 1.6 0 0 1-1.6 1.6H4.6A1.6 1.6 0 0 1 3 17.9V7.5Z" fill="none" stroke="#526078" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="281" y="43" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="16" font-weight="500" fill="#101A32">发布准备</text>
+<g transform="translate(360 28) scale(0.708333)"><path d="m6 9 6 6 6-6" fill="none" stroke="#627089" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<circle cx="1120" cy="37" r="4" fill="#2455E6"/>
+<text x="1134" y="42" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="14" font-weight="500" fill="#526078">Bob API 已连接</text>
+<line x1="1268" y1="20" x2="1268" y2="53" stroke="#DDE3EE" stroke-width="1"/>
+<g transform="translate(1300 29) scale(0.666667)"><path d="M5 12h14" fill="none" stroke="#627089" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="translate(1349 29) scale(0.666667)"><path d="M5.5 5.5h13v13h-13Z" fill="none" stroke="#627089" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="translate(1399 29) scale(0.666667)"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="#627089" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<line x1="0" y1="72.5" x2="1440" y2="72.5" stroke="#DDE3EE" stroke-width="1"/>
+</g>
+<g id="navigation-rail">
+<rect x="0" y="73" width="78" height="827" rx="0" fill="#F4F6FB"/>
+<line x1="77.5" y1="73" x2="77.5" y2="900" stroke="#DDE3EE" stroke-width="1"/>
+<rect x="15" y="95" width="48" height="48" rx="10" fill="#FFFFFF" stroke="#CAD3E3" stroke-width="1"/>
+<g transform="translate(27 107) scale(1)"><path d="M12 5v14M5 12h14" fill="none" stroke="#101A32" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="15" y="169" width="48" height="45" rx="8" fill="#E5EBFC"/>
+<g transform="translate(27 179) scale(1)"><path d="M4 5.5h16v11H9l-4.5 3v-3H4Z" fill="none" stroke="#2455E6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="39" y="239" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="13" font-weight="500" fill="#2455E6" text-anchor="middle">对话</text>
+<g transform="translate(27 277) scale(1)"><path d="M3 7.5V6a1.5 1.5 0 0 1 1.5-1.5H9l2.2 2.8h8.3A1.5 1.5 0 0 1 21 8.8v9.1a1.6 1.6 0 0 1-1.6 1.6H4.6A1.6 1.6 0 0 1 3 17.9V7.5Z" fill="none" stroke="#526078" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="39" y="329" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="13" font-weight="500" fill="#526078" text-anchor="middle">文件</text>
+<g transform="translate(27 843) scale(1)"><path d="M12 4.5 14.7 6l3.2.2.8 3 1.7 2.8-1.7 2.8-.8 3-3.2.2-2.7 1.5L9.3 18l-3.2-.2-.8-3-1.7-2.8 1.7-2.8.8-3L9.3 6Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z" fill="none" stroke="#526078" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+<g id="conversation-and-tool-calls">
+<text x="112" y="119" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="14" font-weight="500" fill="#627089">项目对话</text>
+<text x="110" y="185" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="38" font-weight="600" fill="#101A32">会议交接</text>
+<rect x="113" y="210" width="43" height="5" rx="2.5" fill="#2455E6"/>
+<text x="114" y="273" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="14" font-weight="600" fill="#526078">你的任务</text>
+<rect x="113" y="291" width="561" height="123" rx="8" fill="#F4F6FB"/>
+<text x="132" y="324" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="16" font-weight="400" fill="#101A32">把会议记录整理成 handoff.md，区分已定事项与待确认问题。</text>
+<g transform="translate(131 366) scale(0.708333)"><path d="M6 3.5h8.3L19 8.3v12.2H6ZM14 3.7v5h4.7M9.5 12h6M9.5 15h4.5" fill="none" stroke="#526078" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="159" y="380" font-family="&#x27;SFMono-Regular&#x27;,Menlo,Consolas,monospace" font-size="14" font-weight="400" fill="#101A32">meeting-notes.md</text>
+<g transform="translate(106.27 455.56) scale(2.43)">
+<g fill="none" stroke="#101A32" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4.55 2.4 H8.55 C10.54 2.4 12.05 3.66 12.05 5.32 C12.05 6.42 11.38 7.38 10.32 7.93 C11.98 8.31 12.78 9.35 12.78 10.66 C12.78 12.42 11.35 13.6 9.45 13.6 H4.55 Q3.75 13.6 3.75 12.8 V3.2 Q3.75 2.4 4.55 2.4 Z"/>
+    <path stroke-width="1.25" d="M6.42 4.65 L8.45 6.08 L6.42 7.51"/>
+    <path stroke="#2455E6" stroke-width="1.4" d="M6.55 10.65 H9.7"/>
+  </g>
+</g>
+<text x="153" y="485" font-family="Montserrat,&#x27;Avenir Next&#x27;,Arial,sans-serif" font-size="19" font-weight="600" fill="#101A32">Bob Work</text>
+<text x="114" y="532" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="16" font-weight="400" fill="#101A32">文件已写入发布准备目录，右侧可查看完整交接内容。</text>
+<line x1="128" y1="574" x2="128" y2="665" stroke="#CBD5E5" stroke-width="1.4"/>
+<circle cx="128" cy="586" r="10" fill="#FFFFFF" stroke="#2455E6" stroke-width="1.4"/>
+<g transform="translate(120 578) scale(0.666667)"><path d="m5.5 12 4 4.2L18.5 7" fill="none" stroke="#2455E6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="153" y="592" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="15" font-weight="500" fill="#101A32">读取会议记录</text>
+<text x="298" y="592" font-family="&#x27;SFMono-Regular&#x27;,Menlo,Consolas,monospace" font-size="13" font-weight="400" fill="#526078">meeting-notes.md</text>
+<circle cx="128" cy="648" r="10" fill="#FFFFFF" stroke="#2455E6" stroke-width="1.4"/>
+<g transform="translate(120 640) scale(0.666667)"><path d="m5.5 12 4 4.2L18.5 7" fill="none" stroke="#2455E6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="153" y="654" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="15" font-weight="500" fill="#101A32">写入交接文档</text>
+<text x="298" y="654" font-family="&#x27;SFMono-Regular&#x27;,Menlo,Consolas,monospace" font-size="13" font-weight="400" fill="#526078">handoff.md</text>
+<rect x="112" y="751" width="566" height="114" rx="10" fill="#FFFFFF" stroke="#ABB9CF" stroke-width="1.25"/>
+<text x="131" y="791" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="16" font-weight="400" fill="#627089">继续交代任务…</text>
+<g transform="translate(130 821) scale(0.875)"><path d="M10 15.5 16.8 9a2.4 2.4 0 0 0-3.4-3.4L6 13a4.1 4.1 0 1 0 5.8 5.8l7.5-7.5" fill="none" stroke="#526078" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g transform="translate(169 821) scale(0.875)"><path d="M3 7.5V6a1.5 1.5 0 0 1 1.5-1.5H9l2.2 2.8h8.3A1.5 1.5 0 0 1 21 8.8v9.1a1.6 1.6 0 0 1-1.6 1.6H4.6A1.6 1.6 0 0 1 3 17.9V7.5Z" fill="none" stroke="#526078" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="199" y="837" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="13" font-weight="500" fill="#526078">发布准备</text>
+<rect x="625" y="807" width="35" height="35" rx="8" fill="#101A32"/>
+<g transform="translate(633 815) scale(0.791667)"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="#FFFFFF" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/></g>
+</g>
+<g id="generated-file-preview">
+<rect x="720" y="73" width="720" height="827" rx="0" fill="#F4F6FB"/>
+<line x1="719.5" y1="73" x2="719.5" y2="900" stroke="#DDE3EE" stroke-width="1"/>
+<g transform="translate(750 99) scale(0.875)"><path d="M3.5 5h17v14h-17ZM14.5 5v14" fill="none" stroke="#526078" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="782" y="116" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="15" font-weight="500" fill="#101A32">文件预览</text>
+<text x="1405" y="116" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="13" font-weight="500" fill="#627089" text-anchor="end">当前项目</text>
+<rect x="753" y="147" width="652" height="674" rx="7" fill="#FFFFFF" stroke="#DDE3EE" stroke-width="1"/>
+<g transform="translate(778 167) scale(0.791667)"><path d="M6 3.5h8.3L19 8.3v12.2H6ZM14 3.7v5h4.7M9.5 12h6M9.5 15h4.5" fill="none" stroke="#2455E6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="810" y="182" font-family="&#x27;SFMono-Regular&#x27;,Menlo,Consolas,monospace" font-size="15" font-weight="600" fill="#101A32">handoff.md</text>
+<line x1="753" y1="205" x2="1405" y2="205" stroke="#DDE3EE" stroke-width="1"/>
+<text x="801" y="279" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="33" font-weight="600" fill="#101A32">项目交接</text>
+<text x="803" y="321" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="15" font-weight="400" fill="#526078">首页文案修订与预算确认</text>
+<line x1="803" y1="355" x2="1355" y2="355" stroke="#DDE3EE" stroke-width="1"/>
+<text x="802" y="409" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="20" font-weight="600" fill="#101A32">已定事项</text>
+<circle cx="809" cy="448" r="2" fill="#101A32"/>
+<text x="826" y="454" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="17" font-weight="400" fill="#101A32">周三完成首页文案修改。</text>
+<circle cx="809" cy="487" r="2" fill="#101A32"/>
+<text x="826" y="493" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="17" font-weight="400" fill="#101A32">周五由小林校对最终版本。</text>
+<text x="802" y="569" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="20" font-weight="600" fill="#101A32">待确认</text>
+<circle cx="809" cy="608" r="2" fill="#101A32"/>
+<text x="826" y="614" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="17" font-weight="400" fill="#101A32">预算金额尚未确认。</text>
+<line x1="803" y1="680" x2="1355" y2="680" stroke="#DDE3EE" stroke-width="1"/>
+<text x="803" y="725" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="14" font-weight="500" fill="#526078">来源文件</text>
+<g transform="translate(802 746) scale(0.708333)"><path d="M6 3.5h8.3L19 8.3v12.2H6ZM14 3.7v5h4.7M9.5 12h6M9.5 15h4.5" fill="none" stroke="#627089" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="829" y="761" font-family="&#x27;SFMono-Regular&#x27;,Menlo,Consolas,monospace" font-size="14" font-weight="400" fill="#526078">meeting-notes.md</text>
+<g transform="translate(756 847) scale(0.666667)"><path d="m5.5 12 4 4.2L18.5 7" fill="none" stroke="#2455E6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="782" y="860" font-family="&#x27;PingFang SC&#x27;,&#x27;Hiragino Sans GB&#x27;,&#x27;Microsoft YaHei&#x27;,&#x27;Noto Sans CJK SC&#x27;,sans-serif" font-size="13" font-weight="400" fill="#526078">已保存到发布准备目录</text>
+</g>
+</svg>

@@ -1,0 +1,107 @@
+﻿相对路径,格式,画板或尺寸,字节数,SHA-256
+README.md,MD,,4879,48f15512b8cff56bef501e612554920387846bcb548d550610a377bddf84d334
+applications/avatar.svg,SVG,1024 × 1024,616,2eda7e09eebead414c9169fb5c919bead9373a9c05acc930d81568e0bdf3b0cc
+applications/desktop-workspace.png,PNG,1440 × 900 px,118490,c69841d9ce3a9cd56bdd6266c247bef522930d9ac163c46f705d41b24f2d4a42
+applications/desktop-workspace.svg,SVG,1440 × 900,22050,49e5b1ef71b7dfd128ac4f7877080ca1cecb2d92809f23598c677812b8a6a530
+applications/press-copy.md,MD,,2896,4ee0e582a1b7bf9b33116eca94d25efe546f0e5ac76a26fb718b3372aefa5329
+applications/print-card.pdf,PDF,90 × 54 mm，单黑矢量,12209,0d6027e8053e16ddce7afda6c486f60386cefc9a3e2d750cc1e70338ed9e6222
+applications/print-card.svg,SVG,90mm × 54mm,18313,5583b8961cfffb6cc4c52bd8c6995f8607601251674ef4127548196e7c4c44a9
+applications/print-mockup.png,PNG,1536 × 1024 px,2246901,e1ceb8201dfa39586baa79f751e6bf6991688bf7acb80627545701a5c1913417
+applications/share-card.png,PNG,1200 × 630 px,56252,afbd53d164e15305a6aa1cdd1f0a2cc76cf7cd134b6ca566245f17e0524c7ff8
+applications/share-card.svg,SVG,1200 × 630,5678,d6e5900f77974d8bfd7bd4989e377733b83943b0e126fe24903e3e53dd3936e8
+applications/social-banner.png,PNG,1500 × 500 px,53857,be8a12c5873a15661adaaf88f2863f9ae676c15325ea0b67e83f04c731211a24
+applications/social-banner.svg,SVG,1500 × 500,5378,d40b10a50b0230fd39e661157b2473de623a535fa9a0038c349e6e30566440f0
+applications/social-head.example.html,HTML,,1023,362921310f9009908d89d76ddb9429700d3b769ca4148104d5c34407a69c032b
+applications/social-square.png,PNG,1080 × 1080 px,91126,9437716a7673cc1a5be45e72687912aaaca32de7d2d55216f139778185fcc5f8
+applications/social-square.svg,SVG,1080 × 1080,6791,f1bffde27c6778fa27e3048be5a0e2521cc2489d8a5ffc974cac97bfeb2fcc43
+exports/hd/avatar-1024.png,PNG,1024 × 1024 px,18289,8dfdc3901ee76e1cc56da67ca37c9d864a551caebe8ca934a51a7541d3041678
+exports/hd/avatar-2048.png,PNG,2048 × 2048 px,46524,1bac96ee9f2388589940abb7a2224332a5e45a6a6ca70203e3383e076a1297fb
+exports/hd/avatar-512.png,PNG,512 × 512 px,7117,ac32f140d4ebf75b9fe5aca0b19f9a39b33bf3372d9e73c5ea53b2e582f2c24d
+exports/hd/lockup-black-4096.png,PNG,4096 × 811 px,74941,ac93ca27ba9f493af9e827c0483b731b538fc2cee882c1ec399113e975c8bbb8
+exports/hd/lockup-primary-4096.png,PNG,4096 × 811 px,100620,75604ce61c3c042f34cd4374bf8cd1d751adaec8235ec7d1e8bc54319551ab0d
+exports/hd/lockup-white-4096.png,PNG,4096 × 811 px,77270,8d095143a5e9232f7c5eba25370189c9e0d21d9aa2cd62ca3fae67e79ed939ea
+exports/hd/mark-black-4096.png,PNG,3511 × 4096 px,110490,91035b7c211bced30d3e6f7cc461d74fd32a5000bd4877d9c656fb42aaaa0022
+exports/hd/mark-primary-4096.png,PNG,3511 × 4096 px,133338,6b5b960a890c58f6ed31301b3db6208c1dced0b0e96eafe495a82dfbb68ed1d3
+exports/hd/mark-white-4096.png,PNG,3511 × 4096 px,105416,4e21ea50adc3c1187e7ed6cbbe2e57e8ebe092450fdcbbd18f922090640bd7fc
+exports/thumbnails/avatar-128.png,PNG,128 × 128 px,1657,024c75c6be5f3a438c8a4403e904b5e8d46b870e6fc825af0150ded335f81860
+exports/thumbnails/avatar-16.png,PNG,16 × 16 px,295,41da0939ee87620ed19a0915c4b4fbf137a3422b32a90b8778fba3125bd786cf
+exports/thumbnails/avatar-24.png,PNG,24 × 24 px,399,58516cf1cee17f2828bc0f9432fb60f041cdbbc6c3f2961e07cbf5206db8127a
+exports/thumbnails/avatar-256.png,PNG,256 × 256 px,3230,b9cc2d99c4da41990b937f781ad0ec432f4b2e31fa0730a837a97d53a863095c
+exports/thumbnails/avatar-32.png,PNG,32 × 32 px,511,5a109993e7ce3fd5ebc39dbad828fbd19ccf49e431a04cbf8b0f0d5fd19a238a
+exports/thumbnails/avatar-48.png,PNG,48 × 48 px,680,74a75a351163d252124e066908bd815277d416745491e51ba409097aa6781c88
+exports/thumbnails/avatar-64.png,PNG,64 × 64 px,834,054ff34128f79e6b625a3d44ba3053400f51d07c3c9acd8e8be4343e42f33b1b
+exports/thumbnails/avatar-96.png,PNG,96 × 96 px,1182,1976dba8e7cfc51504bfd5659ed757a6187a2085f77242e66ddc9106562e541e
+exports/thumbnails/mark-128.png,PNG,128 × 128 px,1598,2eb252bccd30edac096bf2a3bb355e8ed19fa58f4e4986ee9b2d770f66d74236
+exports/thumbnails/mark-16.png,PNG,16 × 16 px,268,e1a1b75524f99ab00cd665b00575420da28126c47eaae187a4bb51ded6b75374
+exports/thumbnails/mark-24.png,PNG,24 × 24 px,377,8230e6a14cb18f00e72846d8e110147ad559794a811a2b8b31fb58a8b93feb80
+exports/thumbnails/mark-256.png,PNG,256 × 256 px,3211,886d30d57fa345b2d0ad8adbfc72d16dd999933dfd9339a053504f4a69af0e73
+exports/thumbnails/mark-32.png,PNG,32 × 32 px,448,edd491714cd91312292f8283c3a840c478b5daa59383a7d622d005e67c5ecde1
+exports/thumbnails/mark-48.png,PNG,48 × 48 px,707,5e1f114beba6489b0137d67f848fa090c55a53f8a09a21ab0a81c6642aaad903
+exports/thumbnails/mark-64.png,PNG,64 × 64 px,846,bff408422b1b7d0a4a02efe7529947a92f156fea4fa70b38a8eca329c51accdb
+exports/thumbnails/mark-96.png,PNG,96 × 96 px,1204,a2efbc4f5b151f0a97aeb57c2f6437f33eb81ca2591646b937d3adb3ea94e5a7
+guide/Bob-Work-Solid-视觉识别手册.pdf,PDF,11 页,4098240,2ff6dcfd4d86bbd4edeb918be2097b47831819b6ce8f7e964d5ae3641ea8969a
+icons/app-icon-1024.png,PNG,1024 × 1024 px,40401,d8380efd4807eca4b5d4edee9a6298feb33e32c68c9753d434525409f3ed206f
+icons/app-icon-128.png,PNG,128 × 128 px,2561,74fc3f714998bd96ec113a6592f1670fd4f30cd4e7e360580e604f39a7534cce
+icons/app-icon-16.png,PNG,16 × 16 px,401,685d5ef18970f1d667923b4c0fcac55065adee50517d3e8e584c06c33c6ebc46
+icons/app-icon-20.png,PNG,20 × 20 px,493,1b53e7f853bc3bffd886813f28dc199408ada6480a7c6f3d703a475e3412675b
+icons/app-icon-24.png,PNG,24 × 24 px,518,d06d73d95db31ef601b1a16aeaca4e5a592f26b42c7b6606144d7d839a758c73
+icons/app-icon-256.png,PNG,256 × 256 px,5574,5dfbfb4cd185f8ad90231a0de4e39896774c0bf052b22d87690cec172dc5413f
+icons/app-icon-32.png,PNG,32 × 32 px,674,38e76e190051895b8e7847281c006a6236e68c02114d57411ec8f7ee0d27b1b2
+icons/app-icon-40.png,PNG,40 × 40 px,799,9ee83a09b72608c059146caf19203d94752e6394e586db07549d38bf3f3ea614
+icons/app-icon-48.png,PNG,48 × 48 px,945,b1811d773de4c2be2af2f4ff0d4fd272e0949262286ca37373a98b2cf38527b2
+icons/app-icon-512.png,PNG,512 × 512 px,14292,d39192b96d3da19904c0f9588d6b218ea4ca9895afdb269b207c1bdba8322eab
+icons/app-icon-64.png,PNG,64 × 64 px,1214,160d08f4305fff0d2c4da0d53a95b2ed51081c65dc39165c310610fa57c5c2f9
+icons/app-icon-black.png,PNG,512 × 512 px,13377,e405a8810d5ce4e98dc8a19e04cda65c0e7210033c34a5a89573288716d1d72b
+icons/app-icon-black.svg,SVG,128 × 128,622,7dc70b2c94aa84074ef9e296bcce609153cfe9ea941745488f44d218c54f5bf6
+icons/app-icon-micro.svg,SVG,16 × 16,483,8ecbe8289280cb61d41adc0a12167fe82d0bb75484429031fe6dae6feb95b1a2
+icons/app-icon-white.png,PNG,512 × 512 px,12044,65c9b19b74053e8b03d9bb2d694afc158d8f76a057b2c2e81dc1f194e24d377d
+icons/app-icon-white.svg,SVG,128 × 128,622,4c4b553fe19ad899ae8b8cd521945ea78398006ef44c86edb0028fc5b76b1a7d
+icons/app-icon.ico,ICO,"16, 20, 24, 32, 40, 48, 64, 128, 256 px",116915,796c0391e354a5a7a8e5eee4e9415054a2bf230d4a20f32cb90df398550048d2
+icons/app-icon.svg,SVG,128 × 128,667,18c1095f7baadefb033f512d4c273e3f224540f0c8ba1019251b00db8968db88
+lockups/lockup-black.png,PNG,2264 × 448 px,41190,af3ed1f36be75e38691772fcb628cae23fa3406f06d10326c2a77d1fd4360f2d
+lockups/lockup-black.svg,SVG,566 × 112,4243,771e46c17605af5e728bb8efc5b829080093cf5ecca26bf3d2f2aec7f642e2ef
+lockups/lockup-primary.png,PNG,2264 × 448 px,53155,29d1cb4fba1e67417208032100b01c9ff3a5ae81e7707bc15def040aab7dc667
+lockups/lockup-primary.svg,SVG,566 × 112,4292,40b93e37b8c8b0851db8949014eb5bf29486f7176362f33fe353fd1bbded8cb1
+lockups/lockup-white.png,PNG,2264 × 448 px,38687,22ea0b0bd04f98a047c30565f98ca3dd28b0c67b20095b108af22baacabb081f
+lockups/lockup-white.svg,SVG,566 × 112,4243,06c8b4f3afa20b75045dd7abb86c52651db92887c526f774b3f59f6dc7963a86
+marks/mark-black.png,PNG,768 × 896 px,20778,305b2af4d6305e23ce51a42efb46b7b1e501913463481fd15904a873b1d280a4
+marks/mark-black.svg,SVG,96 × 112,497,31484b28088fa524f2d392762883f5faa1f84a4164af96bc3ab5093a89145bb0
+marks/mark-line-white.png,PNG,768 × 896 px,19340,6e64db2efca28ed9276c4cc7f9c1c1b8a05f75bf076c3979577a484916c0954b
+marks/mark-line-white.svg,SVG,96 × 112,516,8ac80fd56b308d4a7d3d5cdb3f09f0b2622413fe127c964f638e7f49eab7b847
+marks/mark-line.png,PNG,768 × 896 px,19089,c40b864d83eba2bac43ee1e0a87d56206d38018f1026ff3a3ebc446024c9b422
+marks/mark-line.svg,SVG,96 × 112,516,eaeca0bf64d8b284131b4c3ba018435f4a214209fc2888023ef93e71e7f7b26f
+marks/mark-primary.png,PNG,768 × 896 px,25411,f3a95cec3b792cdce1af31f58abf122f65df349035fd4ac48a61aaa394969797
+marks/mark-primary.svg,SVG,96 × 112,542,779e0fba1bd9d1f3a7ac9ba85839a06f2ec660370453697ffd678bf3ac9b6642
+marks/mark-white.png,PNG,768 × 896 px,14764,7b113e32a0615f039d98ad69fda24cffb2b7484e745072d370ce1405450b783e
+marks/mark-white.svg,SVG,96 × 112,497,df128dc43500bd537357ee7714bd908723f0bbe92d54e3e4bc5be37c7eaee4c8
+platforms/README.md,MD,,2472,aa8ec7c5d838fbe6de0a5c33f1ec9b568b989aab28660a18ce11ee8ab7dd5c77
+platforms/android/res/drawable/bob_work_launcher_foreground.xml,XML,,808,87c8cae21c2311a0ec207987a501d97cf3008f5267f55aa8b82c94745adcc4c5
+platforms/android/res/drawable/bob_work_launcher_monochrome.xml,XML,,723,aa42f040885be2574894f823f9ea9cd23078bd8283d115308abaa379365fd06b
+platforms/android/res/mipmap-anydpi-v26/bob_work_launcher.xml,XML,,278,c275efc0d0009b4b21507e118eeb0ade36072476f587ba6697ebdfbcd286f98c
+platforms/android/res/mipmap-anydpi-v33/bob_work_launcher.xml,XML,,353,53dceaf1b5d4d24ea20803f9467b95bbbb2f3ea2a242af30160cdfb3bf244e3c
+platforms/android/res/mipmap-hdpi/bob_work_launcher.png,PNG,72 × 72 px,1369,c282497ede9de879b1d70994c1b38b85a625620d170f2353559dc9f8e2db12ca
+platforms/android/res/mipmap-mdpi/bob_work_launcher.png,PNG,48 × 48 px,945,2a91581e2ab42e1258f890883a69368109e1a8769ef1683ed22bf0a24f9c92e2
+platforms/android/res/mipmap-xhdpi/bob_work_launcher.png,PNG,96 × 96 px,1823,4faec719b5607e0df911050e5951f10793103b33e7e80de739d31019de9925d8
+platforms/android/res/mipmap-xxhdpi/bob_work_launcher.png,PNG,144 × 144 px,2870,5ee071884feaa34a38d675e0112d71da79946d2e92a6956e009880aacf6dc1fb
+platforms/android/res/mipmap-xxxhdpi/bob_work_launcher.png,PNG,192 × 192 px,3909,705dd1941817f159b70242ecc2db2810c8e65908dad041daf60d4a478a923083
+platforms/android/res/values/bob_work_launcher_colors.xml,XML,,125,433ebefbef387238a485694e75f88130ff01f9a346e7e9e79305a5ffb5bdee14
+platforms/desktop/macos/BobWork.icns,ICNS,16–1024 px，多尺寸,119043,cb11706c567786cc4e5c1222271692e59faa5c71f0360ba0b6d8747c240d9ef3
+platforms/desktop/windows/BobWork.ico,ICO,"16, 20, 24, 32, 40, 48, 64, 128, 256 px",116915,796c0391e354a5a7a8e5eee4e9415054a2bf230d4a20f32cb90df398550048d2
+platforms/ios/AppIcon.appiconset/AppIcon-1024.png,PNG,1024 × 1024 px,28023,2f66255d493a3e39bcbc0e794b43297b385f6fffa6961adf4fa1ed5e7381d3c2
+platforms/ios/AppIcon.appiconset/Contents.json,JSON,,208,3c6addf3f20972a12a0c33e6f6fe9e0857a0bdb512dce5d59f4bd007b236c157
+platforms/web/apple-touch-icon.png,PNG,180 × 180 px,2499,87984f30faa70516695d769c43a5a65379534ffa18098edad2efa005d5ae9258
+platforms/web/favicon-16.png,PNG,16 × 16 px,401,dd5c2e3778e1889a4e8ec5ae05de82db19dcea29e3d837d95ddd21fb4a34048b
+platforms/web/favicon-32.png,PNG,32 × 32 px,665,dbccd779a515f41f3ae4a0f5e2b85dbfd0623d4c0cb0dece11d16f6345769d7a
+platforms/web/favicon-48.png,PNG,48 × 48 px,945,2a91581e2ab42e1258f890883a69368109e1a8769ef1683ed22bf0a24f9c92e2
+platforms/web/favicon.ico,ICO,"16, 32, 48 px",14510,441072348cd579192ce7daa9325417b2ac2c75ccf86b7b5c1b0c37b62ce741bc
+platforms/web/favicon.svg,SVG,16 × 16,483,8ecbe8289280cb61d41adc0a12167fe82d0bb75484429031fe6dae6feb95b1a2
+platforms/web/head.html,HTML,,482,3109789b43f41ae70f19d134aa71f130adbc7b791b47cc6a74587db976774692
+platforms/web/pwa-any-192.png,PNG,192 × 192 px,3909,705dd1941817f159b70242ecc2db2810c8e65908dad041daf60d4a478a923083
+platforms/web/pwa-any-512.png,PNG,512 × 512 px,14292,fde1171eddfea1ea4f7f5d132d7242a5b8caf6f01415fdfd6685f9abb3f4c479
+platforms/web/pwa-maskable-192.png,PNG,192 × 192 px,2672,1bc1181cef93253a09596cc1b71bed7c0b623166d87cc44f58960ea6b105850a
+platforms/web/pwa-maskable-512.png,PNG,512 × 512 px,9711,2922af3209fcf81f67d154eb3913ed1f5480619481365712c83d2328dffde0ef
+platforms/web/site.webmanifest,WEBMANIFEST,,722,bf7ee0fc02de8e6c30936627fd6fcc70cf05092990bca8583384e36be2198e8a
+system/brand.css,CSS,,1653,bae7ea9a44fe029ee7f1c276786f4d47e5231acefc0e0a1c8ac95329a1340c03
+system/fonts/Montserrat-OFL.txt,TXT,,4400,861d64229728cd65a98d119612c12769582574d1a092f0b63c8b0fd474e7065f
+system/fonts/montserrat-medium.woff2,WOFF2,,62148,8a81ca6f05cb6831d5487e4b287ce5a625a718c39226b736f155900adc394166
+system/fonts/montserrat-regular.woff2,WOFF2,,62008,0f4a15e29a9535af580a64db967929a8d6b202fad9a467be390619a591d2c4c5
