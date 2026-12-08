@@ -104,9 +104,13 @@ footer nav a { font-size: 12px; color: #535d4c; }
   .record-heading { margin-bottom: 8px; }
   .record-heading h2 { font-size: 12px; }
   .quickstart-grid { grid-template-columns: 1fr; gap: 26px; padding: 43px 0; }
-  .guide-copy h2 br { display: none; }
   .kicker.light { margin-bottom: 12px; }
   .guide-copy > p:not(.kicker) { margin: 15px 0 10px; }
+}
+@media (max-width: 500px) {
+  #frame-panel { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+  .frame { min-width: 460px; }
+  .stages button, .play { min-height: 42px; }
 }
 @media (max-width: 400px) {
   .hero h1 { font-size: clamp(34px, 9.5vw, 39px); }
