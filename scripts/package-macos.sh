@@ -335,7 +335,7 @@ fi
 # A failed retry for this exact validated tag/target must not leave an earlier
 # signature available for publication alongside unchecked or replaced bytes.
 ASSET_ROOT="$REPO_ROOT/release/$TAG"
-TARGET_DMG="$ASSET_ROOT/AI-Helper-$TAG-macOS-$ARCH_NAME.dmg"
+TARGET_DMG="$ASSET_ROOT/Bob-Work-$TAG-macOS-$ARCH_NAME.dmg"
 rm -f "$TARGET_DMG.sig"
 
 BUILD_ROOT="$REPO_ROOT/src-tauri/target/$TARGET/release"
@@ -413,23 +413,27 @@ rmdir "$MOUNT_POINT"
 mkdir -p "$ASSET_ROOT"
 # Remove only the known obsolete outputs for this exact version/architecture so
 # a reused local release directory cannot re-publish an unchecked old archive.
-rm -f "$ASSET_ROOT/AI-Helper-$TAG-macOS-$ARCH_NAME.app.tar.gz" \
-  "$ASSET_ROOT/AI-Helper-$TAG-macOS-$ARCH_NAME.app.tar.gz.sig"
+rm -f "$ASSET_ROOT/Bob-Work-$TAG-macOS-$ARCH_NAME.app.tar.gz" \
+  "$ASSET_ROOT/Bob-Work-$TAG-macOS-$ARCH_NAME.app.tar.gz.sig"
 cp "$STAGED_DMG" "$TARGET_DMG"
 rm -f "$TARGET_DMG.sig"
-(
-  cd "$REPO_ROOT"
-  # Tauri CLI 2.8.1's standalone signer still uses these legacy env names.
-  SIGNING_KEY="${TAURI_SIGNING_PRIVATE_KEY:-${TAURI_PRIVATE_KEY:-}}"
-  if [[ -f "$SIGNING_KEY" ]]; then SIGNING_KEY="$(cat "$SIGNING_KEY")"; fi
-  TAURI_PRIVATE_KEY="$SIGNING_KEY" \
-    TAURI_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD-${TAURI_PRIVATE_KEY_PASSWORD:-}}" \
-    pnpm exec tauri signer sign "$TARGET_DMG"
-)
-if [ ! -s "$TARGET_DMG.sig" ]; then
-  echo "Signed DMG signature not generated: $TARGET_DMG.sig" >&2
-  exit 1
+# Tauri CLI 2.8.1's standalone signer still uses these legacy env names.
+SIGNING_KEY="${TAURI_SIGNING_PRIVATE_KEY:-${TAURI_PRIVATE_KEY:-}}"
+if [[ -n "$SIGNING_KEY" ]]; then
+  (
+    cd "$REPO_ROOT"
+    if [[ -f "$SIGNING_KEY" ]]; then SIGNING_KEY="$(cat "$SIGNING_KEY")"; fi
+    TAURI_PRIVATE_KEY="$SIGNING_KEY" \
+      TAURI_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD-${TAURI_PRIVATE_KEY_PASSWORD:-}}" \
+      pnpm exec tauri signer sign "$TARGET_DMG"
+  )
+  if [ ! -s "$TARGET_DMG.sig" ]; then
+    echo "Signed DMG signature not generated: $TARGET_DMG.sig" >&2
+    exit 1
+  fi
+  echo "Copied and signed macOS DMG: $TARGET_DMG"
+else
+  echo "TAURI_SIGNING_PRIVATE_KEY not set; copied unsigned macOS DMG: $TARGET_DMG"
 fi
-echo "Copied and signed macOS DMG: $TARGET_DMG"
 
 ls -la "$ASSET_ROOT"

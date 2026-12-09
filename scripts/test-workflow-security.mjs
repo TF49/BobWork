@@ -181,15 +181,11 @@ function validate(snapshot) {
   require(publishSteps.every((step) => !/\bgh\s+release\s+upload\b/.test(code(step))),
     "immutable-release", "release creation must not upload into an existing release");
 
-  const wrapper = workflows["update-release.yml"] ?? {};
-  require(array(wrapper.on?.push?.branches).includes("main") && array(wrapper.on?.push?.paths).includes("package.json")
-    && !owns(wrapper.on?.push, "tags") && !owns(wrapper.on?.push, "tags-ignore") && owns(wrapper.on, "workflow_dispatch")
-    && Object.keys(wrapper.on ?? {}).every((event) => ["push", "workflow_dispatch"].includes(event)),
-  "wrapper-trigger", "version changes on main and manual runs must delegate without a second tag trigger");
-  const wrapperJobs = Object.values(wrapper.jobs ?? {});
-  require(wrapperJobs.length === 1 && wrapperJobs[0].uses === "./.github/workflows/release.yml"
-    && wrapperJobs[0].secrets === "inherit" && !owns(wrapperJobs[0], "steps") && !owns(wrapperJobs[0], "runs-on"),
-  "wrapper-delegation", "update-release must be a thin local reusable-workflow caller with inherited signing secrets");
+  for (const [name, workflow] of Object.entries(workflows)) {
+    if (name === "release.yml") continue;
+    const callsRelease = Object.values(workflow.jobs ?? {}).some((job) => job?.uses === "./.github/workflows/release.yml");
+    require(!callsRelease, "no-auto-release-wrapper", `${name} must not auto-invoke release.yml outside explicit tag/manual release triggers`);
+  }
   return { issues, checks };
 }
 
@@ -272,8 +268,13 @@ rejectsMutation("missing final tag check", (copy) => {
   const job = copy.workflows["release.yml"].jobs.publish;
   job.steps = job.steps.filter((step) => step.id !== "final-check");
 }, "release-final-check");
-rejectsMutation("second tag publisher", (copy) => { copy.workflows["update-release.yml"].on.push.tags = ["v*"]; }, "wrapper-trigger");
-rejectsMutation("wrapper drops signing secrets", (copy) => { delete Object.values(copy.workflows["update-release.yml"].jobs)[0].secrets; }, "wrapper-delegation");
+rejectsMutation("unexpected auto-release wrapper", (copy) => {
+  copy.workflows["auto-release.yml"] = {
+    name: "Auto Release",
+    on: { push: { branches: ["main"], paths: ["package.json"] } },
+    jobs: { release: { uses: "./.github/workflows/release.yml", secrets: "inherit" } },
+  };
+}, "no-auto-release-wrapper");
 assert.throws(() => parseWorkflow("jobs: {}\njobs: {}\n", "duplicate fixture"), /Map keys must be unique/);
 
 const identity = { version: "1.2.3", tauriVersion: "1.2.3", refType: "tag", refName: "v1.2.3" };

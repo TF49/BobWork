@@ -3,15 +3,15 @@ name: Release
 on:
   push:
     tags:
-      - 'v*.*.*'  # 匹配 v1.0.0, v1.2.3 等格式
-  workflow_dispatch:  # 保留手动触发选项
+      - 'v*.*.*'  # 匹配 v0.1.0, v1.0.0 等格式
+  workflow_dispatch:  # 支持手动触发
   workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ai-helper-release
+  group: bob-work-release
   cancel-in-progress: false
 
 jobs:
@@ -37,6 +37,7 @@ jobs:
     needs: check-version
     if: needs.check-version.outputs.should_release == 'true'
     runs-on: windows-2022
+    timeout-minutes: 90
     defaults:
       run:
         shell: pwsh
@@ -44,12 +45,44 @@ jobs:
       tag: ${{ steps.package.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '22'
+      - name: Enable Windows Developer Mode (symlink support for harness)
+        run: >-
+          reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock"
+          /t REG_DWORD /f /v "AllowDevelopmentWithoutDevLicense" /d "1"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 10.12.3
+      - name: Setup Node.js 24 for Harness runtime build
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Cache pkg Node binaries
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ~/.pkg-cache
+          key: pkg-fetch-win-x64-${{ hashFiles('harness/pnpm-lock.yaml') }}
+          restore-keys: |
+            pkg-fetch-win-x64-
+      - name: Install Harness dependencies
+        run: |
+          Push-Location harness
+          try {
+            pnpm --version
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+              pnpm install --frozen-lockfile
+              if ($LASTEXITCODE -eq 0) { break }
+              if ($attempt -eq 3) { exit $LASTEXITCODE }
+              Start-Sleep -Seconds 10
+            }
+          } finally {
+            Pop-Location
+          }
+      - name: Build bundled Windows x64 Harness runtime
+        run: ./scripts/build-runtime.ps1 -BuildArtifacts -Compress GZip
+      - name: Setup Node.js 22 for Bob Work build
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: '1.95'
@@ -117,19 +150,45 @@ jobs:
     name: Build macOS (${{ matrix.target }})
     needs: check-version
     if: needs.check-version.outputs.should_release == 'true'
-    runs-on: macos-latest
+    runs-on: ${{ matrix.target == 'x86_64-apple-darwin' && 'macos-15-intel' || 'macos-latest' }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         target: [aarch64-apple-darwin, x86_64-apple-darwin]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: '22'
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 10.12.3
+      - name: Setup Node.js 24 for Harness runtime build
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Cache pkg Node binaries
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ~/.pkg-cache
+          key: pkg-fetch-${{ matrix.target }}-${{ hashFiles('harness/pnpm-lock.yaml') }}
+          restore-keys: |
+            pkg-fetch-${{ matrix.target }}-
+      - name: Install Harness dependencies
+        run: |
+          cd harness
+          pnpm --version
+          for attempt in 1 2 3; do
+            if pnpm install --frozen-lockfile; then exit 0; fi
+            [ "$attempt" -lt 3 ] && sleep 10
+          done
+          exit 1
+      - name: Build bundled macOS Harness runtime
+        run: |
+          chmod +x ./scripts/build-runtime.sh
+          ./scripts/build-runtime.sh ./harness --build-artifacts --target "${{ matrix.target }}" --compress=GZip
+      - name: Setup Node.js 22 for Bob Work build
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: '1.95'
@@ -196,7 +255,7 @@ jobs:
           tag="v${package_ver}"
           echo "tag=$tag" >> $GITHUB_OUTPUT
           ls -la release_assets/
-      - name: Sign final multi-platform update manifest
+      - name: Finalize release checksums and optional signed update manifest
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -211,16 +270,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.prep.outputs.tag }}
-          # Only upstream marks its release as latest. In a fork (whose own
-          # Apple Silicon builds use vX.Y.Z-macos.N tags) a run of this
-          # workflow must not take over the "latest" release.
-          MAKE_LATEST: ${{ github.repository == 'TF49/AI-Helper' }}
+          MAKE_LATEST: ${{ github.repository == 'TF49/BobWork' }}
         run: |
           tag="${RELEASE_TAG}"
           notes="docs/releases/${tag}.md"
-          if [ ! -f "$notes" ]; then
-            echo "Missing release notes: $notes"
-            exit 1
+          if [ -f "$notes" ]; then
+            note_args=(--notes-file "$notes")
+          else
+            note_args=(--generate-notes)
           fi
           assets=(release_assets/*)
           if [ ${#assets[@]} -eq 0 ]; then
@@ -228,7 +285,7 @@ jobs:
             exit 1
           fi
           target_sha="$(git rev-parse HEAD)"
-          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$target_sha" --title "AI Helper $tag" --notes-file "$notes" --draft
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$target_sha" --title "Bob Work $tag" "${note_args[@]}" --draft
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest="$MAKE_LATEST"
       - name: Trigger mirror sync webhook
         if: steps.final-check.outputs.should_release == 'true'
@@ -236,6 +293,10 @@ jobs:
           WEBHOOK_SECRET: ${{ secrets.MIRROR_WEBHOOK_SECRET }}
           RELEASE_TAG: ${{ steps.prep.outputs.tag }}
         run: |
+          if [ -z "$WEBHOOK_SECRET" ]; then
+            echo "MIRROR_WEBHOOK_SECRET not set, skipping mirror sync webhook."
+            exit 0
+          fi
           WEBHOOK_URL="https://helper.bob-api.com/webhook/sync"
           TAG="${RELEASE_TAG}"
           TIMESTAMP="$(date +%s)"

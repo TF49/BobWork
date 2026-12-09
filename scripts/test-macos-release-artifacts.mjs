@@ -86,7 +86,7 @@ function sourceDmg(target, architecture) {
 }
 
 function publishedDmg(architecture) {
-  return path.join(assetRoot, `AI-Helper-${tag}-macOS-${architecture}.dmg`);
+  return path.join(assetRoot, `Bob-Work-${tag}-macOS-${architecture}.dmg`);
 }
 
 function createApp(label, binaryArchitecture, version, buildIdentity = "") {
@@ -207,7 +207,6 @@ try {
   for (const [dmg, env, expectedMessage] of [
     [wrongVersion, signingEnv, "version/product identity"],
     [intel, signingEnv, "target architecture"],
-    [arm, packageEnv, null],
   ]) {
     placeDmg(dmg, "aarch64-apple-darwin", "aarch64");
     writeFileSync(armSignature, "obsolete-signature-must-not-survive");
@@ -216,7 +215,14 @@ try {
     assert.ok(!existsSync(armSignature), "failed packaging retained an old updater signature");
     assert.deepEqual(readFileSync(`${publishedDmg("x64")}.sig`), intelSignature, "a failed arm64 retry must preserve the x64 signature");
   }
-  console.log("Real macOS DMG regressions passed: arm64/x86_64, application identity, real Tauri signing and Rust verification, tampering and failed packaging.");
+  // Unsigned packaging (no signing key) must succeed and remove any stale signature.
+  placeDmg(arm, "aarch64-apple-darwin", "aarch64");
+  writeFileSync(armSignature, "obsolete-signature-must-not-survive");
+  packageDmg("aarch64-apple-darwin", packageEnv, false);
+  assert.ok(!existsSync(armSignature), "unsigned packaging retained an old updater signature");
+  assert.deepEqual(readFileSync(publishedDmg("aarch64")), readFileSync(arm));
+  assert.deepEqual(readFileSync(`${publishedDmg("x64")}.sig`), intelSignature, "unsigned arm64 packaging must preserve the x64 signature");
+  console.log("Real macOS DMG regressions passed: arm64/x86_64, application identity, real Tauri signing, optional unsigned mode and Rust verification, tampering and failed packaging.");
 
   // Use the production verifier in the real checkout while the fixture owns
   // all release outputs, application bundles and signing keys.

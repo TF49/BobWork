@@ -8,4 +8,4 @@
 
 三个文件必须同名前缀、放在同一目录，运行时按自身路径加后缀查找另外两个。
 
-生成方式见 `scripts/build-runtime.sh`。目录为空时应用仍可构建，但需要在界面里手动指定运行时位置。
+生成方式见 `scripts/build-runtime.sh`（macOS/Linux）或 `scripts/build-runtime.ps1`（Windows x64）。目录为空时应用仍可构建，但需要在界面里手动指定运行时位置。

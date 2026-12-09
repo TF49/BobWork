@@ -151,12 +151,12 @@ exit $?
             # A clean `--bundles dmg` run has neither an intermediate .app nor an
             # updater archive. Old/unrelated filenames must not influence selection.
             Write-MacosDmg (Join-Path $bundle 'dmg/AI Helper_1.0.69_x64.dmg') x86_64 '1.0.69' | Out-Null
-            $obsoleteArchive = Join-Path $assetRoot "AI-Helper-v1.0.70-macOS-$arch.app.tar.gz"
+            $obsoleteArchive = Join-Path $assetRoot "Bob-Work-v1.0.70-macOS-$arch.app.tar.gz"
             Write-Fixture $obsoleteArchive 'obsolete unchecked archive from an earlier local packaging run'
             Write-Fixture "$obsoleteArchive.sig" 'obsolete archive signature'
             & $BashPath './scripts/mock-package-driver.sh' v1.0.70 $target | Out-Null
             Assert-Release ($LASTEXITCODE -eq 0) "macOS packaging failed for $target."
-            $dmg = Join-Path $assetRoot "AI-Helper-v1.0.70-macOS-$arch.dmg"
+            $dmg = Join-Path $assetRoot "Bob-Work-v1.0.70-macOS-$arch.dmg"
             Assert-Release ((Get-Content -LiteralPath $dmg -Raw -Encoding UTF8) -eq $dmgContent) 'Published DMG bytes must match the selected and inspected DMG.'
             Assert-Release ((Get-Content -LiteralPath "$dmg.sig" -Raw -Encoding UTF8) -eq "mock-dmg-signature:$dmgContent") 'The inspected DMG must be explicitly signed.'
             Assert-Release (@(Get-ChildItem -LiteralPath (Join-Path $fixtureRoot 'tmp') -Directory).Count -eq 0) 'Successful DMG validation did not clean up.'
@@ -173,7 +173,7 @@ exit $?
         } finally { Move-Item -LiteralPath "$armSource.held" -Destination $armSource }
         try {
             Write-MacosDmg $armSource arm64 '1.0.69' | Out-Null
-            $armSignature = Join-Path $assetRoot 'AI-Helper-v1.0.70-macOS-aarch64.dmg.sig'
+            $armSignature = Join-Path $assetRoot 'Bob-Work-v1.0.70-macOS-aarch64.dmg.sig'
             Write-Fixture $armSignature 'stale signature before wrong-version retry'
             Assert-MacosRejected v1.0.70 aarch64-apple-darwin 'DMG application version/product identity'
             Assert-Release (-not (Test-Path -LiteralPath $armSignature)) 'A stale signature survived wrong-version packaging.'
@@ -197,12 +197,12 @@ exit $?
         try { Assert-MacosRejected v1.0.70 aarch64-apple-darwin 'versions must match' }
         finally { Write-Fixture $configPath '{"productName":"AI Helper","identifier":"com.aihelper.app","version":"1.0.70"}' }
         # A stale signature must never mask a failed DMG signer.
-        Write-Fixture (Join-Path $assetRoot 'AI-Helper-v1.0.70-macOS-aarch64.dmg.sig') 'stale signature before signer failure'
+        Write-Fixture (Join-Path $assetRoot 'Bob-Work-v1.0.70-macOS-aarch64.dmg.sig') 'stale signature before signer failure'
         $env:MOCK_SIGNER_FAIL = '1'
         try {
             & $BashPath './scripts/mock-package-driver.sh' v1.0.70 aarch64-apple-darwin 2>&1 | Out-Null
             Assert-Release ($LASTEXITCODE -ne 0) 'DMG signer failure must stop packaging.'
-            Assert-Release (-not (Test-Path -LiteralPath (Join-Path $assetRoot 'AI-Helper-v1.0.70-macOS-aarch64.dmg.sig'))) 'A stale DMG signature survived signer failure.'
+            Assert-Release (-not (Test-Path -LiteralPath (Join-Path $assetRoot 'Bob-Work-v1.0.70-macOS-aarch64.dmg.sig'))) 'A stale DMG signature survived signer failure.'
         } finally { Remove-Item Env:MOCK_SIGNER_FAIL }
         & $BashPath './scripts/mock-package-driver.sh' v1.0.70 aarch64-apple-darwin | Out-Null
         Assert-Release ($LASTEXITCODE -eq 0) 'Failed to restore signed test DMG.'
@@ -218,9 +218,31 @@ exit $?
         Write-Fixture (Join-Path $fixtureRoot $relative) "fixture notice: $relative"
     }
     & (Join-Path $fixtureRoot 'scripts/package-release.ps1') -Tag v1.0.70 | Out-Null
-    Assert-Release (Test-Path -LiteralPath (Join-Path $assetRoot 'AI-Helper-v1.0.70-Windows-x64-Standalone.zip')) 'Matching GitHub trigger tag must allow Windows packaging.'
+    Assert-Release (Test-Path -LiteralPath (Join-Path $assetRoot 'Bob-Work-v1.0.70-Windows-x64-Standalone.zip')) 'Matching GitHub trigger tag must allow Windows packaging.'
 
-    $windows = Join-Path $assetRoot 'AI-Helper-v1.0.70-Windows-x64-Setup.exe'
+    # Exercise Windows packaging when createUpdaterArtifacts is false (no pre-existing .sig) with and without signing key.
+    $previousSigningKey = $env:TAURI_SIGNING_PRIVATE_KEY
+    $previousLegacyKey = $env:TAURI_PRIVATE_KEY
+    try {
+        Remove-Item -LiteralPath "$windowsInstaller.sig" -Force
+        $env:TAURI_SIGNING_PRIVATE_KEY = 'fixture-private-key'
+        $env:TAURI_PRIVATE_KEY = ''
+        $callsBefore = $mockSignerState.Calls
+        & (Join-Path $fixtureRoot 'scripts/package-release.ps1') -Tag v1.0.70 | Out-Null
+        Assert-Release ($mockSignerState.Calls -eq ($callsBefore + 2)) 'Windows packaging with signing key and no pre-existing .sig must sign both installer and latest.json.'
+        Assert-Release (Test-Path -LiteralPath (Join-Path $assetRoot 'Bob-Work-v1.0.70-Windows-x64-Setup.exe.sig')) 'Windows installer signature must be generated when key is set.'
+
+        $env:TAURI_SIGNING_PRIVATE_KEY = ''
+        $env:TAURI_PRIVATE_KEY = ''
+        & (Join-Path $fixtureRoot 'scripts/package-release.ps1') -Tag v1.0.70 | Out-Null
+        Assert-Release (-not (Test-Path -LiteralPath (Join-Path $assetRoot 'Bob-Work-v1.0.70-Windows-x64-Setup.exe.sig'))) 'Unsigned Windows packaging must remove stale installer signatures.'
+        Assert-Release (-not (Test-Path -LiteralPath (Join-Path $assetRoot 'latest.json'))) 'Unsigned Windows packaging must remove stale latest.json.'
+    } finally {
+        $env:TAURI_SIGNING_PRIVATE_KEY = $previousSigningKey
+        $env:TAURI_PRIVATE_KEY = $previousLegacyKey
+    }
+
+    $windows = Join-Path $assetRoot 'Bob-Work-v1.0.70-Windows-x64-Setup.exe'
     Write-Fixture $windows 'windows installer'
     Write-Fixture "$windows.sig" 'windows signature'
     Write-Fixture (Join-Path $assetRoot 'standalone.zip') 'standalone archive'
@@ -231,9 +253,9 @@ exit $?
     & $finalizer -AssetRoot $assetRoot -Tag v1.0.70
     $manifest = Get-Content -LiteralPath (Join-Path $assetRoot 'latest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $expected = [ordered]@{
-        'windows-x86_64' = 'AI-Helper-v1.0.70-Windows-x64-Setup.exe'
-        'darwin-aarch64' = 'AI-Helper-v1.0.70-macOS-aarch64.dmg'
-        'darwin-x86_64' = 'AI-Helper-v1.0.70-macOS-x64.dmg'
+        'windows-x86_64' = 'Bob-Work-v1.0.70-Windows-x64-Setup.exe'
+        'darwin-aarch64' = 'Bob-Work-v1.0.70-macOS-aarch64.dmg'
+        'darwin-x86_64' = 'Bob-Work-v1.0.70-macOS-x64.dmg'
     }
     Assert-Release (@($manifest.platforms.PSObject.Properties).Count -eq 3) 'Final manifest must contain all three required platforms.'
     foreach ($platform in $expected.Keys) {
@@ -274,8 +296,31 @@ exit $?
     $mockSignerState.ExitCode = 29
     Assert-Rejected { & $finalizer -AssetRoot $assetRoot -Tag v1.0.70 } 'Tauri signer failed'
     Assert-Release (-not (Test-Path -LiteralPath (Join-Path $assetRoot 'latest.json.sig'))) 'Failed final signing must not reuse the old signature.'
+
+    # Unsigned finalization (no signing key and no platform .sig files) must succeed and write SHA256SUMS.txt without latest.json.
+    $mockSignerState.ExitCode = 0
+    $previousSigningKey = $env:TAURI_SIGNING_PRIVATE_KEY
+    $previousLegacyKey = $env:TAURI_PRIVATE_KEY
+    try {
+        $env:TAURI_SIGNING_PRIVATE_KEY = ''
+        $env:TAURI_PRIVATE_KEY = ''
+        foreach ($name in $expected.Values) {
+            Remove-Item -LiteralPath (Join-Path $assetRoot ($name + '.sig')) -Force
+        }
+        Write-Fixture (Join-Path $assetRoot 'latest.json') 'stale unsigned manifest'
+        Write-Fixture (Join-Path $assetRoot 'latest.json.sig') 'stale unsigned signature'
+        $callsBefore = $mockSignerState.Calls
+        & $finalizer -AssetRoot $assetRoot -Tag v1.0.70
+        Assert-Release ($mockSignerState.Calls -eq $callsBefore) 'Unsigned finalization must not invoke the signer.'
+        Assert-Release (-not (Test-Path -LiteralPath (Join-Path $assetRoot 'latest.json'))) 'Unsigned finalization must remove stale latest.json.'
+        Assert-Release (-not (Test-Path -LiteralPath (Join-Path $assetRoot 'latest.json.sig'))) 'Unsigned finalization must remove stale latest.json.sig.'
+        Assert-Release (Test-Path -LiteralPath (Join-Path $assetRoot 'SHA256SUMS.txt')) 'Unsigned finalization must still write SHA256SUMS.txt.'
+    } finally {
+        $env:TAURI_SIGNING_PRIVATE_KEY = $previousSigningKey
+        $env:TAURI_PRIVATE_KEY = $previousLegacyKey
+    }
     $global:LASTEXITCODE = 0
-    Write-Host 'Release artifact regressions passed: exact DMG version/target, mounted app identity/architecture, clean DMG-only builds, three platforms, final checksums, and signer failures.'
+    Write-Host 'Release artifact regressions passed: exact DMG version/target, mounted app identity/architecture, clean DMG-only builds, three platforms, optional signing, final checksums, and signer failures.'
 } finally {
     $env:GITHUB_REF_TYPE = $previousRefType
     $env:GITHUB_REF_NAME = $previousRefName
