@@ -40,54 +40,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ai-helper"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "base64 0.22.1",
- "bytes",
- "chrono",
- "dirs 5.0.1",
- "flate2",
- "futures-util",
- "getrandom 0.2.17",
- "hex",
- "json5",
- "keyring",
- "libproc",
- "log",
- "minisign-verify",
- "once_cell",
- "opener",
- "prost",
- "regex-lite",
- "reqwest 0.12.28",
- "rusqlite",
- "serde",
- "serde_json",
- "serde_norway",
- "sha2",
- "sysinfo",
- "tauri",
- "tauri-build",
- "tauri-plugin-log",
- "tauri-plugin-notification",
- "tauri-plugin-process",
- "tauri-plugin-store",
- "tauri-plugin-updater",
- "tempfile",
- "thiserror 2.0.18",
- "tokio",
- "toml_edit 0.22.27",
- "tower",
- "tower-http 0.5.2",
- "trash",
- "winapi",
- "winreg 0.52.0",
-]
-
-[[package]]
 name = "alloc-no-stdlib"
 version = "2.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -506,6 +458,54 @@ dependencies = [
  "futures-io",
  "futures-lite",
  "piper",
+]
+
+[[package]]
+name = "bob-work"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chrono",
+ "dirs 5.0.1",
+ "flate2",
+ "futures-util",
+ "getrandom 0.2.17",
+ "hex",
+ "json5",
+ "keyring",
+ "libproc",
+ "log",
+ "minisign-verify",
+ "once_cell",
+ "opener",
+ "prost",
+ "regex-lite",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_norway",
+ "sha2",
+ "sysinfo",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-log",
+ "tauri-plugin-notification",
+ "tauri-plugin-process",
+ "tauri-plugin-store",
+ "tauri-plugin-updater",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "toml_edit 0.22.27",
+ "tower",
+ "tower-http 0.5.2",
+ "trash",
+ "winapi",
+ "winreg 0.52.0",
 ]
 
 [[package]]

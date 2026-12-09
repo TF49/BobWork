@@ -5,7 +5,7 @@
  *   1. 应用启动静默检测（毫秒级延时，2.5s 超时强制放行不阻断用户启动）
  *   2. 无更新 → 完全静默，不弹窗、不打扰用户
  *   3. 发现更新 → 立即展示更新卡片，并自动调用 Rust 强化版多源容灾下载器
- *   4. macOS 从 d100000/AI-Helper 检查更新；Windows 支持多源镜像
+ *   4. 全平台统一从 TF49/BobWork 检查签名更新清单并支持多源镜像
  *   5. 下载进度实时显示（百分比 + 已下载字节 / 总字节 + 当前连接通道）
  *   6. 安装完成 → macOS 可立即重启或稍后生效；Windows 提供倒计时重启
  *   7. 异常处理 → 显示错误信息，提供重试按键与全部多通道高速下载入口
@@ -69,12 +69,12 @@ function formatBytes(bytes: number): string {
   return `${(bytes / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`;
 }
 
-const MACOS_RELEASES_URL = "https://github.com/d100000/AI-Helper/releases";
+const MACOS_RELEASES_URL = "https://github.com/TF49/BobWork/releases";
 const MACOS_CHECK_INTERVAL = 6 * 60 * 60 * 1000;
 
 function releasePage(info: BackendUpdateInfo | null) {
   if (!isMac()) {
-    return info?.download_url || "https://github.com/TF49/AI-Helper/releases/latest";
+    return info?.download_url || "https://github.com/TF49/BobWork/releases/latest";
   }
   const version = info?.latest_version;
   return info?.has_update && version && /^\d+\.\d+\.\d+-macos\.\d+$/.test(version)
@@ -88,27 +88,23 @@ function getDownloadMirrors(info: BackendUpdateInfo | null) {
   const version = info?.latest_version;
   if (!version) return [];
   const cleanVer = version.replace(/^v/, "");
-  const setupName = `AI-Helper-v${cleanVer}-Windows-x64-Setup.exe`;
+  const setupName = `Bob-Work-v${cleanVer}-Windows-x64-Setup.exe`;
   return [
     {
-      name: "阿里云 OSS 高速通道",
-      url: `https://bobdong.oss-cn-beijing.aliyuncs.com/desktop/${setupName}`,
-    },
-    {
       name: "国内高速通道 1 (ghfast)",
-      url: `https://ghfast.top/https://github.com/TF49/AI-Helper/releases/download/v${cleanVer}/${setupName}`,
+      url: `https://ghfast.top/https://github.com/TF49/BobWork/releases/download/v${cleanVer}/${setupName}`,
     },
     {
       name: "国内高速通道 2 (gh-proxy)",
-      url: `https://gh-proxy.com/https://github.com/TF49/AI-Helper/releases/download/v${cleanVer}/${setupName}`,
+      url: `https://gh-proxy.com/https://github.com/TF49/BobWork/releases/download/v${cleanVer}/${setupName}`,
     },
     {
       name: "国内稳定通道 3 (ghproxy.net)",
-      url: `https://ghproxy.net/https://github.com/TF49/AI-Helper/releases/download/v${cleanVer}/${setupName}`,
+      url: `https://ghproxy.net/https://github.com/TF49/BobWork/releases/download/v${cleanVer}/${setupName}`,
     },
     {
       name: "GitHub 官方直链 (推荐带 VPN)",
-      url: `https://github.com/TF49/AI-Helper/releases/download/v${cleanVer}/${setupName}`,
+      url: `https://github.com/TF49/BobWork/releases/download/v${cleanVer}/${setupName}`,
     },
   ];
 }
@@ -158,7 +154,7 @@ export function useAppUpdater() {
       // 启动时自动检查只对同一个新版本提示一次，手动检查每次都提示。
       if (info.has_update && info.source === "notify_only") {
         setPhase("idle");
-        const seenKey = "ai_helper_notified_version";
+        const seenKey = "bob_work_notified_version";
         let seen: string | null = null;
         try {
           seen = localStorage.getItem(seenKey);
@@ -447,11 +443,11 @@ export function ForceUpdateModal({
     error: backendInfo ? "更新未能完成" : "无法检查更新",
   }[phase];
   let description = mac
-    ? "更新来自 GitHub 上的 d100000/AI-Helper。"
+    ? "更新来自 GitHub 上的 TF49/BobWork。"
     : "系统已开启多源竞速与死代理自愈模式，正在自动获取更新资源。";
   if (phase === "ready") {
     description = mac
-      ? "重启 AI Helper 即可使用新版本，也可以在下次启动时生效。"
+      ? "重启 Bob Work 即可使用新版本，也可以在下次启动时生效。"
       : restartCountdown
         ? `客户端将在 ${restartCountdown} 秒后自动重启生效...`
         : "正在重启客户端生效...";

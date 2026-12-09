@@ -1,6 +1,6 @@
 Bob Work - Windows x64 standalone edition
 
-Extract all files to a folder and run ai-helper.exe.
+Extract all files to a folder and run bob-work.exe.
 Requires Windows 10/11 x64 and Microsoft Edge WebView2 Runtime.
 WebView2 download: https://developer.microsoft.com/microsoft-edge/webview2/
 

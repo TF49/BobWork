@@ -1,5 +1,4 @@
-// Bob Work 暂未启用自更新（见 lib.rs 的 check_for_updates），这里的代码先保留。
-#![allow(dead_code)]
+#![allow(dead_code)] // examples/verify-update-artifact.rs 通过 #[path] 复用本文件且仅调用 verify_minisign
 //! 更新包信任根：签名清单、平台绑定、防重放与安装前字节验签。
 //! SHA-256 只做完整性辅助，不能替代 minisign 来源认证。
 
@@ -14,8 +13,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// 与 `tauri.conf.json` plugins.updater.pubkey 保持一致。
-pub const TAURI_UPDATER_PUBKEY_B64: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIyM0Q0OUM2QzJFRDA4NTUKUldSVkNPM0N4a2s5SW5OMUd4MlNIYmJ0SXI1aEx4a0JSSlQvd01UVmNUYkxPZzJJQ2VZb0JYRHoK";
-pub const PRODUCT_ID: &str = "ai-helper";
+pub const TAURI_UPDATER_PUBKEY_B64: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEMzQzdBNzAwM0E3NEREREMKUldUYzNYUTZBS2ZId3ltRE1Mb3dXK0JycWpFV1JONHd1RTN2dmxtVmxsWEtRVWVqYlh1MGM0RmQK";
+pub const PRODUCT_ID: &str = "bob-work";
 pub const RELEASE_CHANNEL: &str = "stable";
 const TRUST_STATE_VERSION: u32 = 1;
 const MAX_FUTURE_SKEW_HOURS: i64 = 48;
@@ -560,7 +559,7 @@ pub fn record_accepted_install(state: &mut TrustState, version: &str, seq: u64, 
 
 pub fn create_secure_update_staging_dir() -> Result<tempfile::TempDir, TrustError> {
     tempfile::Builder::new()
-        .prefix("ai-helper-update-")
+        .prefix("bob-work-update-")
         .tempdir()
         .map_err(|e| TrustError::ReadFailed(e.to_string()))
 }
@@ -714,6 +713,14 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err, TrustError::MissingSignature);
+    }
+
+    #[test]
+    fn ai_helper_manifest_product_is_rejected() {
+        let mut m = manifest("1.0.71", "windows-x86_64", None);
+        m.product = "ai-helper".into();
+        let err = validate_manifest(&m, "windows-x86_64", now()).unwrap_err();
+        assert_eq!(err, TrustError::ProductMismatch);
     }
 
     #[test]
@@ -873,7 +880,7 @@ mod tests {
         assert_eq!(path.file_name().unwrap(), "payload.exe");
         assert!(is_executable_staging_path(&path));
         assert!(!is_executable_staging_path(Path::new(
-            "C:/Temp/AI-Helper-v9.9.9-Windows-x64-Setup.exe"
+            "C:/Temp/Bob-Work-v9.9.9-Windows-x64-Setup.exe"
         )));
     }
 

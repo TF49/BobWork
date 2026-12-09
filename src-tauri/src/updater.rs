@@ -1,5 +1,3 @@
-// Bob Work 暂未启用自更新（见 lib.rs 的 check_for_updates），这里的代码先保留。
-#![allow(dead_code)]
 /// 更新检查与多源容灾下载模块
 /// 针对国内网络、VPN 代理环境、死代理残留、镜像源单点故障等复杂场景进行了全面加固：
 ///   1. 智能代理嗅探与死代理自愈（检测环境变量与 Windows 注册表 WinINet 代理，并进行 200ms TCP 握手探测，自动规避 10061 积极拒绝错误）
@@ -17,16 +15,14 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-/// 本站自托管更新元数据（第一优先级，国内直连稳定）
-const UPDATER_JSON_LOCAL_URL: &str = "https://helper.bob-api.com/downloads/latest.json";
 const UPDATER_JSON_MIRROR_URL: &str =
-    "https://ghfast.top/https://github.com/TF49/AI-Helper/releases/latest/download/latest.json";
+    "https://ghfast.top/https://github.com/TF49/BobWork/releases/latest/download/latest.json";
 const UPDATER_JSON_MIRROR_BACKUP_URL: &str =
-    "https://gh-proxy.com/https://github.com/TF49/AI-Helper/releases/latest/download/latest.json";
+    "https://gh-proxy.com/https://github.com/TF49/BobWork/releases/latest/download/latest.json";
 const UPDATER_JSON_MIRROR_BACKUP2_URL: &str =
-    "https://ghproxy.net/https://github.com/TF49/AI-Helper/releases/latest/download/latest.json";
+    "https://ghproxy.net/https://github.com/TF49/BobWork/releases/latest/download/latest.json";
 const UPDATER_JSON_OFFICIAL_URL: &str =
-    "https://github.com/TF49/AI-Helper/releases/latest/download/latest.json";
+    "https://github.com/TF49/BobWork/releases/latest/download/latest.json";
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 #[cfg(any(target_os = "windows", test))]
@@ -36,27 +32,6 @@ const WINDOWS_UPDATE_INSTALLER_ARGS: [&str; 4] = ["/P", "/R", "/UPDATE", "/ARGS"
 pub struct CandidateMirror {
     pub name: String,
     pub url: String,
-}
-
-/// The fork's macOS updater is separate from the upstream signed update channel.
-pub const SELF_UPDATE_ENABLED: bool = false;
-
-/// What the update check reports while self-update is off: nothing newer.
-pub fn no_update_available() -> UpdateInfo {
-    let current = env!("CARGO_PKG_VERSION").to_string();
-    UpdateInfo {
-        current_version: current.clone(),
-        latest_version: current,
-        has_update: false,
-        download_url: String::new(),
-        release_notes: String::new(),
-        published_at: String::new(),
-        // The UI reads this to say how to upgrade instead of "up to date".
-        source: Some("self_update_disabled".to_string()),
-        proxy_url: None,
-        candidate_mirrors: Vec::new(),
-        manifest_verified: false,
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -257,7 +232,7 @@ pub fn get_cached_upstream_proxy_url() -> Option<String> {
 /// 创建带安全策略的 HTTP 客户端（用于常规 API 交互与配置嗅探）
 pub fn create_client(timeout: Duration) -> Result<reqwest::Client, String> {
     let mut builder = reqwest::Client::builder()
-        .user_agent(format!("AI-Helper/{}", CURRENT_VERSION))
+        .user_agent(format!("Bob-Work/{}", CURRENT_VERSION))
         .connect_timeout(timeout.min(Duration::from_secs(15)))
         .timeout(timeout);
 
@@ -281,7 +256,7 @@ pub fn create_client(timeout: Duration) -> Result<reqwest::Client, String> {
 /// 配置连接超时与 TCP Keepalive，并给予最长 30 分钟生命周期，避免大文件在低带宽下被全局超时掐断
 pub fn create_download_client(connect_timeout: Duration) -> Result<reqwest::Client, String> {
     let mut builder = reqwest::Client::builder()
-        .user_agent(format!("AI-Helper/{}", CURRENT_VERSION))
+        .user_agent(format!("Bob-Work/{}", CURRENT_VERSION))
         .connect_timeout(connect_timeout)
         .tcp_keepalive(Duration::from_secs(15))
         .timeout(Duration::from_secs(1800));
@@ -305,7 +280,7 @@ pub fn create_download_client(connect_timeout: Duration) -> Result<reqwest::Clie
 #[allow(dead_code)]
 pub fn create_direct_download_client(connect_timeout: Duration) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent(format!("AI-Helper/{}", CURRENT_VERSION))
+        .user_agent(format!("Bob-Work/{}", CURRENT_VERSION))
         .connect_timeout(connect_timeout)
         .tcp_keepalive(Duration::from_secs(15))
         .timeout(Duration::from_secs(1800))
@@ -327,73 +302,47 @@ fn installer_name_for_platform(version: &str, platform: &str) -> String {
         "darwin-x86_64" => "macOS-x64.dmg",
         _ => "Windows-x64-Setup.exe",
     };
-    format!("AI-Helper-v{}-{}", clean_ver, suffix)
+    format!("Bob-Work-v{}-{}", clean_ver, suffix)
 }
 
 pub fn get_candidate_mirrors(version: &str) -> Vec<CandidateMirror> {
     let clean_ver = version.trim_start_matches('v');
     let installer_name = installer_name_for_platform(version, current_platform_key());
 
-    let local_mirror = CandidateMirror {
-        name: "本站直链 (helper.bob-api.com)".to_string(),
-        url: format!("https://helper.bob-api.com/downloads/{}", installer_name),
-    };
-    let oss_mirror = CandidateMirror {
-        name: "阿里云 OSS 高速镜像".to_string(),
-        url: format!(
-            "https://bobdong.oss-cn-beijing.aliyuncs.com/desktop/{}",
-            installer_name
-        ),
-    };
     let official = CandidateMirror {
         name: "GitHub 官方直链 (带 VPN 极速)".to_string(),
         url: format!(
-            "https://github.com/TF49/AI-Helper/releases/download/v{}/{}",
+            "https://github.com/TF49/BobWork/releases/download/v{}/{}",
             clean_ver, installer_name
         ),
     };
     let ghfast = CandidateMirror {
         name: "国内高速镜像 1 (ghfast)".to_string(),
         url: format!(
-            "https://ghfast.top/https://github.com/TF49/AI-Helper/releases/download/v{}/{}",
+            "https://ghfast.top/https://github.com/TF49/BobWork/releases/download/v{}/{}",
             clean_ver, installer_name
         ),
     };
     let gh_proxy = CandidateMirror {
         name: "国内高速镜像 2 (gh-proxy)".to_string(),
         url: format!(
-            "https://gh-proxy.com/https://github.com/TF49/AI-Helper/releases/download/v{}/{}",
+            "https://gh-proxy.com/https://github.com/TF49/BobWork/releases/download/v{}/{}",
             clean_ver, installer_name
         ),
     };
     let ghproxy_net = CandidateMirror {
         name: "国内高速镜像 3 (ghproxy.net)".to_string(),
         url: format!(
-            "https://ghproxy.net/https://github.com/TF49/AI-Helper/releases/download/v{}/{}",
+            "https://ghproxy.net/https://github.com/TF49/BobWork/releases/download/v{}/{}",
             clean_ver, installer_name
         ),
     };
 
-    // 本站直链与阿里云 OSS 高速镜像始终位于前列（国内直连，千兆带宽）
-    // 若检测到有效代理（VPN 已开启），官方 GitHub 提升优先级；否则国内镜像次之
+    // 若检测到有效代理（VPN 已开启），官方 GitHub 提升优先级；否则国内镜像优先
     if get_upstream_proxy_url().is_some() {
-        vec![
-            local_mirror,
-            oss_mirror,
-            official,
-            gh_proxy,
-            ghfast,
-            ghproxy_net,
-        ]
+        vec![official, gh_proxy, ghfast, ghproxy_net]
     } else {
-        vec![
-            local_mirror,
-            oss_mirror,
-            ghfast,
-            gh_proxy,
-            ghproxy_net,
-            official,
-        ]
+        vec![ghfast, gh_proxy, ghproxy_net, official]
     }
 }
 
@@ -408,22 +357,13 @@ pub async fn check_for_updates() -> Result<UpdateInfo, String> {
 async fn check_for_updates_internal() -> Result<UpdateInfo, String> {
     let platform = current_platform_key();
     let state = load_trust_state(&trust_app_dir(), CURRENT_VERSION).map_err(|e| e.to_string())?;
-    let official = match fetch_signed_manifest(
-        UPDATER_JSON_LOCAL_URL,
-        "updater.json (本站 helper.bob-api.com)",
-    )
-    .await
-    {
-        Ok(m) => Some(Ok(m)),
-        Err(_) => {
-            match fetch_signed_manifest(UPDATER_JSON_OFFICIAL_URL, "updater.json (GitHub 官方直连)")
-                .await
-            {
-                Ok(m) => Some(Ok(m)),
-                Err(e) => Some(Err(e)),
-            }
-        }
-    };
+    let official =
+        match fetch_signed_manifest(UPDATER_JSON_OFFICIAL_URL, "updater.json (GitHub 官方直连)")
+            .await
+        {
+            Ok(m) => Some(Ok(m)),
+            Err(e) => Some(Err(e)),
+        };
 
     let mut claims = Vec::new();
     for (url, name) in [
@@ -463,7 +403,7 @@ async fn check_for_updates_internal() -> Result<UpdateInfo, String> {
             "已是最新版本".to_string(),
             String::new(),
             format!(
-                "https://github.com/TF49/AI-Helper/releases/tag/v{}",
+                "https://github.com/TF49/BobWork/releases/tag/v{}",
                 latest_version
             ),
             Some("signed-manifest".to_string()),
@@ -487,20 +427,14 @@ async fn check_for_updates_internal() -> Result<UpdateInfo, String> {
                     v.manifest.notes.clone().unwrap_or_default(),
                     v.manifest.pub_date.clone().unwrap_or_default(),
                     artifact.map(|a| a.url.clone()).unwrap_or_else(|| {
-                        format!(
-                            "https://github.com/TF49/AI-Helper/releases/tag/v{}",
-                            version
-                        )
+                        format!("https://github.com/TF49/BobWork/releases/tag/v{}", version)
                     }),
                 )
             } else {
                 (
                     String::new(),
                     String::new(),
-                    format!(
-                        "https://github.com/TF49/AI-Helper/releases/tag/v{}",
-                        version
-                    ),
+                    format!("https://github.com/TF49/BobWork/releases/tag/v{}", version),
                 )
             };
             (
@@ -600,7 +534,6 @@ async fn resolve_verified_artifact(
     let platform = current_platform_key();
     let state = load_trust_state(&trust_app_dir(), CURRENT_VERSION).map_err(|e| e.to_string())?;
     let sources = [
-        UPDATER_JSON_LOCAL_URL,
         UPDATER_JSON_OFFICIAL_URL,
         UPDATER_JSON_MIRROR_URL,
         UPDATER_JSON_MIRROR_BACKUP_URL,
@@ -642,21 +575,20 @@ pub fn compute_file_sha256(path: &std::path::Path) -> Result<String, String> {
 async fn fetch_release_sha256sums(client: &reqwest::Client, version: &str) -> Option<String> {
     let clean_ver = version.trim_start_matches('v');
     let candidate_urls = [
-        "https://helper.bob-api.com/downloads/SHA256SUMS.txt".to_string(),
         format!(
-            "https://github.com/TF49/AI-Helper/releases/download/v{}/SHA256SUMS.txt",
+            "https://github.com/TF49/BobWork/releases/download/v{}/SHA256SUMS.txt",
             clean_ver
         ),
         format!(
-            "https://ghfast.top/https://github.com/TF49/AI-Helper/releases/download/v{}/SHA256SUMS.txt",
+            "https://ghfast.top/https://github.com/TF49/BobWork/releases/download/v{}/SHA256SUMS.txt",
             clean_ver
         ),
         format!(
-            "https://gh-proxy.com/https://github.com/TF49/AI-Helper/releases/download/v{}/SHA256SUMS.txt",
+            "https://gh-proxy.com/https://github.com/TF49/BobWork/releases/download/v{}/SHA256SUMS.txt",
             clean_ver
         ),
         format!(
-            "https://ghproxy.net/https://github.com/TF49/AI-Helper/releases/download/v{}/SHA256SUMS.txt",
+            "https://ghproxy.net/https://github.com/TF49/BobWork/releases/download/v{}/SHA256SUMS.txt",
             clean_ver
         ),
     ];
@@ -682,8 +614,8 @@ async fn fetch_release_sha256sums(client: &reqwest::Client, version: &str) -> Op
         {
             if resp.status().is_success() {
                 if let Ok(text) = resp.text().await {
-                    if text.contains(&format!("AI-Helper-v{}", clean_ver))
-                        || text.contains(&format!("AI-Helper-{}", clean_ver))
+                    if text.contains(&format!("Bob-Work-v{}", clean_ver))
+                        || text.contains(&format!("Bob-Work-{}", clean_ver))
                     {
                         log::info!("成功从 {} 获取到权威 SHA256SUMS 校验清单", url);
                         return Some(text);
@@ -1040,29 +972,29 @@ mod tests {
     #[test]
     fn test_get_candidate_mirrors() {
         let mirrors = get_candidate_mirrors("1.0.32");
-        assert_eq!(mirrors.len(), 6);
+        assert_eq!(mirrors.len(), 4);
         for m in &mirrors {
             assert!(m.url.contains(&installer_name_for_platform(
                 "1.0.32",
                 current_platform_key()
             )));
+            assert!(m.url.contains("TF49/BobWork"));
         }
-        assert!(mirrors.iter().any(|m| m.name.contains("阿里云 OSS")));
     }
 
     #[test]
     fn installer_names_match_signed_release_artifacts() {
         assert_eq!(
             installer_name_for_platform("v1.0.70", "darwin-aarch64"),
-            "AI-Helper-v1.0.70-macOS-aarch64.dmg"
+            "Bob-Work-v1.0.70-macOS-aarch64.dmg"
         );
         assert_eq!(
             installer_name_for_platform("1.0.70", "darwin-x86_64"),
-            "AI-Helper-v1.0.70-macOS-x64.dmg"
+            "Bob-Work-v1.0.70-macOS-x64.dmg"
         );
         assert_eq!(
             installer_name_for_platform("1.0.70", "windows-x86_64"),
-            "AI-Helper-v1.0.70-Windows-x64-Setup.exe"
+            "Bob-Work-v1.0.70-Windows-x64-Setup.exe"
         );
     }
 
@@ -1079,14 +1011,14 @@ mod tests {
 
     #[test]
     fn test_parse_expected_hash() {
-        let sample = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  AI-Helper-v1.0.66-Windows-x64-Setup.exe\n\
-                      a1b2c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef0 *AI-Helper-v1.0.66-macOS.dmg";
+        let sample = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  Bob-Work-v1.0.66-Windows-x64-Setup.exe\n\
+                      a1b2c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef0 *Bob-Work-v1.0.66-macOS-aarch64.dmg";
         assert_eq!(
-            parse_expected_hash(sample, "AI-Helper-v1.0.66-Windows-x64-Setup.exe"),
+            parse_expected_hash(sample, "Bob-Work-v1.0.66-Windows-x64-Setup.exe"),
             Some("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".to_string())
         );
         assert_eq!(
-            parse_expected_hash(sample, "AI-Helper-v1.0.66-macOS.dmg"),
+            parse_expected_hash(sample, "Bob-Work-v1.0.66-macOS-aarch64.dmg"),
             Some("a1b2c3d4e5f67890123456789abcdef0123456789abcdef0123456789abcdef0".to_string())
         );
         assert_eq!(parse_expected_hash(sample, "NonExistent.exe"), None);

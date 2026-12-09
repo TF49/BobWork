@@ -365,7 +365,7 @@ test("macOS shows failed automatic installs and retries against the release chan
       candidate_mirrors: [{ name: "old-mirror", url: "https://example.com/old-mirror" }] },
   });
   const link = findByTitle(modal.tree, "在 GitHub Releases 页面查看");
-  assert.equal(link.props.href, "https://github.com/d100000/AI-Helper/releases/tag/v1.0.88-macos.7");
+  assert.equal(link.props.href, "https://github.com/TF49/BobWork/releases/tag/v1.0.88-macos.7");
   assert.equal(textOf(modal.tree).includes("old-mirror"), false);
   link.props.onClick({ preventDefault() {} });
   assert.equal(env.calls.get("openUrl")[0][0], link.props.href);
@@ -390,12 +390,12 @@ test("macOS refuses unverified updates, keeps legacy releases manual and disting
   info = { ...info, source: "notify_only", download_url: "https://example.com/old-channel" };
   await h.tree.checkForUpdates(true); await settle(h);
   env.notices.at(-1)[2].action.onClick();
-  assert.equal(env.calls.get("openUrl").at(-1)[0], "https://github.com/d100000/AI-Helper/releases/tag/v1.0.88-macos.7");
+  assert.equal(env.calls.get("openUrl").at(-1)[0], "https://github.com/TF49/BobWork/releases/tag/v1.0.88-macos.7");
   info = { ...info, source: "macos_no_package", has_update: false };
   await h.tree.checkForUpdates(true); await settle(h);
   assert.match(env.notices.at(-1)[2].description, /没有适用于这台 Mac/);
   env.notices.at(-1)[2].action.onClick();
-  assert.equal(env.calls.get("openUrl").at(-1)[0], "https://github.com/d100000/AI-Helper/releases");
+  assert.equal(env.calls.get("openUrl").at(-1)[0], "https://github.com/TF49/BobWork/releases");
   assert.equal(installs, 0);
 });
 
@@ -411,7 +411,7 @@ test("offline macOS checks stay silent at startup and offer the fork release pag
   assert.equal(h.tree.phase, "error");
   const modal = await ready("ForceUpdateModal", env, h.tree);
   assert.equal(findByTitle(modal.tree, "在 GitHub Releases 页面查看").props.href,
-    "https://github.com/d100000/AI-Helper/releases");
+    "https://github.com/TF49/BobWork/releases");
   assert.match(textOf(modal.tree), /无法检查更新/);
 });
 
@@ -426,7 +426,7 @@ test("Windows retains its release link, startup-only schedule and restart countd
   assert.equal(queries, 1);
   const modal = await ready("ForceUpdateModal", env, { phase: "error", backendInfo: null });
   assert.equal(findByTitle(modal.tree, "在 GitHub Releases 页面查看").props.href,
-    "https://github.com/TF49/AI-Helper/releases/latest");
+    "https://github.com/TF49/BobWork/releases/latest");
   modal.render({ phase: "ready", onRestart: () => { restarts++; } });
   env.advance(1000); await settle(modal);
   env.advance(1000); await settle(modal);

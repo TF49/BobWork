@@ -2,7 +2,12 @@
   "$schema": "https://schema.tauri.app/config/2",
   "plugins": {
     "updater": {
-      "endpoints": []
+      "endpoints": [
+        "https://ghfast.top/https://github.com/TF49/BobWork/releases/latest/download/latest.json",
+        "https://gh-proxy.com/https://github.com/TF49/BobWork/releases/latest/download/latest.json",
+        "https://ghproxy.net/https://github.com/TF49/BobWork/releases/latest/download/latest.json",
+        "https://github.com/TF49/BobWork/releases/latest/download/latest.json"
+      ]
     }
   }
 }

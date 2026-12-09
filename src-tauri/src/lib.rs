@@ -437,19 +437,15 @@ fn delete_workbuddy_model(
 
 #[tauri::command]
 async fn check_for_updates() -> Result<updater::UpdateInfo, String> {
-    // Bob Work 还没有自己的发布渠道。继承来的更新源是 AI Helper 的安装包，
-    // 绝不能装到 Bob Work 上，所以这里固定返回“没有更新”。
-    Ok(updater::no_update_available())
+    updater::check_for_updates().await
 }
 
 #[tauri::command]
 async fn download_and_install_update(
-    app: tauri::AppHandle,
     version: String,
     on_event: tauri::ipc::Channel<updater::UpdateDownloadEvent>,
 ) -> Result<(), String> {
-    let _ = (app, version, on_event);
-    Err("Bob Work 暂未开放自动更新".to_string())
+    updater::download_and_install_update(version, on_event).await
 }
 
 #[tauri::command]
@@ -1127,7 +1123,7 @@ pub fn run() {
             agent_runtime::agent_reply,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building ai-helper")
+        .expect("error while building bob-work")
         .run(|_app_handle, _event| {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {

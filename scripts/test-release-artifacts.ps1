@@ -213,7 +213,7 @@ exit $?
     $windowsInstaller = Join-Path $windowsBuild 'bundle/nsis/AI Helper_1.0.70_x64-setup.exe'
     Write-Fixture $windowsInstaller 'fake Windows installer'
     Write-Fixture "$windowsInstaller.sig" 'fake Windows installer signature'
-    Write-Fixture (Join-Path $windowsBuild 'ai-helper.exe') 'fake standalone binary'
+    Write-Fixture (Join-Path $windowsBuild 'bob-work.exe') 'fake standalone binary'
     foreach ($relative in @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'docs/standalone-readme.txt')) {
         Write-Fixture (Join-Path $fixtureRoot $relative) "fixture notice: $relative"
     }

@@ -17,7 +17,7 @@ if ($env:GITHUB_REF_TYPE -ceq 'tag' -and $env:GITHUB_REF_NAME -cne $Tag) {
 $buildRoot = Join-Path $repoRoot 'src-tauri/target/release'
 $productName = if ($tauri.productName) { $tauri.productName } else { 'Bob Work' }
 $installer = Join-Path $buildRoot "bundle/nsis/${productName}_$($package.version)_x64-setup.exe"
-$binary = Join-Path $buildRoot 'ai-helper.exe'
+$binary = Join-Path $buildRoot 'bob-work.exe'
 foreach ($required in @($installer, $binary)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "Missing release build: $required. Run pnpm tauri build --bundles nsis first."
@@ -34,14 +34,14 @@ $installerName = "Bob-Work-$Tag-Windows-x64-Setup.exe"
 $zipName = "Bob-Work-$Tag-Windows-x64-Standalone.zip"
 $destInstaller = Join-Path $assetRoot $installerName
 Copy-Item -LiteralPath $installer -Destination $destInstaller -Force
-Copy-Item -LiteralPath $binary -Destination (Join-Path $standaloneRoot 'ai-helper.exe') -Force
+Copy-Item -LiteralPath $binary -Destination (Join-Path $standaloneRoot 'bob-work.exe') -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $standaloneRoot 'LICENSE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md') -Destination $standaloneRoot -Force
 Copy-Item -LiteralPath (Join-Path $repoRoot 'docs/standalone-readme.txt') -Destination (Join-Path $standaloneRoot 'README.txt') -Force
 
 $standaloneItems = [System.Collections.Generic.List[string]]::new()
 foreach ($item in @(
-    (Join-Path $standaloneRoot 'ai-helper.exe'),
+    (Join-Path $standaloneRoot 'bob-work.exe'),
     (Join-Path $standaloneRoot 'LICENSE.txt'),
     (Join-Path $standaloneRoot 'THIRD_PARTY_NOTICES.md'),
     (Join-Path $standaloneRoot 'README.txt')

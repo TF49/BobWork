@@ -49,7 +49,7 @@ $cargoContent = $cargoContent.TrimEnd("`r", "`n") + "`n"
 # Regenerate Cargo.lock to match the new version in Cargo.toml
 # (CI uses --locked, so lock file must be committed and up-to-date)
 Write-Host "Regenerating Cargo.lock..."
-cargo update --manifest-path $cargoPath --package ai-helper
+cargo update --manifest-path $cargoPath --package bob-work
 if ($LASTEXITCODE -ne 0) { throw "cargo update failed" }
 
 # Sync README.md (English) and README_ZH.md (Chinese) with the new version
@@ -65,7 +65,7 @@ foreach ($readmeName in @('README.md', 'README_ZH.md')) {
     $readmeContent = $readmeContent -replace '<!--ver-->v?\d+\.\d+\.\d+<!--/ver-->', "<!--ver-->v$NewVersion<!--/ver-->"
     $readmeContent = $readmeContent -replace '<!--date-->\d{4}-\d{2}-\d{2}<!--/date-->', "<!--date-->$releaseDate<!--/date-->"
     # Download links: release asset file names and GitHub release download paths
-    $readmeContent = $readmeContent -replace 'AI-Helper-v\d+\.\d+\.\d+-', "AI-Helper-v$NewVersion-"
+    $readmeContent = $readmeContent -replace 'Bob-Work-v\d+\.\d+\.\d+-', "Bob-Work-v$NewVersion-"
     $readmeContent = $readmeContent -replace 'releases/download/v\d+\.\d+\.\d+/', "releases/download/v$NewVersion/"
     [System.IO.File]::WriteAllText($readmePath, $readmeContent, $utf8NoBom)
     Write-Host "Synced version $NewVersion into $readmeName"
@@ -76,7 +76,7 @@ Write-Host "Note: add a row for v$NewVersion to the 'Recent updates' table in RE
 $relNotesPath = Join-Path $repoRoot "docs/releases/v$NewVersion.md"
 if (-not (Test-Path -LiteralPath $relNotesPath)) {
     $lines = @(
-        "# AI Helper v$NewVersion",
+        "# Bob Work v$NewVersion",
         "",
         "## What's Changed",
         "",

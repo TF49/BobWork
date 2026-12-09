@@ -1,4 +1,4 @@
-param([string]$Version)
+﻿param([string]$Version)
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -90,13 +90,25 @@ git status --short
 git commit -m "release: $tag"
 if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
 
-# Step 6: git push
+# Step 6: create tag for BobWork tag-triggered release workflow and push
 Write-Host ""
-Write-Host "==== Step 5: git push ====" -ForegroundColor Cyan
-git push origin main
+Write-Host "==== Step 5: git tag & push ====" -ForegroundColor Cyan
+$headSha = (git rev-parse HEAD).Trim()
+$existingTagSha = (git rev-list -n 1 $tag 2>$null | Out-String).Trim()
+if ($LASTEXITCODE -eq 0 -and $existingTagSha) {
+    if ($existingTagSha -ne $headSha) {
+        throw "Tag $tag already exists on $existingTagSha (expected $headSha). Bump to a new version before releasing."
+    }
+    Write-Host "  Tag $tag already points to HEAD ($headSha)" -ForegroundColor DarkGray
+} else {
+    git tag $tag
+    if ($LASTEXITCODE -ne 0) { throw "git tag $tag failed" }
+}
+
+git push origin main $tag
 if ($LASTEXITCODE -ne 0) { throw "git push failed" }
 
 Write-Host ""
-Write-Host "Done! $tag pushed to GitHub." -ForegroundColor Green
-Write-Host "GitHub Actions will build and publish the update automatically." -ForegroundColor Green
-Write-Host "Users will be forced to update when they next open the app." -ForegroundColor Green
+Write-Host "Done! $tag pushed to GitHub (TF49/BobWork)." -ForegroundColor Green
+Write-Host "GitHub Actions will build and publish the signed Bob Work release automatically." -ForegroundColor Green
+Write-Host "Users will receive the update automatically when they next open the app." -ForegroundColor Green

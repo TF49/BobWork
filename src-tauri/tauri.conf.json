@@ -66,8 +66,13 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIyM0Q0OUM2QzJFRDA4NTUKUldSVkNPM0N4a2s5SW5OMUd4MlNIYmJ0SXI1aEx4a0JSSlQvd01UVmNUYkxPZzJJQ2VZb0JYRHoK",
-      "endpoints": [],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEMzQzdBNzAwM0E3NEREREMKUldUYzNYUTZBS2ZId3ltRE1Mb3dXK0JycWpFV1JONHd1RTN2dmxtVmxsWEtRVWVqYlh1MGM0RmQK",
+      "endpoints": [
+        "https://ghfast.top/https://github.com/TF49/BobWork/releases/latest/download/latest.json",
+        "https://gh-proxy.com/https://github.com/TF49/BobWork/releases/latest/download/latest.json",
+        "https://ghproxy.net/https://github.com/TF49/BobWork/releases/latest/download/latest.json",
+        "https://github.com/TF49/BobWork/releases/latest/download/latest.json"
+      ],
       "windows": {
         "installMode": "passive"
       }
