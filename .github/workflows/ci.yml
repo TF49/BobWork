@@ -116,7 +116,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04, macos-latest]
+        # Use macos-15-intel while GitHub-hosted macOS arm64 runners face capacity exhaustion.
+        os: [windows-latest, ubuntu-24.04, macos-15-intel]
     defaults:
       run:
         shell: pwsh

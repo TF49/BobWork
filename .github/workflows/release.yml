@@ -170,7 +170,9 @@ jobs:
     name: Build macOS (${{ matrix.target }})
     needs: check-version
     if: needs.check-version.outputs.should_release == 'true'
-    runs-on: ${{ matrix.target == 'x86_64-apple-darwin' && 'macos-15-intel' || 'macos-15' }}
+    # Standard macOS arm64 runners (macos-latest / macos-15) frequently fail to acquire
+    # due to GitHub-hosted capacity constraints; cross-compile aarch64 on macos-15-intel.
+    runs-on: macos-15-intel
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -195,6 +197,9 @@ jobs:
       - name: Install Harness dependencies
         run: |
           cd harness
+          if [ "${{ matrix.target }}" = "aarch64-apple-darwin" ] && [ "$(uname -m)" != "arm64" ]; then
+            printf '\nsupportedArchitectures:\n  os: [current]\n  cpu: [current, arm64]\n' >> pnpm-workspace.yaml
+          fi
           pnpm --version
           for attempt in 1 2 3; do
             if pnpm install --frozen-lockfile; then exit 0; fi
@@ -205,6 +210,13 @@ jobs:
         run: |
           chmod +x ./scripts/build-runtime.sh
           ./scripts/build-runtime.sh ./harness --build-artifacts --target "${{ matrix.target }}" --compress=GZip
+          git -C ./harness checkout -- pnpm-workspace.yaml
+          expected_arch=$([ "${{ matrix.target }}" = "aarch64-apple-darwin" ] && echo "arm64" || echo "x86_64")
+          for bin in src-tauri/resources/runtime/bob-work-runtime*; do
+            archs=$(lipo -archs "$bin")
+            echo "$bin: $archs"
+            echo "$archs" | grep -qw "$expected_arch"
+          done
       - name: Setup Node.js 22 for Bob Work build
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
