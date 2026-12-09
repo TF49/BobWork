@@ -7,7 +7,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $tempRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
 $fixtureRoot = Join-Path $tempRoot ('ai-helper-release-test-' + [guid]::NewGuid().ToString('N'))
 $utf8 = [System.Text.UTF8Encoding]::new($false)
-$mockSignerState = [pscustomobject]@{ ExitCode = 0; Calls = 0 }
+$mockSignerState = [pscustomobject]@{ ExitCode = 0; Calls = 0; LastKey = $null; LastPassword = $null; LastArgs = @() }
 $previousRefType = $env:GITHUB_REF_TYPE
 $previousRefName = $env:GITHUB_REF_NAME
 
@@ -64,6 +64,9 @@ function pnpm {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$SignerArgs)
     Assert-Release (($SignerArgs[0..3] -join ' ') -eq 'exec tauri signer sign') 'Unexpected signer invocation.'
     $mockSignerState.Calls++
+    $mockSignerState.LastKey = $env:TAURI_PRIVATE_KEY
+    $mockSignerState.LastPassword = $env:TAURI_PRIVATE_KEY_PASSWORD
+    $mockSignerState.LastArgs = $SignerArgs
     $global:LASTEXITCODE = $mockSignerState.ExitCode
     if ($mockSignerState.ExitCode -eq 0) {
         $path = $SignerArgs[4]
@@ -83,8 +86,8 @@ try {
     # Use the runner's Node to read real metadata from the fixture.
     Write-Fixture (Join-Path $fixtureRoot 'scripts/mock-package-driver.sh') @'
 #!/usr/bin/env bash
-export TAURI_SIGNING_PRIVATE_KEY=fixture-private-key
-export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=fixture-password
+export TAURI_SIGNING_PRIVATE_KEY=$'  fixture-private-key  \n'
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$'fixture-password\r\n'
 export MOCK_TOOL_TRACE="$PWD/scripts/mock-tools.log"
 export TMPDIR="$PWD/tmp"
 mkdir -p "$TMPDIR"
@@ -222,15 +225,29 @@ exit $?
 
     # Exercise Windows packaging when createUpdaterArtifacts is false (no pre-existing .sig) with and without signing key.
     $previousSigningKey = $env:TAURI_SIGNING_PRIVATE_KEY
+    $previousSigningPassword = $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD
     $previousLegacyKey = $env:TAURI_PRIVATE_KEY
+    $previousLegacyPassword = $env:TAURI_PRIVATE_KEY_PASSWORD
     try {
         Remove-Item -LiteralPath "$windowsInstaller.sig" -Force
-        $env:TAURI_SIGNING_PRIVATE_KEY = 'fixture-private-key'
+        # Passwordless key (empty/unset password) must pass --password= so Tauri CLI does not prompt.
+        $env:TAURI_SIGNING_PRIVATE_KEY = "  fixture-private-key`r`n"
+        Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
         $env:TAURI_PRIVATE_KEY = ''
+        Remove-Item Env:TAURI_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
         $callsBefore = $mockSignerState.Calls
         & (Join-Path $fixtureRoot 'scripts/package-release.ps1') -Tag v1.0.70 | Out-Null
         Assert-Release ($mockSignerState.Calls -eq ($callsBefore + 2)) 'Windows packaging with signing key and no pre-existing .sig must sign both installer and latest.json.'
+        Assert-Release ($mockSignerState.LastKey -ceq 'fixture-private-key') 'Signer must trim whitespace around TAURI_SIGNING_PRIVATE_KEY.'
+        Assert-Release ($null -eq $mockSignerState.LastPassword -and ($mockSignerState.LastArgs -contains '--password=')) 'Passwordless signing must pass --password= explicitly.'
         Assert-Release (Test-Path -LiteralPath (Join-Path $assetRoot 'Bob-Work-v1.0.70-Windows-x64-Setup.exe.sig')) 'Windows installer signature must be generated when key is set.'
+
+        # Password with trailing CR/LF must be stripped before passing to Tauri CLI.
+        $env:TAURI_SIGNING_PRIVATE_KEY = 'fixture-private-key'
+        $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "fixture-password`r`n"
+        & (Join-Path $fixtureRoot 'scripts/package-release.ps1') -Tag v1.0.70 | Out-Null
+        Assert-Release ($mockSignerState.LastPassword -ceq 'fixture-password') 'Signer must strip trailing CR/LF from TAURI_SIGNING_PRIVATE_KEY_PASSWORD.'
+        Assert-Release (-not ($mockSignerState.LastArgs -contains '--password=')) 'Non-empty password must stay in TAURI_PRIVATE_KEY_PASSWORD rather than CLI args.'
 
         $env:TAURI_SIGNING_PRIVATE_KEY = ''
         $env:TAURI_PRIVATE_KEY = ''
@@ -239,7 +256,9 @@ exit $?
         Assert-Release (-not (Test-Path -LiteralPath (Join-Path $assetRoot 'latest.json'))) 'Unsigned Windows packaging must remove stale latest.json.'
     } finally {
         $env:TAURI_SIGNING_PRIVATE_KEY = $previousSigningKey
+        $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = $previousSigningPassword
         $env:TAURI_PRIVATE_KEY = $previousLegacyKey
+        $env:TAURI_PRIVATE_KEY_PASSWORD = $previousLegacyPassword
     }
 
     $windows = Join-Path $assetRoot 'Bob-Work-v1.0.70-Windows-x64-Setup.exe'

@@ -31,6 +31,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/check-release.mjs
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        if: steps.check.outputs.should_release == 'true'
+        with:
+          version: 10.12.3
+      - name: Install signing verification tooling
+        if: steps.check.outputs.should_release == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY//[[:space:]]/}" ]; then
+            echo "TAURI_SIGNING_PRIVATE_KEY not set; skipping signer tooling install."
+            exit 0
+          fi
+          pnpm install --frozen-lockfile
+      - name: Verify updater signing key and password
+        if: steps.check.outputs.should_release == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node scripts/verify-signing-key.mjs
 
   windows:
     name: Build Windows x64

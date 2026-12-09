@@ -1,11 +1,14 @@
 // Parse the checked-in workflows and exercise their release preflight with fake
 // HTTP responses. No GitHub request, credential store or release is touched.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDocument, stringify } from "yaml";
 import { checkReleaseAvailability, isMacosOnlyTag, releaseIdentity } from "./check-release.mjs";
+import { verifySigningKey } from "./verify-signing-key.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workflowDir = path.join(root, ".github/workflows");
@@ -136,8 +139,9 @@ function validate(snapshot) {
     "release-permissions", "only the publish job may write repository contents");
   const preflight = jobs["check-version"];
   require(Boolean(preflight) && runs(preflight, /\bnode\s+scripts\/check-release\.mjs\b/)
+    && runs(preflight, /\bnode\s+scripts\/verify-signing-key\.mjs\b/)
     && typeof preflight.outputs?.should_release === "string" && typeof preflight.outputs?.tag === "string",
-  "release-preflight", "release identity and availability must be checked before builds");
+  "release-preflight", "release identity, availability, and signing credentials must be checked before builds");
   for (const name of ["windows", "macos", "publish"]) {
     const job = jobs[name];
     require(Boolean(job), "release-platforms", `release ${name} job is required`);
@@ -159,7 +163,7 @@ function validate(snapshot) {
     "release-macos-regression", "macOS CI must validate actual DMG mounting and metadata");
   for (const [jobName, job] of Object.entries(jobs)) {
     for (const step of steps(job)) {
-      if (!/\btauri\s+(?:build|signer\s+sign)\b|\b(?:package-release\.ps1|package-macos\.sh|finalize-update-manifest\.ps1|sign-update-file\.ps1)\b/.test(code(step))) continue;
+      if (!/\btauri\s+(?:build|signer\s+sign)\b|\b(?:package-release\.ps1|package-macos\.sh|finalize-update-manifest\.ps1|sign-update-file\.ps1|verify-signing-key\.mjs)\b/.test(code(step))) continue;
       const env = { ...release.env, ...job.env, ...step.env };
       for (const key of ["TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"]) {
         require(typeof env[key] === "string" && new RegExp(`^\\$\\{\\{\\s*secrets\\.${key}\\s*\\}\\}$`).test(env[key]),
@@ -382,4 +386,79 @@ for (const invalid of [{ repository: "invalid-repository" }, { token: "" }, { ta
   { commit: undefined }, { commit: "a".repeat(39) }, { commit: `${checkoutCommit}\n` }, { commit: "g".repeat(40) }]) {
   await assert.rejects(availability([], invalid));
 }
-console.log(`Workflow security: ${actual.checks} structural checks passed; ${mutations} unsafe YAML/script mutations rejected; ${availabilityChecks} release preflight cases verified with ${httpChecks} isolated HTTP fixtures.`);
+
+// Exercise verify-signing-key.mjs with disposable keypairs (passwordless,
+// password-protected, trailing CRLF, wrong password, and pubkey mismatch).
+const signingFixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), "bob-work-signing-preflight-test-"));
+let signingPreflightChecks = 0;
+try {
+  const tauriCli = path.join(root, "node_modules/@tauri-apps/cli/tauri.js");
+  const generateFixtureKey = (name, password) => {
+    const keyPath = path.join(signingFixtureDir, `${name}.key`);
+    const args = [tauriCli, "signer", "generate", "--write-keys", keyPath, "--ci"];
+    if (password !== undefined) args.push("--password", password);
+    const result = spawnSync(process.execPath, args, { cwd: root, input: "", encoding: "utf8", timeout: 30_000 });
+    assert.equal(result.status, 0, `failed to generate fixture key: ${result.stderr}`);
+    return {
+      keyPath,
+      privateKey: fs.readFileSync(keyPath, "utf8").trim(),
+      publicKey: fs.readFileSync(`${keyPath}.pub`, "utf8").trim(),
+    };
+  };
+
+  assert.deepEqual(verifySigningKey({ repoRoot: root, env: {} }), { skipped: true });
+  signingPreflightChecks += 1;
+
+  const noPass = generateFixtureKey("nopass");
+  const noPassOutcome = verifySigningKey({
+    repoRoot: root,
+    env: { TAURI_SIGNING_PRIVATE_KEY: `  ${noPass.privateKey}\n`, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "\r\n" },
+    pubkeyB64: noPass.publicKey,
+  });
+  assert.equal(noPassOutcome.skipped, false);
+  assert.match(noPassOutcome.keyId, /^[0-9A-F]{16}$/);
+  signingPreflightChecks += 1;
+
+  const withPass = generateFixtureKey("withpass", "fixture-secret-pass");
+  const withPassOutcome = verifySigningKey({
+    repoRoot: root,
+    env: { TAURI_SIGNING_PRIVATE_KEY: withPass.privateKey, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "fixture-secret-pass\r\n" },
+    pubkeyB64: withPass.publicKey,
+  });
+  assert.equal(withPassOutcome.skipped, false);
+  assert.match(withPassOutcome.keyId, /^[0-9A-F]{16}$/);
+  signingPreflightChecks += 1;
+
+  assert.throws(
+    () => verifySigningKey({
+      repoRoot: root,
+      env: { TAURI_SIGNING_PRIVATE_KEY: withPass.privateKey, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "wrong-password" },
+      pubkeyB64: withPass.publicKey,
+    }),
+    /TAURI_SIGNING_PRIVATE_KEY_PASSWORD does not unlock/,
+  );
+  signingPreflightChecks += 1;
+
+  assert.throws(
+    () => verifySigningKey({
+      repoRoot: root,
+      env: { TAURI_SIGNING_PRIVATE_KEY: withPass.privateKey, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "" },
+      pubkeyB64: withPass.publicKey,
+    }),
+    /password-protected/,
+  );
+  signingPreflightChecks += 1;
+
+  assert.throws(
+    () => verifySigningKey({
+      repoRoot: root,
+      env: { TAURI_SIGNING_PRIVATE_KEY: withPass.privateKey, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "fixture-secret-pass" },
+      pubkeyB64: noPass.publicKey,
+    }),
+    /key ID/,
+  );
+  signingPreflightChecks += 1;
+} finally {
+  fs.rmSync(signingFixtureDir, { recursive: true, force: true });
+}
+console.log(`Workflow security: ${actual.checks} structural checks passed; ${mutations} unsafe YAML/script mutations rejected; ${availabilityChecks} release preflight cases verified with ${httpChecks} isolated HTTP fixtures; ${signingPreflightChecks} signing preflight cases passed.`);

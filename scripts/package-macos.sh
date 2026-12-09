@@ -419,12 +419,23 @@ cp "$STAGED_DMG" "$TARGET_DMG"
 rm -f "$TARGET_DMG.sig"
 # Tauri CLI 2.8.1's standalone signer still uses these legacy env names.
 SIGNING_KEY="${TAURI_SIGNING_PRIVATE_KEY:-${TAURI_PRIVATE_KEY:-}}"
+SIGNING_KEY="${SIGNING_KEY#"${SIGNING_KEY%%[![:space:]]*}"}"
+SIGNING_KEY="${SIGNING_KEY%"${SIGNING_KEY##*[![:space:]]}"}"
 if [[ -n "$SIGNING_KEY" ]]; then
   (
     cd "$REPO_ROOT"
-    if [[ -f "$SIGNING_KEY" ]]; then SIGNING_KEY="$(cat "$SIGNING_KEY")"; fi
+    if [[ -f "$SIGNING_KEY" ]]; then
+      SIGNING_KEY="$(cat "$SIGNING_KEY")"
+      SIGNING_KEY="${SIGNING_KEY#"${SIGNING_KEY%%[![:space:]]*}"}"
+      SIGNING_KEY="${SIGNING_KEY%"${SIGNING_KEY##*[![:space:]]}"}"
+    fi
+    SIGNING_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD-${TAURI_PRIVATE_KEY_PASSWORD:-}}"
+    while [[ "$SIGNING_PASSWORD" == *$'\r' || "$SIGNING_PASSWORD" == *$'\n' ]]; do
+      SIGNING_PASSWORD="${SIGNING_PASSWORD%$'\r'}"
+      SIGNING_PASSWORD="${SIGNING_PASSWORD%$'\n'}"
+    done
     TAURI_PRIVATE_KEY="$SIGNING_KEY" \
-      TAURI_PRIVATE_KEY_PASSWORD="${TAURI_SIGNING_PRIVATE_KEY_PASSWORD-${TAURI_PRIVATE_KEY_PASSWORD:-}}" \
+      TAURI_PRIVATE_KEY_PASSWORD="$SIGNING_PASSWORD" \
       pnpm exec tauri signer sign "$TARGET_DMG"
   )
   if [ ! -s "$TARGET_DMG.sig" ]; then
