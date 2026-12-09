@@ -1,6 +1,6 @@
 {
   "name": "bob-work",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Bob Work - Bob API 桌面智能体",
   "type": "module",
   "scripts": {
