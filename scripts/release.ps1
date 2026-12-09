@@ -94,8 +94,9 @@ if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
 Write-Host ""
 Write-Host "==== Step 5: git tag & push ====" -ForegroundColor Cyan
 $headSha = (git rev-parse HEAD).Trim()
-$existingTagSha = (git rev-list -n 1 $tag 2>$null | Out-String).Trim()
-if ($LASTEXITCODE -eq 0 -and $existingTagSha) {
+$tagExists = (git tag --list $tag | Out-String).Trim()
+if ($tagExists) {
+    $existingTagSha = (git rev-list -n 1 $tag | Out-String).Trim()
     if ($existingTagSha -ne $headSha) {
         throw "Tag $tag already exists on $existingTagSha (expected $headSha). Bump to a new version before releasing."
     }
