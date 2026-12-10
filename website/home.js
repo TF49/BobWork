@@ -152,13 +152,8 @@
 
   const commands = document.querySelector('#commands');
   const requirements = document.querySelector('#requirements');
-  const baseCommand = 'git clone https://github.com/d100000/BobWork.git';
   const setups = {
     workspace: {code: commands.textContent, requirements: requirements.textContent},
-    tauri: {
-      code: [baseCommand, 'cd BobWork', 'pnpm install --frozen-lockfile', 'pnpm dev'].join('\n'),
-      requirements: '需要 Node.js 22.12.0、pnpm 10.12.3、Rust 1.95 和 Tauri 2 开发依赖。项目对话还需配置 Harness 运行时。'
-    }
   };
   const copy = document.querySelector('#copy-command');
   const label = copy.querySelector('span');

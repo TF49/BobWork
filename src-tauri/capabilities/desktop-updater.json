@@ -1,8 +1,0 @@
-{
-  "$schema": "../gen/schemas/desktop-schema.json",
-  "identifier": "desktop-updater",
-  "description": "macOS uses the app's signed release checks through Rust commands.",
-  "platforms": ["windows", "linux"],
-  "windows": ["main"],
-  "permissions": ["updater:default"]
-}

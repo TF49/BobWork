@@ -1,98 +1,91 @@
-param(
-    [string]$NewVersion
+﻿param(
+    [string]$NewVersion,
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
+$harnessRoot = Join-Path $repoRoot 'harness'
+$desktopPkgPath = Join-Path $harnessRoot 'apps/desktop/package.json'
+$rootPkgPath = Join-Path $repoRoot 'package.json'
+$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 
-$pkgPath = Join-Path $repoRoot 'package.json'
-$tauriPath = Join-Path $repoRoot 'src-tauri/tauri.conf.json'
-$cargoPath = Join-Path $repoRoot 'src-tauri/Cargo.toml'
-
-$pkgJson = Get-Content -LiteralPath $pkgPath -Encoding UTF8 -Raw | ConvertFrom-Json
-$currentVer = $pkgJson.version
+$desktopPkg = Get-Content -LiteralPath $desktopPkgPath -Encoding UTF8 -Raw | ConvertFrom-Json
+$currentVer = $desktopPkg.version
 
 if (-not $NewVersion) {
-    # Auto-increment patch version (e.g. 1.0.1 -> 1.0.2)
-    $parts = $currentVer.Split('.')
-    if ($parts.Length -eq 3) {
-        $parts[2] = [int]$parts[2] + 1
-        $NewVersion = $parts -join '.'
+    if ($currentVer -match '^(\d+\.\d+\.\d+-[A-Za-z0-9.-]*?)(\d+)$') {
+        $NewVersion = "$($Matches[1])$([int]$Matches[2] + 1)"
+    } elseif ($currentVer -match '^(\d+)\.(\d+)\.(\d+)$') {
+        $NewVersion = "$($Matches[1]).$($Matches[2]).$([int]$Matches[3] + 1)"
     } else {
-        throw "Current version format not semver: $currentVer"
+        throw "Current version format not supported for auto-bump: $currentVer"
     }
 }
 
-Write-Host "Updating version: $currentVer -> $NewVersion"
+Write-Host "Updating Bob Work version: $currentVer -> $NewVersion"
 
-# UTF-8 without BOM encoder (PowerShell 5.x Set-Content -Encoding UTF8 adds BOM)
-$utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-
-# Update package.json
-$pkgContent = Get-Content -LiteralPath $pkgPath -Encoding UTF8 -Raw
-$pkgContent = $pkgContent -replace '"version":\s*"[^"]+"', "`"version`": `"$NewVersion`""
-$pkgContent = $pkgContent.TrimEnd("`r", "`n") + "`n"
-[System.IO.File]::WriteAllText($pkgPath, $pkgContent, $utf8NoBom)
-
-# Update src-tauri/tauri.conf.json
-$tauriContent = Get-Content -LiteralPath $tauriPath -Encoding UTF8 -Raw
-$tauriContent = $tauriContent -replace '"version":\s*"[^"]+"', "`"version`": `"$NewVersion`""
-$tauriContent = $tauriContent.TrimEnd("`r", "`n") + "`n"
-[System.IO.File]::WriteAllText($tauriPath, $tauriContent, $utf8NoBom)
-
-# Update src-tauri/Cargo.toml (only the [package] version)
-$cargoContent = Get-Content -LiteralPath $cargoPath -Encoding UTF8 -Raw
-$cargoContent = $cargoContent -replace '(?m)^(version\s*=\s*)"[^"]+"', "version = `"$NewVersion`""
-$cargoContent = $cargoContent.TrimEnd("`r", "`n") + "`n"
-[System.IO.File]::WriteAllText($cargoPath, $cargoContent, $utf8NoBom)
-
-# Regenerate Cargo.lock to match the new version in Cargo.toml
-# (CI uses --locked, so lock file must be committed and up-to-date)
-Write-Host "Regenerating Cargo.lock..."
-cargo update --manifest-path $cargoPath --package bob-work
-if ($LASTEXITCODE -ne 0) { throw "cargo update failed" }
-
-# Sync README.md (English) and README_ZH.md (Chinese) with the new version
-# Use Beijing time, the same as sync-website.js, so README dates match llms.txt / version.json
-$releaseDate = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'China Standard Time').ToString('yyyy-MM-dd')
-foreach ($readmeName in @('README.md', 'README_ZH.md')) {
-    $readmePath = Join-Path $repoRoot $readmeName
-    if (-not (Test-Path -LiteralPath $readmePath)) { continue }
-    $readmeContent = Get-Content -LiteralPath $readmePath -Encoding UTF8 -Raw
-    # Replace any explicit static version badge if present
-    $readmeContent = $readmeContent -replace 'version-(\d+\.\d+\.\d+)-', "version-$NewVersion-"
-    # Current version / date markers: <!--ver-->v1.2.3<!--/ver-->, <!--date-->2026-01-01<!--/date-->
-    $readmeContent = $readmeContent -replace '<!--ver-->v?\d+\.\d+\.\d+<!--/ver-->', "<!--ver-->v$NewVersion<!--/ver-->"
-    $readmeContent = $readmeContent -replace '<!--date-->\d{4}-\d{2}-\d{2}<!--/date-->', "<!--date-->$releaseDate<!--/date-->"
-    # Download links: release asset file names and GitHub release download paths
-    $readmeContent = $readmeContent -replace 'Bob-Work-v\d+\.\d+\.\d+-', "Bob-Work-v$NewVersion-"
-    $readmeContent = $readmeContent -replace 'releases/download/v\d+\.\d+\.\d+/', "releases/download/v$NewVersion/"
-    [System.IO.File]::WriteAllText($readmePath, $readmeContent, $utf8NoBom)
-    Write-Host "Synced version $NewVersion into $readmeName"
+$bumpArgs = @('--dir', $harnessRoot, 'exec', 'tsx', (Join-Path $PSScriptRoot 'bump-dsh.ts'), $NewVersion)
+if ($DryRun) {
+    $bumpArgs += '--dry-run'
 }
-Write-Host "Note: add a row for v$NewVersion to the 'Recent updates' table in README.md and README_ZH.md manually (README.md keeps only the latest 3 rows; in README_ZH.md move the oldest visible row into the folded <details> table)."
+& pnpm @bumpArgs
+if ($LASTEXITCODE -ne 0) { throw "Failed to update harness package versions" }
 
-# Check/create release notes file template if not existing
-$relNotesPath = Join-Path $repoRoot "docs/releases/v$NewVersion.md"
+if ($DryRun) {
+    Write-Host "DryRun: skipped lockfile update, root package.json, and README.md"
+    exit 0
+}
+
+Write-Host "Updating harness/pnpm-lock.yaml..."
+& pnpm --dir $harnessRoot install --lockfile-only
+if ($LASTEXITCODE -ne 0) { throw "pnpm install --lockfile-only failed" }
+
+$rootPkgContent = Get-Content -LiteralPath $rootPkgPath -Encoding UTF8 -Raw
+$rootPkgContent = $rootPkgContent -replace '"version":\s*"[^"]+"', "`"version`": `"$NewVersion`""
+$rootPkgContent = $rootPkgContent.TrimEnd("`r", "`n") + "`n"
+[System.IO.File]::WriteAllText($rootPkgPath, $rootPkgContent, $utf8NoBom)
+
+$readmePath = Join-Path $repoRoot 'README.md'
+$releaseDate = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'China Standard Time').ToString('yyyy-MM-dd')
+if (Test-Path -LiteralPath $readmePath) {
+    $badgeVer = $NewVersion -replace '-', '--'
+    $readmeContent = Get-Content -LiteralPath $readmePath -Encoding UTF8 -Raw
+    $readmeContent = $readmeContent -replace 'desktop-v[^-]+(?:--[^-]+)*-2563eb', "desktop-v$badgeVer-2563eb"
+    $readmeContent = $readmeContent -replace 'Desktop v[0-9A-Za-z.\-]+', "Desktop v$NewVersion"
+    $readmeContent = $readmeContent -replace '<!--ver-->v?[^<]+<!--/ver-->', "<!--ver-->v$NewVersion<!--/ver-->"
+    $readmeContent = $readmeContent -replace '<!--date-->\d{4}-\d{2}-\d{2}<!--/date-->', "<!--date-->$releaseDate<!--/date-->"
+    [System.IO.File]::WriteAllText($readmePath, $readmeContent, $utf8NoBom)
+}
+
+$relNotesDir = Join-Path $repoRoot 'docs/releases'
+$relNotesPath = Join-Path $relNotesDir "v$NewVersion.md"
 if (-not (Test-Path -LiteralPath $relNotesPath)) {
+    New-Item -ItemType Directory -Force -Path $relNotesDir | Out-Null
+    $displayDate = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'China Standard Time').ToString('yyyy 年 M 月 d 日')
     $lines = @(
         "# Bob Work v$NewVersion",
         "",
-        "## What's Changed",
+        "> 📅 **发布日期**：$displayDate  ",
+        "> 🏷️ **版本主题**：待补充  ",
+        "> 🎯 **核心关键词**：待补充",
         "",
-        "- Automatic updates and feature enhancements",
+        "---",
+        "",
+        "## 🌟 更新速览",
+        "",
+        "- 待补充本次更新内容。",
+        "",
+        "---",
+        "",
+        "## 📥 安装包说明",
+        "",
+        "- **Windows 10 / 11 x64**：``BobWork-$NewVersion-win-x64.exe``",
+        "- **校验文件**：``SHA256SUMS.txt``",
         ""
     )
-    $template = $lines -join "`n"
-    [System.IO.File]::WriteAllText($relNotesPath, $template, $utf8NoBom)
+    [System.IO.File]::WriteAllText($relNotesPath, ($lines -join "`n"), $utf8NoBom)
     Write-Host "Created release notes draft: $relNotesPath"
 }
 
-# Sync website files (index.html, script.js, version.json, download-config.json)
-$syncScript = Join-Path $PSScriptRoot 'sync-website.js'
-if (Test-Path -LiteralPath $syncScript) {
-    node $syncScript $NewVersion
-    if ($LASTEXITCODE -ne 0) { throw "sync-website.js failed" }
-}
-
-Write-Host "Version successfully bumped to $NewVersion across package.json, tauri.conf.json, Cargo.toml, README.md, README_ZH.md, and website!"
+Write-Host "Version bumped to $NewVersion successfully."

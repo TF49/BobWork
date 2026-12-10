@@ -1,115 +1,86 @@
-﻿param([string]$Version)
+param(
+    [string]$Version,
+    [switch]$LocalBuild
+)
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
+$harnessRoot = Join-Path $repoRoot 'harness'
 
 Set-Location $repoRoot
 
-# ────────────────────────────────────────────────────────────────────────────
-# Detect whether the user already ran `pnpm run bump` and edited release notes.
-# If there are already uncommitted changes in the working tree, we assume the
-# version was pre-bumped and skip the auto-bump step to avoid double-bumping.
-# ────────────────────────────────────────────────────────────────────────────
-$gitStatus = (git status --porcelain | Out-String).Trim()
-$alreadyBumped = ($gitStatus -ne '') -and (-not $Version)
+$desktopRelPath = 'harness/apps/desktop/package.json'
+$desktopPkg = Get-Content -LiteralPath (Join-Path $repoRoot $desktopRelPath) -Encoding UTF8 -Raw | ConvertFrom-Json
+$currentVer = $desktopPkg.version
+
+$headVer = $null
+try {
+    $headJson = (& git show "HEAD:$desktopRelPath" 2>$null | Out-String)
+    if ($LASTEXITCODE -eq 0 -and $headJson.Trim()) {
+        $headVer = ($headJson | ConvertFrom-Json).version
+    }
+} catch {
+    $headVer = $null
+}
+
+$alreadyBumped = ($headVer -ne $null) -and ($currentVer -ne $headVer) -and (-not $Version)
 
 if ($alreadyBumped) {
     Write-Host ""
-    Write-Host "==== Step 1: version already bumped, skipping auto-bump ====" -ForegroundColor Yellow
-    Write-Host "  (Detected uncommitted changes in working tree)" -ForegroundColor DarkGray
+    Write-Host "==== Step 1: version already bumped ($headVer -> $currentVer), skipping auto-bump ====" -ForegroundColor Yellow
 } else {
-    # Step 1: bump version
     Write-Host ""
     Write-Host "==== Step 1: bump version ====" -ForegroundColor Cyan
     if ($Version) {
-        & "$PSScriptRoot/bump-version.ps1" $Version
+        & (Join-Path $PSScriptRoot 'bump-version.ps1') -NewVersion $Version
     } else {
-        & "$PSScriptRoot/bump-version.ps1"
+        & (Join-Path $PSScriptRoot 'bump-version.ps1')
     }
+    if ($LASTEXITCODE -ne 0) { throw "bump-version.ps1 failed" }
 }
 
-# Step 2: read new version
-$pkg = Get-Content -LiteralPath (Join-Path $repoRoot 'package.json') -Encoding UTF8 -Raw | ConvertFrom-Json
-$newVersion = $pkg.version
+$desktopPkg = Get-Content -LiteralPath (Join-Path $repoRoot $desktopRelPath) -Encoding UTF8 -Raw | ConvertFrom-Json
+$newVersion = $desktopPkg.version
 $tag = "v$newVersion"
 
-# Ensure website files are strictly synced with $newVersion before commit
-$syncScript = Join-Path $PSScriptRoot 'sync-website.js'
-if (Test-Path -LiteralPath $syncScript) {
-    node $syncScript $newVersion
-    if ($LASTEXITCODE -ne 0) { throw "sync-website.js failed" }
-    Write-Host "  Verified website files synced with $tag" -ForegroundColor Green
-}
-
-# Step 3: verify release notes exist and are not the default placeholder
 Write-Host ""
-Write-Host "==== Step 2: verify release notes ====" -ForegroundColor Cyan
-$relNotesPath = Join-Path $repoRoot "docs/releases/$tag.md"
-if (-not (Test-Path -LiteralPath $relNotesPath)) {
-    throw "Missing release notes: $relNotesPath`nPlease create this file before releasing."
-}
-$notesContent = Get-Content -LiteralPath $relNotesPath -Encoding UTF8 -Raw
-$placeholders = @(
-    "Automatic updates and feature enhancements",
-    "Release automation improvements"
-)
-$isPlaceholder = $false
-foreach ($ph in $placeholders) {
-    if ($notesContent -match [regex]::Escape($ph)) { $isPlaceholder = $true; break }
-}
-if ($isPlaceholder) {
+Write-Host "==== Step 2: preflight check ====" -ForegroundColor Cyan
+& pnpm --dir $harnessRoot --filter @deepseek-ai/dsh-desktop run package:win:x64:unsigned -- --check
+if ($LASTEXITCODE -ne 0) { throw "Packaging preflight check failed" }
+
+if ($LocalBuild) {
     Write-Host ""
-    Write-Host "  WARNING: Release notes still contain placeholder text." -ForegroundColor Yellow
-    Write-Host "  File: $relNotesPath" -ForegroundColor Yellow
-    Write-Host ""
-    $confirm = Read-Host "  Continue releasing with placeholder notes? (y/N)"
-    if ($confirm -ne 'y' -and $confirm -ne 'Y') {
-        Write-Host "  Aborted. Please edit $relNotesPath and run 'pnpm run release' again." -ForegroundColor Red
-        exit 1
-    }
-} else {
-    Write-Host "  Release notes look good: $relNotesPath" -ForegroundColor Green
+    Write-Host "==== Step 2b: local Windows x64 build ====" -ForegroundColor Cyan
+    & (Join-Path $PSScriptRoot 'build-windows.ps1')
+    if ($LASTEXITCODE -ne 0) { throw "build-windows.ps1 failed" }
 }
 
-# Step 4: auto-format & pre-flight checks
 Write-Host ""
-Write-Host "==== Step 3: auto-format & verify code ====" -ForegroundColor Cyan
-Write-Host "  Formatting Rust code..." -ForegroundColor DarkGray
-cargo fmt --manifest-path (Join-Path $repoRoot 'src-tauri/Cargo.toml')
-if ($LASTEXITCODE -ne 0) { throw "cargo fmt failed" }
-
-Write-Host "  Running Clippy check..." -ForegroundColor DarkGray
-cargo clippy --manifest-path (Join-Path $repoRoot 'src-tauri/Cargo.toml') -- -D warnings
-if ($LASTEXITCODE -ne 0) { throw "cargo clippy failed" }
-
-# Step 5: git commit
-Write-Host ""
-Write-Host "==== Step 4: git commit ====" -ForegroundColor Cyan
-git add -A
-git status --short
-git commit -m "release: $tag"
+Write-Host "==== Step 3: git commit ====" -ForegroundColor Cyan
+& git add -A
+& git status --short
+& git commit -m "release: $tag"
 if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
 
-# Step 6: create tag for BobWork tag-triggered release workflow and push
 Write-Host ""
-Write-Host "==== Step 5: git tag & push ====" -ForegroundColor Cyan
-$headSha = (git rev-parse HEAD).Trim()
-$tagExists = (git tag --list $tag | Out-String).Trim()
+Write-Host "==== Step 4: git tag & push ====" -ForegroundColor Cyan
+$headSha = (& git rev-parse HEAD).Trim()
+$tagExists = (& git tag --list $tag | Out-String).Trim()
 if ($tagExists) {
-    $existingTagSha = (git rev-list -n 1 $tag | Out-String).Trim()
+    $existingTagSha = (& git rev-list -n 1 $tag | Out-String).Trim()
     if ($existingTagSha -ne $headSha) {
         throw "Tag $tag already exists on $existingTagSha (expected $headSha). Bump to a new version before releasing."
     }
-    Write-Host "  Tag $tag already points to HEAD ($headSha)" -ForegroundColor DarkGray
+    Write-Host "Tag $tag already points to HEAD ($headSha)" -ForegroundColor DarkGray
 } else {
-    git tag $tag
+    & git tag $tag
     if ($LASTEXITCODE -ne 0) { throw "git tag $tag failed" }
 }
 
-git push origin main $tag
+$branch = (& git rev-parse --abbrev-ref HEAD).Trim()
+& git push origin $branch $tag
 if ($LASTEXITCODE -ne 0) { throw "git push failed" }
 
 Write-Host ""
-Write-Host "Done! $tag pushed to GitHub (TF49/BobWork)." -ForegroundColor Green
-Write-Host "GitHub Actions will build and publish the signed Bob Work release automatically." -ForegroundColor Green
-Write-Host "Users will receive the update automatically when they next open the app." -ForegroundColor Green
+Write-Host "Done! $tag pushed to GitHub." -ForegroundColor Green
+Write-Host "GitHub Actions (Build Bob Work Desktop (Windows x64)) will build and publish BobWork-$newVersion-win-x64.exe automatically." -ForegroundColor Green

@@ -19,26 +19,13 @@ GEMINI.md
 vitest-report.json
 nul
 
-# Flatpak build artifacts
-flatpak/cc-switch.deb
-flatpak-build/
-flatpak-repo/
-.worktrees/
-.spec-workflow/
-copilot-api
-.history
 # Signing keys
 *.key
 *.key.pub
 updater.key*
 .pnpm-store/
 .tooling/
-server/docker-compose.override.yml
 
 # Local build output & browser automation artifacts
 /output/
 /.playwright-cli/
-
-# 随包运行时（由 scripts/build-runtime.sh 生成，约 190 MB）
-/src-tauri/resources/runtime/*
-!/src-tauri/resources/runtime/README.md
