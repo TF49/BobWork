@@ -1,4 +1,4 @@
-name: Build Bob Work Desktop (Windows x64)
+name: Build Bob Work Desktop (Windows & macOS)
 
 on:
   push:
@@ -13,7 +13,7 @@ on:
         type: boolean
         default: false
       tag:
-        description: 'Release tag when create_release is true (e.g. win-0.2.3-alpha.3)'
+        description: 'Release tag when create_release is true (e.g. v0.2.5)'
         type: string
         default: ''
 
@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bobwork-desktop-windows-${{ github.ref }}
+  group: bobwork-desktop-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -34,7 +34,6 @@ jobs:
         shell: pwsh
     outputs:
       version: ${{ steps.package.outputs.version }}
-      installer_name: ${{ steps.package.outputs.installer_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -62,10 +61,9 @@ jobs:
       - name: Package Bob Work Desktop (Windows x64)
         working-directory: harness
         run: pnpm --filter @deepseek-ai/dsh-desktop run package:win:x64:unsigned
-      - name: Stage release artifacts
+      - name: Stage Windows artifacts
         id: package
         run: |
-          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
           $pkg = Get-Content -LiteralPath harness/apps/desktop/package.json -Encoding UTF8 -Raw | ConvertFrom-Json
           $version = $pkg.version
           $srcDir = 'harness/apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts'
@@ -76,25 +74,81 @@ jobs:
           $outDir = 'release/desktop-win-x64'
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           $installerName = "BobWork-$version-win-x64.exe"
-          $destInstaller = Join-Path $outDir $installerName
-          Copy-Item -LiteralPath $installer.FullName -Destination $destInstaller -Force
-          $hash = (Get-FileHash -LiteralPath $destInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
-          [System.IO.File]::WriteAllText((Join-Path $outDir 'SHA256SUMS.txt'), "$hash  $installerName`n", $utf8NoBom)
+          Copy-Item -LiteralPath $installer.FullName -Destination (Join-Path $outDir $installerName) -Force
           "version=$version" >> $env:GITHUB_OUTPUT
-          "installer_name=$installerName" >> $env:GITHUB_OUTPUT
           Get-ChildItem -LiteralPath $outDir -File | Format-Table Name, Length
       - name: Upload Windows desktop artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: bobwork-desktop-win-x64
-          path: |
-            release/desktop-win-x64/*.exe
-            release/desktop-win-x64/SHA256SUMS.txt
+          path: release/desktop-win-x64/*.exe
+          if-no-files-found: error
+
+  build-macos:
+    name: Build Harness Electron (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: mac-arm64
+            label: macOS Apple Silicon
+            runner: macos-15
+            script: package:mac:arm64:unsigned
+          - target: mac-x64
+            label: macOS Intel
+            runner: macos-15-intel
+            script: package:mac:x64:unsigned
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11.28.5
+      - name: Setup Node.js 24 for Harness desktop build
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Install Harness dependencies
+        working-directory: harness
+        run: |
+          for attempt in 1 2 3; do
+            if pnpm install --frozen-lockfile; then break; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep 10
+          done
+      - name: Package Bob Work Desktop (${{ matrix.target }})
+        working-directory: harness
+        run: pnpm --filter @deepseek-ai/dsh-desktop run ${{ matrix.script }}
+      - name: Stage macOS artifacts
+        id: package
+        run: |
+          version=$(node -p "require('./harness/apps/desktop/package.json').version")
+          src_dir="harness/apps/desktop/.desktop-build/targets/${{ matrix.target }}/unsigned-artifacts"
+          dmg=$(find "$src_dir" -maxdepth 1 -type f -name 'bob-work-*-mac-*-unsigned.dmg' | head -n 1)
+          if [ -z "$dmg" ]; then
+            echo "Expected unsigned macOS DMG not found under $src_dir" >&2
+            exit 1
+          fi
+          out_dir="release/desktop-${{ matrix.target }}"
+          mkdir -p "$out_dir"
+          cp -f "$dmg" "$out_dir/BobWork-${version}-${{ matrix.target }}.dmg"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          ls -lh "$out_dir"
+      - name: Upload macOS desktop artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bobwork-desktop-${{ matrix.target }}
+          path: release/desktop-${{ matrix.target }}/*.dmg
           if-no-files-found: error
 
   publish-release:
     name: Publish GitHub Release
-    needs: build-windows
+    needs: [build-windows, build-macos]
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.create_release == true && inputs.tag != '')
     permissions:
       contents: write
@@ -103,13 +157,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
-          name: bobwork-desktop-win-x64
-          path: release_assets
+          path: artifacts
+      - name: Combine assets and compute SHA256SUMS
+        run: |
+          mkdir -p release_assets
+          find artifacts -type f \( -name '*.exe' -o -name '*.dmg' \) -exec cp {} release_assets/ \;
+          (cd release_assets && sha256sum * > SHA256SUMS.txt)
+          ls -lh release_assets/
+          cat release_assets/SHA256SUMS.txt
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
-          VERSION: ${{ needs.build-windows.outputs.version }}
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $TAG already exists; preserving existing release."

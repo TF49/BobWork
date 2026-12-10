@@ -7,12 +7,12 @@
 <p><strong>一个连接 Bob API、能在本地项目里读代码、写文件与编排图像的桌面智能体。</strong></p>
 
 <p>
-  <a href="./harness/apps/desktop/package.json"><img src="https://img.shields.io/badge/desktop-v0.2.4-2563eb?style=flat-square" alt="Desktop v0.2.4"></a>
+  <a href="./harness/apps/desktop/package.json"><img src="https://img.shields.io/badge/desktop-v0.0.1-2563eb?style=flat-square" alt="Desktop v0.0.1"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-3d8154?style=flat-square" alt="MIT license"></a>
 </p>
 
 <p>
-  当前版本：<strong><!--ver-->v0.2.4<!--/ver--></strong>（<!--date-->2026-12-10<!--/date-->） ·
+  当前版本：<strong><!--ver-->v0.0.1<!--/ver--></strong>（<!--date-->2026-12-10<!--/date-->） ·
   <a href="./docs/releases/">更新日志</a> ·
   <a href="https://github.com/TF49/BobWork/releases">GitHub Releases</a>
 </p>
@@ -25,13 +25,13 @@
 - [`website/`](./website)：Bob Work 项目首页静态站点源码。
 - [`design/`](./design)：Bob Work 品牌视觉识别与图标物料包。
 - [`docs/releases/`](./docs/releases)：版本更新日志。
-- [`.github/workflows/desktop-windows.yml`](./.github/workflows/desktop-windows.yml)：Windows x64 桌面端自动构建与发布工作流。
+- [`.github/workflows/desktop-release.yml`](./.github/workflows/desktop-release.yml)：Windows x64 与 macOS（Apple Silicon / Intel）桌面端自动构建与发布工作流。
 
 ## 近期更新
 
 | 版本 | 日期 | 重点 |
 | --- | --- | --- |
-| [v0.2.4](./docs/releases/v0.2.4.md) | 2026-12-10 | 切换为纯正 Harness Electron 桌面端，全面更名 Bob Work，新增 Windows x64 云端发版流水线 |
+| [v0.0.1](./docs/releases/v0.0.1.md) | 2026-12-10 | 切换为纯正 Harness Electron 桌面端，全面更名 Bob Work，新增 Win + Mac 双端自动发版流水线 |
 
 ## 常用开发与发版命令
 

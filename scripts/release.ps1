@@ -83,4 +83,4 @@ if ($LASTEXITCODE -ne 0) { throw "git push failed" }
 
 Write-Host ""
 Write-Host "Done! $tag pushed to GitHub." -ForegroundColor Green
-Write-Host "GitHub Actions (Build Bob Work Desktop (Windows x64)) will build and publish BobWork-$newVersion-win-x64.exe automatically." -ForegroundColor Green
+Write-Host "GitHub Actions (Build Bob Work Desktop (Windows & macOS)) will build and publish BobWork-$newVersion-win-x64.exe, BobWork-$newVersion-mac-arm64.dmg, and BobWork-$newVersion-mac-x64.dmg automatically." -ForegroundColor Green

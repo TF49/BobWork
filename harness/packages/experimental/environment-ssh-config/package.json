@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-environment-ssh-config",
   "description": "Execution environments contributed from OpenSSH configuration aliases",
-  "version": "0.2.4",
+  "version": "0.0.1",
   "publishConfig": {
     "access": "public"
   },
