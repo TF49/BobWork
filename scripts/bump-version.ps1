@@ -81,7 +81,7 @@ if (-not (Test-Path -LiteralPath $relNotesPath)) {
         "## 📥 安装包说明",
         "",
         "- **Windows 10 / 11 x64**：``BobWork-$NewVersion-win-x64.exe``",
-        "- **macOS Apple Silicon (M 系列)**：``BobWork-$NewVersion-mac-arm64.dmg``",
+        "- **Windows x64 免安装版**：``BobWork-$NewVersion-win-x64-standalone.zip``",
         "- **macOS Intel (x64)**：``BobWork-$NewVersion-mac-x64.dmg``",
         "- **校验文件**：``SHA256SUMS.txt``",
         ""

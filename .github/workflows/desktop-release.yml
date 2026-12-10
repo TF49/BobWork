@@ -1,4 +1,4 @@
-name: Build Bob Work Desktop (Windows & macOS)
+name: Build Bob Work Desktop (Windows x64 & macOS Intel)
 
 on:
   push:
@@ -94,20 +94,8 @@ jobs:
           if-no-files-found: error
 
   build-macos:
-    name: Build Harness Electron (${{ matrix.label }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: mac-arm64
-            label: macOS Apple Silicon
-            runner: ${{ vars.BOBWORK_MAC_ARM64_RUNNER || 'macos-26' }}
-            script: package:mac:arm64:unsigned
-          - target: mac-x64
-            label: macOS Intel
-            runner: macos-15-intel
-            script: package:mac:x64:unsigned
-    runs-on: ${{ matrix.runner }}
+    name: Build Harness Electron (macOS Intel)
+    runs-on: macos-15-intel
     timeout-minutes: 90
     outputs:
       version: ${{ steps.package.outputs.version }}
@@ -130,35 +118,34 @@ jobs:
             if [ "$attempt" -eq 3 ]; then exit 1; fi
             sleep 10
           done
-      - name: Package Bob Work Desktop (${{ matrix.target }})
+      - name: Package Bob Work Desktop (macOS Intel)
         working-directory: harness
-        run: pnpm --filter @deepseek-ai/dsh-desktop run ${{ matrix.script }}
+        run: pnpm --filter @deepseek-ai/dsh-desktop run package:mac:x64:unsigned
       - name: Stage macOS artifacts
         id: package
         run: |
           version=$(node -p "require('./harness/apps/desktop/package.json').version")
-          src_dir="harness/apps/desktop/.desktop-build/targets/${{ matrix.target }}/unsigned-artifacts"
-          dmg=$(find "$src_dir" -maxdepth 1 -type f -name 'bob-work-*-mac-*-unsigned.dmg' | head -n 1)
-          if [ -z "$dmg" ]; then
-            echo "Expected unsigned macOS DMG not found under $src_dir" >&2
+          dmg="harness/apps/desktop/.desktop-build/targets/mac-x64/unsigned-artifacts/bob-work-${version}-mac-x64-unsigned.dmg"
+          if [ ! -f "$dmg" ]; then
+            echo "Expected unsigned macOS DMG not found: $dmg" >&2
             exit 1
           fi
-          out_dir="release/desktop-${{ matrix.target }}"
+          out_dir="release/desktop-mac-x64"
           mkdir -p "$out_dir"
-          cp -f "$dmg" "$out_dir/BobWork-${version}-${{ matrix.target }}.dmg"
+          cp -f "$dmg" "$out_dir/BobWork-${version}-mac-x64.dmg"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           ls -lh "$out_dir"
       - name: Upload macOS desktop artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: bobwork-desktop-${{ matrix.target }}
-          path: release/desktop-${{ matrix.target }}/*.dmg
+          name: bobwork-desktop-mac-x64
+          path: release/desktop-mac-x64/*.dmg
           if-no-files-found: error
       - name: Upload macOS packaging diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: bobwork-packaging-diagnostics-${{ matrix.target }}-${{ github.run_attempt }}
+          name: bobwork-packaging-diagnostics-mac-x64-${{ github.run_attempt }}
           path: harness/apps/desktop/.desktop-build/packaging-runs/*/events.jsonl
           if-no-files-found: ignore
           retention-days: 7

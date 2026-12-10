@@ -83,4 +83,4 @@ if ($LASTEXITCODE -ne 0) { throw "git push failed" }
 
 Write-Host ""
 Write-Host "Done! $tag pushed to GitHub." -ForegroundColor Green
-Write-Host "GitHub Actions will publish the Windows x64 installer and standalone ZIP, both macOS DMGs, and SHA256SUMS.txt." -ForegroundColor Green
+Write-Host "GitHub Actions will publish the Windows x64 installer and standalone ZIP, the macOS Intel DMG, and SHA256SUMS.txt." -ForegroundColor Green

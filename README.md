@@ -25,9 +25,9 @@
 - [`website/`](./website)：Bob Work 项目首页静态站点源码。
 - [`design/`](./design)：Bob Work 品牌视觉识别与图标物料包。
 - [`docs/releases/`](./docs/releases)：版本更新日志。
-- [`.github/workflows/desktop-release.yml`](./.github/workflows/desktop-release.yml)：Windows x64 与 macOS（Apple Silicon / Intel）桌面端自动构建与发布工作流。
+- [`.github/workflows/desktop-release.yml`](./.github/workflows/desktop-release.yml)：Windows x64 与 macOS Intel 桌面端自动构建与发布工作流。
 
-GitHub Release 包含 Windows x64 安装 EXE 和独立运行 ZIP、Apple Silicon 与 Intel 的 macOS DMG，以及 `SHA256SUMS.txt`。将 Windows ZIP 完整解压后，运行其中的 `Bob Work.exe`。如果仓库有可用的 Apple Silicon runner，可将其标签设置为 Actions 仓库变量 `BOBWORK_MAC_ARM64_RUNNER`，默认使用 `macos-26`。
+GitHub Release 包含 Windows x64 安装 EXE 和独立运行 ZIP、macOS Intel DMG，以及 `SHA256SUMS.txt`。将 Windows ZIP 完整解压后，运行其中的 `Bob Work.exe`。
 
 ## 近期更新
 
