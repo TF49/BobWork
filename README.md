@@ -29,6 +29,8 @@
 
 GitHub Release 包含 Windows x64 安装 EXE 和独立运行 ZIP、macOS Intel DMG，以及 `SHA256SUMS.txt`。将 Windows ZIP 完整解压后，运行其中的 `Bob Work.exe`。
 
+M 系列 Mac 的原生 ARM64 DMG 由 [Apple Silicon 工作流](./.github/workflows/desktop-macos.yml) 独立打包。推送版本标签会启动构建，也可从 Actions 手动运行。构建完成后可在该运行的 Artifacts 下载 DMG。工作流默认使用 `macos-26`，也可通过仓库变量 `BOBWORK_MAC_ARM64_RUNNER` 指定可用的 Apple Silicon runner。
+
 ## 近期更新
 
 | 版本 | 日期 | 重点 |
