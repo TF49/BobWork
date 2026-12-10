@@ -29,7 +29,18 @@ export interface Config {
   model: Volatile<string>
   /** Adapter-owned reasoning effort; omission follows the provider default. */
   reasoningEffort: Volatile<string | undefined>
+  /** Whether the person chose this default; a model chosen in a conversation then leaves it in place. */
+  pinned: Volatile<boolean | undefined>
 }
+
+/** How {@link AgentDefaultModelConfig.saveSelection} treats a default the person pinned. */
+export type DefaultModelSave =
+  /** A model chosen in a conversation: it becomes the default unless one is pinned. */
+  | 'follow'
+  /** The person chose the default; models chosen in conversations leave it in place. */
+  | 'pin'
+  /** Replace the default and drop the pin, as when the pinned model is no longer offered. */
+  | 'unpin'
 
 /** Project stored settings onto the Agent-facing selection type. */
 function selection(settings: { provider: string; model: string; reasoningEffort?: string }): ModelSelection {
@@ -53,6 +64,7 @@ export class AgentDefaultModelConfig extends Service {
     provider: z.string().required().volatile(),
     model: z.string().required().volatile(),
     reasoningEffort: z.string().volatile(),
+    pinned: z.boolean().volatile(),
   })
 
   constructor(private readonly ownerContext: Context, private config: Config) {
@@ -74,13 +86,23 @@ export class AgentDefaultModelConfig extends Service {
   }
 
   /**
+   * Whether the person pinned the default, so models chosen in conversations leave it in place.
+   * @returns true while a pinned default is saved.
+   */
+  isPinned(): boolean {
+    return this.config.pinned.get() === true
+  }
+
+  /**
    * Save the complete default model selection. A deployment without a configuration
    * editor keeps its composition entry. Saves commit in submission order; a failed
-   * save rejects its caller without blocking later saves.
+   * save rejects its caller without blocking later saves. A `follow` save reads the
+   * pin when its turn comes, so a pin saved just before it is respected.
    * @param next - resolved selection accepted by an entry point.
+   * @param save - how the save treats a pinned default; `follow` leaves one in place.
    * @returns fulfillment after the optional profile write settles.
    */
-  async saveSelection(next: ModelSelection): Promise<void> {
+  async saveSelection(next: ModelSelection, save: DefaultModelSave = 'follow'): Promise<void> {
     const entry = this.ownerContext.fiber.entry
     if (entry === undefined) return
     const editor = this.ctx.get('configEditor')
@@ -88,8 +110,12 @@ export class AgentDefaultModelConfig extends Service {
     const config = {
       provider: next.provider, model: next.model,
       ...next.reasoningEffort === undefined ? {} : { reasoningEffort: String(next.reasoningEffort) },
+      ...save === 'pin' ? { pinned: true } : {},
     }
-    const saved = this.saves.then(() => editor.edit(entry, () => config))
+    const saved = this.saves.then(async () => {
+      if (save === 'follow' && this.isPinned()) return
+      await editor.edit(entry, () => config)
+    })
     this.saves = saved.catch(() => {})
     await saved
   }

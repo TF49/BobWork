@@ -34,9 +34,9 @@ Desktop 与普通 Web 客户端都挂载侧边栏账号菜单、账号设置、�
 
 当前 Peer 可以观察账号时，插件提供 Client 服务 `accountSignIn`，其 `open()` 显示登录弹窗并发起一次浏览器登录；调用方应在点击处理中调用，以便普通 Web 客户端预先打开授权标签页。撤销账号访问权限时该服务随之撤回。
 
-当前 Peer 可以观察账号时，插件还注册设置中的“模型”页（`settings.section`，id 为 `models`）。该页先按路由分组显示当前 Key 可调用的模型。通过 `account/listKeys` 读到的账号 API Key 放在折叠的“高级”部分，读取失败或当前 Key 需要处理时会自动展开；选择其中一个会调用 `account/selectKey`，显示的模型随之换成该 Key 的模型，对话的模型选择器提供相同的模型。已停用的 Key 不可选择。该页不创建、重命名或删除 Key，只提供前往站点 Key 页面的链接。
+当前 Peer 可以观察账号时，插件还注册设置中的“模型”页（`settings.section`，id 为 `models`）。该页先按路由分组显示当前 Key 可调用的模型。“刷新模型列表”按钮调用 `account/retryModelAccess`，重新读取该 Key 的分组并列出该分组当前提供的模型；刷新期间旧列表保持显示，完成后说明新增和移除了几个模型，并标出新增的模型。通过 `account/listKeys` 读到的账号 API Key 放在折叠的“高级”部分，读取失败或当前 Key 需要处理时会自动展开；选择其中一个会调用 `account/selectKey`，显示的模型随之换成该 Key 的模型，对话的模型选择器提供相同的模型。已停用的 Key 不可选择。该页不创建、重命名或删除 Key，只提供前往站点 Key 页面的链接。
 
-模型下方的卡片说明各角色使用的模型：规划模型是每个对话自己选的模型，执行模型是任务启动的子智能体的默认模型（`subagent-model-selection-settings` 命名空间中的 `defaultModel`）。用户可以把执行模型设为该 Key 的任一模型，或保持与对话相同；已保存但该 Key 不再提供的模型会标为不可用。只有宿主提供该设置时才显示这张卡片。站点列出其他模型请求线路时，“线路”卡片列出站点本身和每条线路，通过 `account/selectApiNode` 发送选择，并在近期请求连接失败时给出提示。
+模型下方的卡片说明各角色使用的模型。规划模型是每个对话自己选的模型；默认模型是新对话开始时使用的模型，由 `getModelAccess()` 的 `defaultModel` 报告。用户可以让默认模型跟随上次在对话中选的模型，也可以通过 `account/setDefaultModel` 固定为该 Key 的任一模型；固定后，在对话中换模型不再改变默认模型。执行模型是任务启动的子智能体的默认模型（`subagent-model-selection-settings` 命名空间中的 `defaultModel`），用户可以把它设为该 Key 的任一模型，或保持与对话相同。已保存但该 Key 不再提供的模型会标为不可用。每一行只在宿主提供对应设置时显示。站点列出其他模型请求线路时，“线路”卡片列出站点本身和每条线路，通过 `account/selectApiNode` 发送选择，并在近期请求连接失败时给出提示。
 
 插件在对话的模型菜单中加一行（`conversation.input.model.options`，id 为 `bob-model-access`），通过 `account/retryModelAccess` 刷新账号的模型和价格。这一行的文字说明账号模型为什么不能用，或近期请求连接失败；刷新失败通过菜单的提示消息报告。未登录时不显示这一行。
 

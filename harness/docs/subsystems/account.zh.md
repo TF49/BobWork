@@ -215,6 +215,15 @@ registerRunningTaskReport(report: () => boolean): () => void
 @Remote async retryModelAccess(rebind: boolean): Promise<BobModelAccess>
 
 /**
+ * Choose the model new conversations start with. A chosen model stays the default when a conversation picks
+ * another; without one, the model last chosen in a conversation becomes the default.
+ * @param choice - a provider and model the account offers, or null to follow the model last chosen.
+ * @returns the model access with the new default, or `rejected` when the account does not offer the model or the
+ * Host serves no default model.
+ */
+@Remote async setDefaultModel(choice: BobModelChoice | null): Promise<BobModelAccess | BobFailure>
+
+/**
  * The models the current key listed, including those no chat route serves, such as image models.
  * @returns the model IDs in the site's order; empty until a key listed its models.
  */

@@ -21,7 +21,7 @@ import { AccountMenu } from './AccountMenu.tsx'
 import { AccountNotices } from './AccountNotices.tsx'
 import { createPlatformPages, type PlatformPages } from './platform-pages.ts'
 import { AccountSection, type AccountSnapshot, type AccountSectionInjected } from './AccountSection.tsx'
-import { EXECUTION_MODEL_NAMESPACE, type ModelRoute } from './ExecutionModelCard.tsx'
+import { EXECUTION_MODEL_NAMESPACE, type ModelRoute } from './ModelRolesCard.tsx'
 import { ModelAccessOption } from './ModelAccessOption.tsx'
 import { ModelKeysSection, type ModelKeysInjected } from './ModelKeysSection.tsx'
 import { accountClientMetadata } from './client-metadata.ts'
@@ -370,6 +370,7 @@ export function apply(ctx: Context): void {
     selectKey: id => answered(ctx.remote.account.selectKey(id)),
     getModelAccess: () => answered(ctx.remote.account.getModelAccess()),
     retryModelAccess: () => answered(ctx.remote.account.retryModelAccess(false)),
+    setDefaultModel: choice => answered(ctx.remote.account.setDefaultModel(choice)),
     listApiNodes: () => answered(ctx.remote.account.listApiNodes()),
     selectApiNode: id => answered(ctx.remote.account.selectApiNode(id)),
     executionModel: ctx.configForms.get<{ defaultModel?: ModelRoute }>(EXECUTION_MODEL_NAMESPACE),

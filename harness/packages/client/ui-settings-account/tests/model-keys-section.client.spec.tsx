@@ -2,9 +2,9 @@
 /** Models settings page: the account's keys, the choice of one, and the models of the chosen key. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { BobKeySummary, BobModelAccess, BobModelCatalog } from '@deepseek-ai/dsh-bob-account/types'
-import { ModelKeysSection, type ModelKeysInjected } from '../src/client/ModelKeysSection.tsx'
-import type { ExecutionModelForm, ModelRoute } from '../src/client/ExecutionModelCard.tsx'
+import type { BobDefaultModel, BobKeySummary, BobModelAccess, BobModelCatalog } from '@deepseek-ai/dsh-bob-account/types'
+import { changesOf, ModelKeysSection, type ModelKeysInjected } from '../src/client/ModelKeysSection.tsx'
+import type { ExecutionModelForm, ModelRoute } from '../src/client/ModelRolesCard.tsx'
 import { en } from '../src/client/locales.ts'
 
 afterEach(cleanup)
@@ -12,10 +12,11 @@ afterEach(cleanup)
 const KEYS_URL = 'https://site.example/keys'
 const key = (id: number, name: string, group: string, rest: Partial<BobKeySummary> = {}): BobKeySummary =>
   ({ id, name, group, usable: true, selected: false, own: false, ...rest })
-const ready = (keyId: number, catalog: BobModelCatalog): BobModelAccess => ({
+const ready = (keyId: number, catalog: BobModelCatalog, defaultModel?: BobDefaultModel): BobModelAccess => ({
   status: 'ready', keyId, keysUrl: KEYS_URL, catalog,
   models: catalog.claude.length + catalog.gpt.length + catalog.chat.length,
   providers: { claude: 'bob-claude', gpt: 'bob-gpt', chat: 'bob' },
+  ...defaultModel === undefined ? {} : { defaultModel },
 })
 
 type ExecutionSnapshot = ReturnType<ExecutionModelForm['getSnapshot']>
@@ -54,6 +55,7 @@ async function mount(operations: Partial<ModelKeysInjected>) {
     selectKey: vi.fn(async () => ready(1, { claude: [], gpt: [], chat: [] })),
     getModelAccess: vi.fn(async () => ready(1, { claude: [], gpt: [], chat: [] })),
     retryModelAccess: vi.fn(async () => ready(1, { claude: [], gpt: [], chat: [] })),
+    setDefaultModel: vi.fn(async () => ready(1, { claude: [], gpt: [], chat: [] })),
     listApiNodes: vi.fn(async () => ({ status: 'listed' as const, nodes: [{ id: '', name: '', origin: 'https://site.example', selected: true }] })),
     selectApiNode: vi.fn(async () => ({ status: 'listed' as const, nodes: [] })),
     executionModel: executionForm(),
@@ -258,10 +260,12 @@ it('drops a line list or a failed choice answered after the page closed', async 
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-it('shows the planning model and saves the execution model as the subagents\' default model', async () => {
+it('saves the execution model as the subagents\' default model', async () => {
   const form = executionForm()
   await mount({ getModelAccess: async () => ready(1, { claude: ['claude-sonnet-4-5'], gpt: [], chat: ['deepseek-chat'] }), executionModel: form })
-  expect(screen.getByText(en.modelsPlanningValue)).toBeTruthy()
+  expect(screen.getByText(en.modelsRolesDescription)).toBeTruthy()
+  // Without a default model from the Host, the card offers the execution model alone.
+  expect(screen.queryByRole('button', { name: new RegExp(`^${en.modelsDefault}`, 'u') })).toBeNull()
   const choice = screen.getByRole('button', { name: `${en.modelsExecution} ${en.modelsExecutionSame}` })
   fireEvent.click(choice)
   await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-chat' })) })
@@ -294,9 +298,137 @@ it('names a saved execution model the key no longer offers, and reports a refuse
   expect(screen.getByRole('alert').textContent).toBe(en.modelsExecutionFailed)
 })
 
-it('leaves the model roles out while the Host does not serve the subagent model setting', async () => {
+it('leaves the model roles out while the Host serves neither the default model nor the subagent model setting', async () => {
   await mount({ getModelAccess: async () => ready(1, { claude: ['claude-sonnet-4-5'], gpt: [], chat: [] }), executionModel: executionForm(undefined, 'unavailable') })
   expect(screen.queryByText(en.modelsRolesTitle)).toBeNull()
+  cleanup()
+  const followed: BobDefaultModel = { provider: 'bob-claude', model: 'claude-sonnet-4-5', pinned: false }
+  await mount({
+    getModelAccess: async () => ready(1, { claude: ['claude-sonnet-4-5'], gpt: [], chat: [] }, followed),
+    executionModel: executionForm(undefined, 'unavailable'),
+  })
+  expect(screen.getByText(en.modelsRolesTitle)).toBeTruthy()
+  expect(screen.getByRole('button', { name: `${en.modelsDefault} ${t('modelsDefaultFollowing', { model: 'claude-sonnet-4-5' })}` })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: new RegExp(`^${en.modelsExecution}`, 'u') })).toBeNull()
+})
+
+it('pins the default model of new conversations, and follows the model last chosen again on request', async () => {
+  const catalog: BobModelCatalog = { claude: ['claude-sonnet-4-5'], gpt: [], chat: ['deepseek-chat'] }
+  const followed: BobDefaultModel = { provider: 'bob-claude', model: 'claude-sonnet-4-5', pinned: false }
+  const setDefaultModel = vi.fn<ModelKeysInjected['setDefaultModel']>()
+    .mockResolvedValueOnce(ready(1, catalog, { provider: 'bob', model: 'deepseek-chat', pinned: true }))
+    .mockResolvedValueOnce(ready(1, catalog, { provider: 'bob', model: 'deepseek-chat', pinned: false }))
+  await mount({ getModelAccess: async () => ready(1, catalog, followed), setDefaultModel })
+  const following = `${en.modelsDefault} ${t('modelsDefaultFollowing', { model: 'claude-sonnet-4-5' })}`
+  fireEvent.click(screen.getByRole('button', { name: following }))
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([en.modelsDefaultFollow, 'claude-sonnet-4-5', 'deepseek-chat'])
+  // Following is the current choice, so choosing it again sends nothing.
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: en.modelsDefaultFollow })) })
+  expect(setDefaultModel).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: following }))
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-chat' })) })
+  expect(setDefaultModel).toHaveBeenCalledWith({ provider: 'bob', model: 'deepseek-chat' })
+  fireEvent.click(screen.getByRole('button', { name: `${en.modelsDefault} deepseek-chat` }))
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: en.modelsDefaultFollow })) })
+  expect(setDefaultModel).toHaveBeenLastCalledWith(null)
+  expect(screen.getByRole('button', { name: `${en.modelsDefault} ${t('modelsDefaultFollowing', { model: 'deepseek-chat' })}` })).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('names a default model the key no longer offers, and reports a refused or lost choice', async () => {
+  const catalog: BobModelCatalog = { claude: ['claude-sonnet-4-5'], gpt: [], chat: [] }
+  const retired: BobDefaultModel = { provider: 'bob', model: 'retired-model', pinned: true }
+  const setDefaultModel = vi.fn<ModelKeysInjected['setDefaultModel']>()
+    .mockResolvedValueOnce({ status: 'failed', code: 'rejected', message: '' })
+    .mockRejectedValueOnce(new Error('offline'))
+  await mount({ getModelAccess: async () => ready(1, catalog, retired), setDefaultModel })
+  const label = `${en.modelsDefault} ${t('modelsExecutionUnavailable', { model: 'bob/retired-model' })}`
+  fireEvent.click(screen.getByRole('button', { name: label }))
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'claude-sonnet-4-5' })) })
+  expect(screen.getByRole('alert').textContent).toBe(en.modelsDefaultFailed)
+  fireEvent.click(screen.getByRole('button', { name: label }))
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'claude-sonnet-4-5' })) })
+  expect(screen.getByRole('alert').textContent).toBe(en.modelsDefaultFailed)
+})
+
+it('keeps a default model choice but drops its answer after a newer read', async () => {
+  const catalog: BobModelCatalog = { claude: ['claude-sonnet-4-5'], gpt: [], chat: ['deepseek-chat'] }
+  const answer = Promise.withResolvers<BobModelAccess>()
+  await mount({
+    getModelAccess: async () => ready(1, catalog, { provider: 'bob-claude', model: 'claude-sonnet-4-5', pinned: true }),
+    listKeys: async () => ({ status: 'listed', truncated: false, keys: [key(1, 'Own key', 'auto', { selected: true })] }),
+    setDefaultModel: () => answer.promise,
+  })
+  fireEvent.click(screen.getByRole('button', { name: `${en.modelsDefault} claude-sonnet-4-5` }))
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-chat' })) })
+  openAdvanced()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.keysRefresh })) })
+  await act(async () => { answer.resolve(ready(1, catalog, { provider: 'bob', model: 'deepseek-chat', pinned: true })) })
+  // The newer read named the default before the choice; the choice itself reported no failure.
+  expect(screen.getByRole('button', { name: `${en.modelsDefault} claude-sonnet-4-5` })).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('lists the models of the key\'s group again on refresh, keeps the old list in view meanwhile, and marks the new ones', async () => {
+  const check = Promise.withResolvers<BobModelAccess>()
+  const retryModelAccess = vi.fn<ModelKeysInjected['retryModelAccess']>()
+    .mockReturnValueOnce(check.promise)
+    .mockResolvedValueOnce(ready(1, { claude: ['claude-opus-5'], gpt: [], chat: ['glm-5'] }))
+    .mockRejectedValueOnce(new Error('offline'))
+  await mount({ getModelAccess: async () => ready(1, { claude: ['claude-sonnet-4-5'], gpt: [], chat: ['glm-4.6'] }), retryModelAccess })
+  fireEvent.click(screen.getByRole('button', { name: en.keysMenuRefresh }))
+  expect(retryModelAccess).toHaveBeenCalledOnce()
+  const busy = screen.getByRole('button', { name: en.keysMenuRefreshing })
+  expect(busy.hasAttribute('disabled')).toBe(true)
+  expect(busy.getAttribute('aria-busy')).toBe('true')
+  expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['claude-sonnet-4-5', 'glm-4.6'])
+  await act(async () => { check.resolve(ready(1, { claude: ['claude-opus-5', 'claude-sonnet-4-5'], gpt: [], chat: ['glm-4.6'] })) })
+  expect(screen.getByRole('status').textContent).toBe(t('keysModelsUpdated', { added: 1, removed: 0 }))
+  const items = screen.getAllByRole('listitem')
+  expect(items.map(item => [item.textContent, item.getAttribute('data-added')])).toEqual([
+    ['claude-opus-5', 'true'], ['claude-sonnet-4-5', 'false'], ['glm-4.6', 'false'],
+  ])
+  expect(screen.getByText(t('keysModelsCount', { count: 3 }))).toBeTruthy()
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.keysMenuRefresh })) })
+  expect(screen.getByRole('status').textContent).toBe(t('keysModelsUpdated', { added: 1, removed: 2 }))
+  // A refresh the Host did not answer keeps the listed models.
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.keysMenuRefresh })) })
+  expect(screen.getByRole('alert').textContent).toBe(en.keysMenuRefreshFailed)
+  expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['claude-opus-5', 'glm-5'])
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+it('says the model list is up to date, and explains a key that needs attention after a refresh', async () => {
+  const catalog: BobModelCatalog = { claude: ['claude-sonnet-4-5'], gpt: [], chat: [] }
+  const retryModelAccess = vi.fn<ModelKeysInjected['retryModelAccess']>()
+    .mockResolvedValueOnce(ready(1, catalog))
+    .mockResolvedValueOnce({ status: 'needs-attention', reason: 'key-unusable', keyId: 1, keysUrl: KEYS_URL })
+  await mount({ getModelAccess: async () => ready(1, catalog), retryModelAccess })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.keysMenuRefresh })) })
+  expect(screen.getByRole('status').textContent).toBe(en.keysModelsUpToDate)
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.keysMenuRefresh })) })
+  expect(screen.getAllByRole('alert')[0]?.textContent).toBe(`${en.keysReasonUnusable}${en.keysRetry}`)
+  expect(screen.queryByRole('button', { name: en.keysMenuRefresh })).toBeNull()
+})
+
+it('drops a refresh answered after the page closed', async () => {
+  const check = Promise.withResolvers<BobModelAccess>()
+  const lost = Promise.withResolvers<BobModelAccess>()
+  await mount({ getModelAccess: async () => ready(1, { claude: ['claude-sonnet-4-5'], gpt: [], chat: [] }), retryModelAccess: () => check.promise })
+  fireEvent.click(screen.getByRole('button', { name: en.keysMenuRefresh }))
+  cleanup()
+  await act(async () => { check.resolve(ready(1, { claude: [], gpt: [], chat: ['glm-5'] })) })
+  await mount({ getModelAccess: async () => ready(1, { claude: ['claude-sonnet-4-5'], gpt: [], chat: [] }), retryModelAccess: () => lost.promise })
+  fireEvent.click(screen.getByRole('button', { name: en.keysMenuRefresh }))
+  cleanup()
+  await act(async () => { lost.reject(new Error('offline')) })
+  expect(document.body.textContent).toBe('')
+})
+
+it('compares model lists across routes', () => {
+  const before: BobModelCatalog = { claude: ['a'], gpt: ['b'], chat: ['c'] }
+  // A model that moves to another route is neither added nor removed.
+  expect(changesOf(before, { claude: [], gpt: ['b', 'a'], chat: ['d'] })).toEqual({ added: new Set(['d']), removed: 1 })
 })
 
 it('drops key reads answered after the page closed', async () => {

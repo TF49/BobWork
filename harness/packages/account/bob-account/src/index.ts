@@ -46,8 +46,8 @@ import { listedPriceOf, parseModelListing, parsePricing, priceOf } from './prici
 import type { BobModelPrice, BobPriceDisplay } from './pricing.ts'
 import type {
   BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaVerification, BobErrorCode, BobFailure, BobKeyList, BobKeySummary,
-  BobApiNodeList, BobLoginOptions, BobModelAccess, BobModelAccessReason, BobSignInResult, BobUsageContext, BobUsagePath,
-  BobUsageRead, BobSkillRead, BobSkillRequest,
+  BobApiNodeList, BobDefaultModel, BobLoginOptions, BobModelAccess, BobModelAccessReason, BobModelChoice, BobSignInResult,
+  BobUsageContext, BobUsagePath, BobUsageRead, BobSkillRead, BobSkillRequest,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -927,6 +927,7 @@ export class BobAccount extends TypertRemoteService {
           models,
           catalog: { claude: [...this.catalog.claude], gpt: [...this.catalog.gpt], chat: [...this.catalog.chat] },
           providers: { claude: BOB_ROUTES.claude.provider, gpt: BOB_ROUTES.gpt.provider, chat: BOB_ROUTES.chat.provider },
+          ...this.defaultModel(),
         }
         : {},
       ...this.connectionTrouble() ? { connectionTrouble: true as const } : {},
@@ -972,6 +973,37 @@ export class BobAccount extends TypertRemoteService {
   async retryModelAccess(rebind: boolean): Promise<BobModelAccess> {
     this.pricing = undefined
     await this.prepareModelAccess(rebind)
+    return this.getModelAccess()
+  }
+
+  /**
+   * Choose the model new conversations start with. A chosen model stays the default when a conversation picks
+   * another; without one, the model last chosen in a conversation becomes the default.
+   * @param choice - a provider and model the account offers, or null to follow the model last chosen.
+   * @returns the model access with the new default, or `rejected` when the account does not offer the model or the
+   * Host serves no default model.
+   */
+  @Remote
+  async setDefaultModel(choice: BobModelChoice | null): Promise<BobModelAccess | BobFailure> {
+    const defaults = this.ctx.get('agentDefaultModel')
+    if (defaults === undefined || this.modelAccess.status !== 'ready') return failure('rejected')
+    const saved = defaults.currentSelection()
+    if (choice === null) {
+      if (defaults.isPinned()) await defaults.saveSelection(saved, 'unpin')
+      this.log.info('model access: the default model follows the model last chosen, now %s/%s', saved.provider, saved.model)
+    } else {
+      const provider: unknown = typeof choice === 'object' ? choice.provider : undefined
+      const model: unknown = typeof choice === 'object' ? choice.model : undefined
+      const kind = BOB_ROUTE_KINDS.find(candidate => BOB_ROUTES[candidate].provider === provider)
+      if (kind === undefined || typeof model !== 'string' || !this.catalog[kind].includes(model)) return failure('rejected')
+      // The reasoning effort chosen for the same model is kept; another model starts at its own default.
+      const effort = saved.provider === provider && saved.model === model ? saved.reasoningEffort : undefined
+      const selection = { provider: BOB_ROUTES[kind].provider, model, ...effort === undefined ? {} : { reasoningEffort: effort } }
+      await defaults.saveSelection(selection, 'pin')
+      this.log.info('model access: default model pinned to %s/%s', BOB_ROUTES[kind].provider, model)
+    }
+    // Selectors read the default with the model catalog, so a blank conversation shows the new one.
+    this.routes?.ctx.emit('llm/models-updated', defaults.currentSelection().provider)
     return this.getModelAccess()
   }
 
@@ -1998,7 +2030,15 @@ export class BobAccount extends TypertRemoteService {
     }
   }
 
-  /** Point new conversations at an offered model when the saved choice is not one. */
+  /** The default model of new conversations, as {@link getModelAccess} reports it. */
+  private defaultModel(): { defaultModel: BobDefaultModel } | Record<never, never> {
+    const defaults = this.ctx.get('agentDefaultModel')
+    if (defaults === undefined) return {}
+    const { provider, model } = defaults.currentSelection()
+    return { defaultModel: { provider, model, pinned: defaults.isPinned() } }
+  }
+
+  /** Point new conversations at an offered model when the saved choice is not one; a pin on a model gone is dropped. */
   private async chooseDefaultModel(catalog: BobCatalog): Promise<void> {
     const defaults = this.ctx.get('agentDefaultModel')
     if (defaults === undefined) return
@@ -2008,8 +2048,10 @@ export class BobAccount extends TypertRemoteService {
     const preferred = preferredModel(catalog)
     if (preferred === undefined) return
     try {
-      await defaults.saveSelection(preferred)
-      this.log.info('model access: default model set to %s/%s', preferred.provider, preferred.model)
+      const pinned = defaults.isPinned()
+      await defaults.saveSelection(preferred, 'unpin')
+      this.log.info('model access: default model set to %s/%s%s', preferred.provider, preferred.model,
+        pinned ? `; the pinned ${saved.provider}/${saved.model} is no longer offered` : '')
     } catch (error) {
       console.error('[bob-account] default model not saved', { error: String(error) })
       this.log.error('model access: default model not saved (%s)', String(error))

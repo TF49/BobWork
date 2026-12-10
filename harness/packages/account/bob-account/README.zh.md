@@ -104,9 +104,11 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 
 每个路由都标记 `billing: 'account'`，因此 pi-ai 把这些路由上的余额不足报告为 `ACCOUNT_QUOTA`，从而弹出账号的充值提示。`src/models.ts` 中的 `routeOf()` 根据站点的 `supported_endpoint_types` 和模型系列为每个模型选择路由。图片、音频、视频、embedding 和 rerank 模型不列入。上下文窗口取站点为该模型列出的 `context_length`，没有时取已安装的 pi-ai 中同 ID 的模型条目，再没有时取路由默认值：Claude 为 200,000 token，其他为 128,000。Claude 模型请求的回答长度取站点的 `max_output_tokens`，没有时取 pi-ai 条目的值，再没有时按 Claude 的代际取上限；其他路由请求 16,384 token，站点的 `max_output_tokens` 更小时取它。输入模态和推理档位取自 pi-ai 条目（如果存在）。Bob API 服务端从 models.dev 目录取这两个上限，目录中没有的模型不带这两个字段。
 
-保存的默认模型不在列出的模型中时，`preferredModel()` 选择最新的 Claude Sonnet，其后按固定顺序选择其他系列。
+保存的默认模型不在列出的模型中时，`preferredModel()` 选择最新的 Claude Sonnet，其后按固定顺序选择其他系列。这一选择同时取消对已消失模型的固定。
 
-`getModelAccess()` 报告 `signed-out`、`preparing`、`ready`，或带有 `BobModelAccessReason` 原因的 `needs-attention`。就绪时还带有 Key 的 ID 和每个路由的模型 ID（`catalog`）。`retryModelAccess()` 重新执行准备。网络失败在 30 秒后重试，间隔翻倍直到 10 分钟。最近一次的模型列表缓存在 `bob-account/keys` 记录中，下次启动时路由立即可用。
+`setDefaultModel(choice)` 设置新对话开始时使用的模型。路由提供的 `{ provider, model }` 会在 [`agent-default-model`](../../core/agent-default-model/README.zh.md) 中固定为默认模型，此后在对话中选择其他模型不再替换它；模型不变时保留推理等级。传 `null` 取消固定，默认模型重新跟随上次在对话中选的模型。路由不提供的模型，或模型尚未就绪时调用，返回 `rejected`。修改后服务发出 `llm/models-updated`，让模型选择器读取新的默认模型。就绪时 `getModelAccess()` 以 `defaultModel: { provider, model, pinned }` 报告默认模型。
+
+`getModelAccess()` 报告 `signed-out`、`preparing`、`ready`，或带有 `BobModelAccessReason` 原因的 `needs-attention`。就绪时还带有 Key 的 ID 和每个路由的模型 ID（`catalog`）。`retryModelAccess()` 重新执行准备：从站点读取 Key 及其分组，重新列出该分组的模型，并重新读取价格而不使用缓存。网络失败在 30 秒后重试，间隔翻倍直到 10 分钟。最近一次的模型列表缓存在 `bob-account/keys` 记录中，下次启动时路由立即可用。
 
 每个列出的模型带有站点对该 Key 分组的价格：用会话读取，缓存 10 分钟。账号模型列表（`GET /api/user/self/models`）给出每个模型在每个可用分组里的美元价格；`auto` 分组的 Key 按模型的 `auto_group` 计价，没有分组的 Key 按列表的 `user_group` 计价，其他 Key 按自己的分组计价。站点不提供这个列表时改读 `GET /api/pricing`。此时分组取 Key 自己的分组；`auto` 分组的 Key 按站点 `auto_groups` 中第一个可调用该模型的分组计价，没有分组的 Key 按用户自己的分组计价。每百万 token 的输入价为 `model_ratio × 2 × group_ratio` 美元，输出价为输入价乘以 `completion_ratio`（为 0 时按 1 计）；按次计费的模型每次请求为 `model_price × group_ratio`。站点以人民币显示金额时，按站点自己的汇率换算，与余额相同。按表达式计费（`billing_mode: 'tiered_expr'`）的模型不带价格。价格读取失败时不带价格，其他不受影响。
 

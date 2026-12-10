@@ -25,6 +25,13 @@
   gap: 16px;
 }
 
+.headerActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+}
+
 .headerCopy {
   display: flex;
   flex-direction: column;
@@ -210,6 +217,12 @@
   font-family: var(--dsw-font-family-mono, ui-monospace, monospace);
   font-size: 12px;
   line-height: 20px;
+}
+
+/* A model the last refresh added. */
+.model[data-added='true'] {
+  border-color: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-brand-primary);
 }
 
 /* Disclosure of the key choice; plain text with a chevron, so the models stay the page's first content. */

@@ -131,9 +131,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a detached provider, model, and optional reasoning selection.',
       },
       {
-        signature: 'async saveSelection(next: ModelSelection): Promise<void>',
-        description: 'Save the complete default model selection. A deployment without a configuration editor keeps its composition entry. Saves commit in submission order; a failed save rejects its caller without blocking later saves.',
-        parameters: [{ name: 'next', description: 'resolved selection accepted by an entry point.' }],
+        signature: 'isPinned(): boolean',
+        description: 'Whether the person pinned the default, so models chosen in conversations leave it in place.',
+        parameters: [],
+        returns: 'true while a pinned default is saved.',
+      },
+      {
+        signature: 'async saveSelection(next: ModelSelection, save: DefaultModelSave = \'follow\'): Promise<void>',
+        description: 'Save the complete default model selection. A deployment without a configuration editor keeps its composition entry. Saves commit in submission order; a failed save rejects its caller without blocking later saves. A `follow` save reads the pin when its turn comes, so a pin saved just before it is respected.',
+        parameters: [{ name: 'next', description: 'resolved selection accepted by an entry point.' }, { name: 'save', description: 'how the save treats a pinned default; `follow` leaves one in place.' }],
         returns: 'fulfillment after the optional profile write settles.',
       },
     ],
@@ -715,6 +721,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Check the model key again and list the account\'s models and their prices. A key is created only on the first sign-in of this installation; afterwards this only reads.',
         parameters: [{ name: 'rebind', description: 'look the key up by name again, after the person replaced it on the site.' }],
         returns: 'the state after the check.',
+      },
+      {
+        signature: '@Remote async setDefaultModel(choice: BobModelChoice | null): Promise<BobModelAccess | BobFailure>',
+        description: 'Choose the model new conversations start with. A chosen model stays the default when a conversation picks another; without one, the model last chosen in a conversation becomes the default.',
+        parameters: [{ name: 'choice', description: 'a provider and model the account offers, or null to follow the model last chosen.' }],
+        returns: 'the model access with the new default, or `rejected` when the account does not offer the model or the Host serves no default model.',
       },
       {
         signature: 'listedModelIds(): string[]',
@@ -4220,7 +4232,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'selectModel\') selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue>',
-        description: 'Select one Session-local model after explicitly resuming the Session; save the default in the background.',
+        description: 'Select one Session-local model after explicitly resuming the Session; save it as the default in the background unless the person pinned one.',
         parameters: [{ name: 'request', description: 'Session identity and requested model selection.' }],
         returns: 'the normalized selection installed for the Session, without waiting for default persistence.',
       },
@@ -7802,6 +7814,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type BobCaptchaVerification = {\n    readonly status: \'verified\';\n} | BobFailure;',
   },
   {
+    name: 'BobDefaultModel',
+    declaration: 'export interface BobDefaultModel extends BobModelChoice {\n    readonly pinned: boolean;\n}',
+  },
+  {
     name: 'BobErrorCode',
     declaration: 'export type BobErrorCode = \'network\' | \'rate-limited\' | \'rejected\' | \'protocol\' | \'storage\' | \'busy\' | \'expired\' | \'unsupported\';',
   },
@@ -7871,7 +7887,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BobModelAccess',
-    declaration: 'export interface BobModelAccess {\n    readonly status: \'signed-out\' | \'preparing\' | \'ready\' | \'needs-attention\';\n    readonly reason?: BobModelAccessReason;\n    readonly message?: string;\n    readonly keyName?: string;\n    readonly models?: number;\n    readonly keyId?: number;\n    readonly catalog?: BobModelCatalog;\n    readonly providers?: Readonly<Record<keyof BobModelCatalog, string>>;\n    readonly connectionTrouble?: true;\n    readonly keysUrl: string;\n}',
+    declaration: 'export interface BobModelAccess {\n    readonly status: \'signed-out\' | \'preparing\' | \'ready\' | \'needs-attention\';\n    readonly reason?: BobModelAccessReason;\n    readonly message?: string;\n    readonly keyName?: string;\n    readonly models?: number;\n    readonly keyId?: number;\n    readonly catalog?: BobModelCatalog;\n    readonly providers?: Readonly<Record<keyof BobModelCatalog, string>>;\n    readonly connectionTrouble?: true;\n    readonly defaultModel?: BobDefaultModel;\n    readonly keysUrl: string;\n}',
   },
   {
     name: 'BobModelAccessReason',
@@ -7884,6 +7900,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BobModelCatalog',
     declaration: 'export interface BobModelCatalog {\n    readonly claude: readonly string[];\n    readonly gpt: readonly string[];\n    readonly chat: readonly string[];\n}',
+  },
+  {
+    name: 'BobModelChoice',
+    declaration: 'export interface BobModelChoice {\n    readonly provider: string;\n    readonly model: string;\n}',
   },
   {
     name: 'BobNotifyImKind',
@@ -8760,6 +8780,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DeepSeekLlmApiJson',
     declaration: 'export type DeepSeekLlmApiJson = null | boolean | number | string | DeepSeekLlmApiJson[] | {\n    [key: string]: DeepSeekLlmApiJson;\n};',
+  },
+  {
+    name: 'DefaultModelSave',
+    declaration: 'export type DefaultModelSave = \'follow\' | \'pin\' | \'unpin\';',
   },
   {
     name: 'DeliveryRetentionBounds',

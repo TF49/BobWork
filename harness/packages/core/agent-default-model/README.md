@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Give newly created agents a shared default provider and model when their sessions do not specify one. Provider, model, and reasoning effort are live Config fields. Saved selections update the active profile patch and apply to subsequent reads; per-session selection belongs to the [Agent model API](../agent/README.md).
+Give newly created agents a shared default provider and model when their sessions do not specify one. Provider, model, reasoning effort, and whether the person pinned the default are live Config fields. Saved selections update the active profile patch and apply to subsequent reads; per-session selection belongs to the [Agent model API](../agent/README.md).
 
 ## Table of Contents
 
@@ -42,6 +42,7 @@ The composition requires a provider and model. Consumers read the live reference
 |---|---|---|
 | `provider` | required | Registered provider route for fresh agents |
 | `model` | required | Provider-owned model id for fresh agents |
+| `pinned` | unset | The person chose this default; `follow` saves leave it in place |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-agent-default-model) lists every accepted field. `reasoningEffort` is optional; saving a selection without it removes that field from the profile’s complete config override.
 
@@ -52,7 +53,10 @@ The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-a
 ```text
 const selection = ctx.agentDefaultModel.currentSelection()
 await ctx.agentDefaultModel.saveSelection({ provider, model, reasoningEffort: 'high' })
+await ctx.agentDefaultModel.saveSelection({ provider, model }, 'pin')
 ```
+
+The second argument says how the save treats a pinned default. `follow` (the default, used when a conversation selects a model) is skipped while a default is pinned; `pin` stores the selection as the person's own choice; `unpin` replaces the default and drops the pin, as when the pinned model is no longer offered. `isPinned()` reports whether a pinned default is saved.
 
 Without a configuration editor, `saveSelection()` is a no-op. The service does not validate catalog membership; the consumer opening a model request owns availability diagnostics.
 
@@ -68,7 +72,7 @@ This section explains how the service realizes the behavior above; the observabl
 
 ### Design concept
 
-The service retains its validated Config references and samples them in `currentSelection()`. `saveSelection()` captures the submitted values and serializes profile writes in submission order, including overlapping callers. Each caller observes its own write failure; a rejected write does not prevent later saves. Session-specific selection takes precedence in the consumer.
+The service retains its validated Config references and samples them in `currentSelection()`. `saveSelection()` captures the submitted values and serializes profile writes in submission order, including overlapping callers. A `follow` save reads the pin when its turn comes, so a pin queued just before it is respected. Each caller observes its own write failure; a rejected write does not prevent later saves. Session-specific selection takes precedence in the consumer.
 
 ### Source map
 

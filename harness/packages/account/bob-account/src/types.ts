@@ -172,8 +172,22 @@ export interface BobModelAccess {
   readonly providers?: Readonly<Record<keyof BobModelCatalog, string>>
   /** Several model requests failed to connect lately and the site lists other nodes; another node may connect. */
   readonly connectionTrouble?: true
+  /** The model new conversations start with; present with {@link catalog} when the Host serves a default model. */
+  readonly defaultModel?: BobDefaultModel
   /** The site's key-management page. */
   readonly keysUrl: string
+}
+
+/** One provider and model a default model choice names. */
+export interface BobModelChoice {
+  readonly provider: string
+  readonly model: string
+}
+
+/** The model new conversations start with. */
+export interface BobDefaultModel extends BobModelChoice {
+  /** Whether the person chose it; otherwise the model last chosen in a conversation becomes the default. */
+  readonly pinned: boolean
 }
 
 /** One origin model requests may go to: the site itself, or a node the site lists. */
