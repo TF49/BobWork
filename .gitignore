@@ -42,3 +42,6 @@ server/docker-compose.override.yml
 # 随包运行时（由 scripts/build-runtime.sh 生成，约 190 MB）
 /src-tauri/resources/runtime/*
 !/src-tauri/resources/runtime/README.md
+
+# spike/mock-llm.mjs 的默认请求日志
+mock-llm.log.jsonl
