@@ -92,7 +92,7 @@ jobs:
         include:
           - target: mac-arm64
             label: macOS Apple Silicon
-            runner: macos-15
+            runner: macos-26
             script: package:mac:arm64:unsigned
           - target: mac-x64
             label: macOS Intel
