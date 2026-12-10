@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Compte Bob",
+    "description": "Connecte le compte Bob API avec un nom d’utilisateur et un mot de passe, conserve la session après un redémarrage et prépare la clé de modèle et les modèles disponibles du compte pour les conversations."
+  }
+}

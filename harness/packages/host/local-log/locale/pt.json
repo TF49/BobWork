@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Registro local",
+    "description": "Grava as principais operações, avisos e erros do aplicativo neste computador em um arquivo de registro local de tamanho limitado, para consulta posterior."
+  }
+}

@@ -14,20 +14,19 @@ import z from '@deepseek-ai/schemastery'
 import { LocalLogFile } from './file.ts'
 import type { LocalLogLevel } from './file.ts'
 
-export { LocalLogFile, localTimestamp } from './file.ts'
 export type { LocalLogLevel } from './file.ts'
 
 /** Cordis function-plugin name. */
 export const name = 'local-log'
 
 /** Name of the Host's log file inside the log directory. */
-export const HOST_LOG_FILE = 'host.log'
+const HOST_LOG_FILE = 'host.log'
 
 /**
  * The directory local logs are written to when none is configured: `state/local-log` under the Harness home.
  * @returns the absolute directory path.
  */
-export function defaultLocalLogDirectory(): string {
+function defaultLocalLogDirectory(): string {
   return dshPath('state', 'local-log')
 }
 
