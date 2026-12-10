@@ -75,13 +75,22 @@ jobs:
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           $installerName = "BobWork-$version-win-x64.exe"
           Copy-Item -LiteralPath $installer.FullName -Destination (Join-Path $outDir $installerName) -Force
+          $standaloneDir = Join-Path $srcDir 'win-unpacked'
+          if (-not (Test-Path -LiteralPath (Join-Path $standaloneDir 'Bob Work.exe') -PathType Leaf)) {
+            throw "Expected unpacked Windows application not found under $standaloneDir"
+          }
+          $standaloneZip = Join-Path $outDir "BobWork-$version-win-x64-standalone.zip"
+          tar.exe -a -cf $standaloneZip -C $standaloneDir .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "version=$version" >> $env:GITHUB_OUTPUT
           Get-ChildItem -LiteralPath $outDir -File | Format-Table Name, Length
       - name: Upload Windows desktop artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: bobwork-desktop-win-x64
-          path: release/desktop-win-x64/*.exe
+          path: |
+            release/desktop-win-x64/*.exe
+            release/desktop-win-x64/*.zip
           if-no-files-found: error
 
   build-macos:
@@ -92,7 +101,7 @@ jobs:
         include:
           - target: mac-arm64
             label: macOS Apple Silicon
-            runner: macos-26
+            runner: ${{ vars.BOBWORK_MAC_ARM64_RUNNER || 'macos-26' }}
             script: package:mac:arm64:unsigned
           - target: mac-x64
             label: macOS Intel
@@ -145,6 +154,14 @@ jobs:
           name: bobwork-desktop-${{ matrix.target }}
           path: release/desktop-${{ matrix.target }}/*.dmg
           if-no-files-found: error
+      - name: Upload macOS packaging diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bobwork-packaging-diagnostics-${{ matrix.target }}-${{ github.run_attempt }}
+          path: harness/apps/desktop/.desktop-build/packaging-runs/*/events.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
 
   publish-release:
     name: Publish GitHub Release
@@ -158,10 +175,11 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           path: artifacts
+          pattern: bobwork-desktop-*
       - name: Combine assets and compute SHA256SUMS
         run: |
           mkdir -p release_assets
-          find artifacts -type f \( -name '*.exe' -o -name '*.dmg' \) -exec cp {} release_assets/ \;
+          find artifacts -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.zip' \) -exec cp {} release_assets/ \;
           (cd release_assets && sha256sum * > SHA256SUMS.txt)
           ls -lh release_assets/
           cat release_assets/SHA256SUMS.txt

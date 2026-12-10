@@ -7,6 +7,7 @@ import { cp } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import extractZip from 'extract-zip'
 import { x as extractTar } from 'tar'
@@ -14,6 +15,25 @@ import { copyPrimaryRuntime, parsePrimaryRuntime, workspaceDependencyPaths, type
 import { acceptsNpmPlatform } from '../npm-platform.ts'
 import lock from './lock.json' with { type: 'json' }
 import { prunePrimaryRuntimePythonTests } from './prune-python-tests.ts'
+
+async function fetchLockedArchive(url: string, timeout: number): Promise<Buffer> {
+  for (let attempt = 1; ; attempt++) {
+    let response: Response | undefined
+    try {
+      response = await fetch(url, { signal: AbortSignal.timeout(timeout) })
+      if (response.ok) return Buffer.from(await response.arrayBuffer())
+      await response.body?.cancel()
+    } catch (error) {
+      if (attempt === 3) throw new Error(`primary runtime download: ${url} failed after ${attempt} attempts`, { cause: error })
+      await delay(attempt * 1000)
+      continue
+    }
+    if (attempt === 3 || (response.status !== 408 && response.status !== 429 && response.status < 500)) {
+      throw new Error(`primary runtime download: HTTP ${response.status} ${url} (attempt ${attempt})`)
+    }
+    await delay(attempt * 1000)
+  }
+}
 
 /**
  * Download or reuse an archive only when its bytes match the release lock.
@@ -33,9 +53,7 @@ export async function downloadPrimaryRuntimeAsset(url: string, sha256: string, c
     cached = false
     const timeout = Number(process.env.DSH_RESOURCE_DOWNLOAD_TIMEOUT_MS ?? '300000')
     if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 2_147_483_647) throw new Error('DSH_RESOURCE_DOWNLOAD_TIMEOUT_MS must be an integer from 1 to 2147483647')
-    const response = await fetch(url, { signal: AbortSignal.timeout(timeout) })
-    if (!response.ok) throw new Error(`primary runtime download: ${String(response.status)} ${url}`)
-    bytes = Buffer.from(await response.arrayBuffer())
+    bytes = await fetchLockedArchive(url, timeout)
   }
   if (createHash(algorithm).update(bytes).digest('hex') !== sha256) {
     rmSync(destination, { force: true })

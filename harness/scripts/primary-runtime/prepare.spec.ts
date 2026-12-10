@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { zipSync } from 'fflate'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { downloadPrimaryRuntimeAsset, primaryRuntimePayloadDigest, prunePnpmForeignNativePackages, smokePrimaryRuntime, unpackPrimaryRuntimeWheel } from './prepare.ts'
 import lock from './lock.json' with { type: 'json' }
 
@@ -83,6 +83,23 @@ it('extracts a hash-verified cached library without a Python installer or networ
     await writeFile(archive, 'corrupt archive')
     await expect(downloadPrimaryRuntimeAsset('https://unused.invalid/library.whl', hash, root)).rejects.toThrow('checksum mismatch')
   } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('retries a transient download and stores only the verified response', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'primary-runtime-retry-'))
+  const fetch = vi.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response('archive'))
+  try {
+    const url = 'https://unused.invalid/runtime.tar.gz'
+    const hash = createHash('sha256').update('archive').digest('hex')
+    expect(await downloadPrimaryRuntimeAsset(url, hash, root)).toBe(join(root, hash))
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(await readFile(join(root, hash), 'utf8')).toBe('archive')
+  } finally {
+    fetch.mockRestore()
     await rm(root, { recursive: true, force: true })
   }
 })

@@ -4,12 +4,13 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
-import { downloadArtifact } from '@electron/get'
+import { downloadArtifact, HTTPError } from '@electron/get'
 import extractZip from 'extract-zip'
 import { readPrimaryRuntime } from '../../../packages/skill/tool-workspace-dependencies/src/index.ts'
 import { desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
-import { packagingStep } from './packaging-step.mjs'
+import { packagingErrorDetails, packagingStep } from './packaging-step.mjs'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
 import { prepareDesktopCli } from './prepare-cli.ts'
 import { prepareCommandLink } from './prepare-command-link.ts'
@@ -19,12 +20,30 @@ const RUNTIME_ROOT = BUILD_PATHS.runtime
 
 type DesktopTarget = ReturnType<typeof desktopTargetPlatform>
 
+async function downloadElectron(version: string, { platform, arch }: DesktopTarget): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads,
+        downloadOptions: { signal: AbortSignal.timeout(300_000) } })
+    } catch (error) {
+      const transient = error instanceof HTTPError
+        ? error.response.status === 408 || error.response.status === 429 || error.response.status >= 500
+        : error instanceof TypeError && ['fetch failed', 'terminated'].includes(error.message)
+          || error instanceof Error && error.name === 'TimeoutError'
+      if (!transient || attempt === 3) {
+        throw new Error(`Electron download: v${version} ${platform}-${arch} (attempt ${attempt})`, { cause: error })
+      }
+      await delay(attempt * 1000)
+    }
+  }
+}
+
 /** Extract the target Electron distribution and return its embedded Node version. */
 async function prepareElectron({ platform, arch }: DesktopTarget): Promise<string> {
   const require = createRequire(import.meta.url)
   const { version } = require('electron/package.json') as { version: string }
   const archive = await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'download:electron',
-    () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads }))
+    () => downloadElectron(version, { platform, arch }))
   rmSync(BUILD_PATHS.electron, { recursive: true, force: true })
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', () => extractZip(archive, { dir: BUILD_PATHS.electron }))
   const executable = join(BUILD_PATHS.electron, platform === 'win32' ? 'electron.exe' : 'Electron.app/Contents/MacOS/Electron')
@@ -75,4 +94,10 @@ async function main(): Promise<void> {
   }, undefined, 2)}\n`)
 }
 
-await main()
+try {
+  await main()
+} catch (error) {
+  const secrets = Object.entries(process.env).filter(([name]) => /KEY|SECRET|TOKEN|PASSWORD|APPLE_ID/iu.test(name)).map(([, value]) => value ?? '')
+  process.stderr.write(`${packagingErrorDetails(error, secrets)}\n`)
+  process.exitCode = 1
+}
