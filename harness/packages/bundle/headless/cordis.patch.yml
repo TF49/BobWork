@@ -53,6 +53,26 @@
 - id: bob-image
   disabled: true
 
+# A one-shot job keeps no memory between runs and reviews no turns in the background.
+- id: bob-memory
+  disabled: true
+
+# The usage plugin reads the account plugin disabled above.
+- id: bob-usage
+  disabled: true
+
+# The skills plugin reads the account plugin disabled above.
+- id: bob-skills
+  disabled: true
+
+# A one-shot job has no card to show a delivery check and pays for no extra request.
+- id: bob-acceptance
+  disabled: true
+
+# A one-shot job reports through its own output and sends no notification.
+- id: bob-notify
+  disabled: true
+
 # A one-shot job reports through its own output and keeps no local log.
 - id: local-log
   disabled: true

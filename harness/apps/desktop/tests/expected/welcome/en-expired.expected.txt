@@ -1,1 +1,1 @@
-You have signed out of your account, please log in again.
+Your sign-in has expired. Running tasks are paused and continue after you sign in again with the same account.

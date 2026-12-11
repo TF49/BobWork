@@ -1,0 +1,35 @@
+# Test-only patch over the shipped headless profile. It enables the credentials store, the production Bob account
+# row against the local mock site, and the production bob-usage row with its data inside the test directory.
+- id: credentials
+  disabled: false
+
+- id: authorization
+  disabled: false
+
+- id: bob-account
+  disabled: false
+  config:
+    siteOrigin: !!js process.env.BOB_USAGE_E2E_SITE
+    allowLoopbackHttp: true
+
+- id: bob-usage
+  disabled: false
+  config:
+    root: !!js process.cwd() + '/.usage'
+    matchDelayMs: 0
+
+- id: headless-startup
+  disabled: true
+
+- id: headless-runner
+  disabled: true
+
+- id: agent-loop
+  config:
+    agents: []
+
+- id: sandbox-policy
+  inject: []
+  config:
+    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
+    workspaceRoot: !!js process.cwd()

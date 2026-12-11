@@ -113,6 +113,9 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
 
   'packages/account/deepseek-auth': { kind: 'none', reason: 'Request authentication releases HTTP headers to Host plugins and registers no model context or tools.' },
   'packages/account/bob-account': { kind: 'none', reason: 'Account sign-in and key binding register no model context or tools; the session and the key affect HTTP authentication only.' },
+  'packages/account/bob-skills': { kind: 'indirect', reason: 'Installed skills reach the model through the skill loader and dsh-tool-skill, which also renders the user-invoked save-skill instructions.' },
+  'packages/account/bob-notify': { kind: 'none', reason: 'Notifications, robot messages and remote stop read committed Session events and register no model context or tools.' },
+  'packages/account/bob-usage': { kind: 'none', reason: 'Usage reads, task costs and spending caps register no model context or tools; a step stopped at a cap sends no request.' },
   'packages/account/deepseek-account': { kind: 'none', reason: 'Account authorization registers no model context or tools; credentials affect HTTP authentication only.' },
   'packages/client/ui-settings-account': { kind: 'none', reason: 'Account authorization registers no model context or tools; credentials affect HTTP authentication only.' },
   'packages/client/ui-account-notifications': { kind: 'none', reason: 'Account notification presentation and polling add no model input or Session events.' },
@@ -298,6 +301,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/util/native-command': { kind: 'none', reason: 'The host-side subprocess runner registers nothing model-facing.' },
   'packages/web/web': { kind: 'indirect', reason: 'The provider registry delegates model rendering to dsh-tool-web.' },
   'packages/web/web-fetch-http': { kind: 'indirect', reason: 'The provider backend delegates model rendering to dsh-tool-web.' },
+  'packages/web/web-search-local': { kind: 'indirect', reason: 'The provider backend delegates model rendering to dsh-tool-web.' },
   'packages/workflow/workflow': { kind: 'indirect', reason: 'The service delegates parent and child model rendering to its consumer and engine.' },
   'packages/experimental/im-session-commands': { kind: 'indirect', reason: 'Built-in commands answer in chat without calling a model; passthrough commands (default /compact) delegate through ctx.commands to the owning plugin.' },
 }

@@ -176,7 +176,10 @@ describe('TurnRecorder', () => {
     let release!: (runner: GitRunner | null) => void
     const gate = new Promise<GitRunner | null>((resolve) => { release = resolve })
     const tempRoot = await scratchDir('dsh-git-store-', cleanups)
-    const env = { git: gate, tempRoot, maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100, warn: (m: string) => { warnings.push(m) } }
+    const env = {
+      git: gate, tempRoot, storeRoot: undefined, remove: () => Promise.resolve(), maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100,
+      warn: (m: string) => { warnings.push(m) },
+    }
     const disposed = new TurnRecorder(session, cwd, env)
     disposed.start(1)
     await new Promise(resolve => setTimeout(resolve, 5))
@@ -186,7 +189,7 @@ describe('TurnRecorder', () => {
     disposed.start(2)
     await disposed.settled()
     expect(warnings).toEqual([])
-    expect(disposed.summary(1)).toBeUndefined()
+    expect(await disposed.summary(1)).toBeUndefined()
 
     const { git: missing } = await runner(undefined, '/nonexistent/git-binary')
     const failing = new TurnRecorder(session, cwd, { ...env, git: Promise.resolve(missing) })
@@ -200,7 +203,8 @@ describe('TurnRecorder', () => {
     const tempRoot = await scratchDir('dsh-git-store-', cleanups)
     const { ctx, git: runnerGit } = await runner()
     const env = {
-      git: Promise.resolve(runnerGit), tempRoot, maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100,
+      git: Promise.resolve(runnerGit), tempRoot, storeRoot: undefined, remove: () => Promise.resolve(),
+      maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100,
       warn: (m: string) => { throw new Error(m) },
     }
     const plain = new TurnRecorder(ctx.sessions.create(brandString<SessionId>('plain'), { meta: { cwd: tempRoot } }), tempRoot, env)
@@ -229,7 +233,8 @@ describe('TurnRecorder', () => {
     const { ctx, git: runnerGit } = await runner()
     const session = ctx.sessions.create(brandString<SessionId>('tmp-in-tree'), { meta: { cwd } })
     const env = {
-      git: Promise.resolve(runnerGit), tempRoot, maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100,
+      git: Promise.resolve(runnerGit), tempRoot, storeRoot: undefined, remove: () => Promise.resolve(),
+      maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100,
       warn: (m: string) => { throw new Error(m) },
     }
     const recorder = new TurnRecorder(session, cwd, env)
@@ -240,7 +245,7 @@ describe('TurnRecorder', () => {
     recorder.observe(toolCall(session, 1, 'bash', { command: 'x' }))
     await recorder.stopping(1)
     const announced = session.snapshotEvents().find(event => event.type === 'workspace/changes')
-    expect(recorder.summary(announced!.seq)?.files.map(file => file.display)).toEqual(['tracked.txt'])
+    expect((await recorder.summary(announced!.seq))?.files.map(file => file.display)).toEqual(['tracked.txt'])
     await recorder.dispose()
   })
 })

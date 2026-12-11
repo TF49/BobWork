@@ -451,6 +451,13 @@ describe('Web session model selection', () => {
     ], {
       efforts: [{ id: brandString<ReasoningEffortId>('high'), name: 'High', description: 'More thinking' }],
     }))
+    ctx.llm.registerAdapter(['priced'], new class extends CatalogAdapter {
+      override async resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+        return { ...await super.resolveModel(provider, model), context: { contextWindow: 200_000 }, inputModalities: ['text', 'image'] }
+      }
+    }('Priced', [
+      { provider: 'priced', id: 'priced-model', name: 'Priced Model', price: { currency: 'CNY', unit: 'million-tokens', input: 21, output: 105 } },
+    ]))
     ctx.llm.registerAdapter(['string-failure'], new class extends CatalogAdapter {
       override listModels(): Promise<readonly LlmModelInfo[]> {
         // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- non-Error provider normalization is the scenario.
@@ -464,6 +471,13 @@ describe('Web session model selection', () => {
 
     const catalog = await buildModelCatalog(ctx)
     expect(catalog.groups).toEqual(expect.arrayContaining([
+      { id: 'priced', name: 'Priced', models: [{
+        id: 'priced-model',
+        name: 'Priced Model',
+        price: { currency: 'CNY', unit: 'million-tokens', input: 21, output: 105 },
+        contextWindow: 200_000,
+        images: true,
+      }] },
       { id: 'plain', name: 'Plain', models: [
         { id: 'plain-model', name: 'Plain Model' },
         { id: 'badged-model', name: 'Badged Model', badge: { text: { en: 'New', zh: '新' }, tone: 'info' } },

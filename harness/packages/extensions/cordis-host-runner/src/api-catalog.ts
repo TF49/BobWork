@@ -131,9 +131,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'a detached provider, model, and optional reasoning selection.',
       },
       {
-        signature: 'async saveSelection(next: ModelSelection): Promise<void>',
-        description: 'Save the complete default model selection. A deployment without a configuration editor keeps its composition entry. Saves commit in submission order; a failed save rejects its caller without blocking later saves.',
-        parameters: [{ name: 'next', description: 'resolved selection accepted by an entry point.' }],
+        signature: 'isPinned(): boolean',
+        description: 'Whether the person pinned the default, so models chosen in conversations leave it in place.',
+        parameters: [],
+        returns: 'true while a pinned default is saved.',
+      },
+      {
+        signature: 'async saveSelection(next: ModelSelection, save: DefaultModelSave = \'follow\'): Promise<void>',
+        description: 'Save the complete default model selection. A deployment without a configuration editor keeps its composition entry. Saves commit in submission order; a failed save rejects its caller without blocking later saves. A `follow` save reads the pin when its turn comes, so a pin saved just before it is respected.',
+        parameters: [{ name: 'next', description: 'resolved selection accepted by an entry point.' }, { name: 'save', description: 'how the save treats a pinned default; `follow` leaves one in place.' }],
         returns: 'fulfillment after the optional profile write settles.',
       },
     ],
@@ -566,6 +572,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'Password sign-in, session renewal, model key and model routes of one Bob API account.',
     methods: [
       {
+        signature: 'readonly routeProviders: ReadonlySet<string> = BOB_PROVIDERS',
+        description: 'Provider ids of the Bob API model routes, registered or not.',
+        parameters: [],
+      },
+      {
         signature: '@Remote async getState(): Promise<AccountView>',
         description: 'Read whether an account is signed in and the latest sign-in attempt.',
         parameters: [],
@@ -582,6 +593,26 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read the account balance from the site, in the currency the site displays.',
         parameters: [{ name: 'client', description: 'identity of the requesting UI; unused, kept for the shared account interface.' }],
         returns: 'the balance outcome, or null while signed out.',
+      },
+      {
+        signature: 'async readUsage(path: BobUsagePath, query: Readonly<Record<string, string | number | undefined>>, signal?: AbortSignal): Promise<BobUsageRead>',
+        description: 'Read one of the signed-in user\'s usage listings with the sign-in session. Only the usage paths are sent, and the answer carries the site\'s body as it came, which holds no credential.',
+        parameters: [{ name: 'path', description: 'one of the usage paths.' }, { name: 'query', description: 'query parameters; absent values are left out.' }, { name: 'signal', description: 'cancellation.' }],
+        returns: 'the site\'s answer, or why there was none.',
+        throws: ['{Error} for a path that is not a usage path.'],
+      },
+      {
+        signature: 'async skillRequest(request: BobSkillRequest, signal?: AbortSignal): Promise<BobSkillRead>',
+        description: 'Send one request of the skills plugin with the sign-in session. Only the skill paths are sent: the catalog, the user\'s own submissions, a package path of the catalog\'s form, and a new submission, which is never repeated.',
+        parameters: [{ name: 'request', description: 'what to send.' }, { name: 'signal', description: 'cancellation.' }],
+        returns: 'the site\'s answer, or why there was none.',
+        throws: ['{Error} for a package path that is not of the catalog\'s form.'],
+      },
+      {
+        signature: 'async usageContext(): Promise<BobUsageContext | \'signed-out\' | \'unavailable\'>',
+        description: 'What reading and pricing the account\'s usage needs: the key in use, the site\'s currency and model prices.',
+        parameters: [],
+        returns: 'the context; `signed-out` without a session, `unavailable` while the site\'s display settings cannot be read.',
       },
       {
         signature: '@Remote getNotifications(client: AccountClientMetadata): Promise<AccountNotificationBatch | null>',
@@ -674,10 +705,28 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the state, with the reason and the key\'s name when the person has to act.',
       },
       {
+        signature: '@Remote async listApiNodes(): Promise<BobApiNodeList>',
+        description: 'List the origins model requests may go to: the site itself, then the nodes the site lists.',
+        parameters: [],
+        returns: 'the origins, with the one model requests use marked.',
+      },
+      {
+        signature: '@Remote async selectApiNode(id: string): Promise<BobApiNodeList | BobFailure>',
+        description: 'Send model requests through one origin. The choice is kept on this computer and outlasts sign-out.',
+        parameters: [{ name: 'id', description: 'a node id from {@link listApiNodes}, or empty for the site itself.' }],
+        returns: 'the origins after the choice, or `rejected` when the site does not list the node.',
+      },
+      {
         signature: '@Remote async retryModelAccess(rebind: boolean): Promise<BobModelAccess>',
-        description: 'Check the model key again and list the account\'s models. A key is created only on the first sign-in of this installation; afterwards this only reads.',
+        description: 'Check the model key again and list the account\'s models and their prices. A key is created only on the first sign-in of this installation; afterwards this only reads.',
         parameters: [{ name: 'rebind', description: 'look the key up by name again, after the person replaced it on the site.' }],
         returns: 'the state after the check.',
+      },
+      {
+        signature: '@Remote async setDefaultModel(choice: BobModelChoice | null): Promise<BobModelAccess | BobFailure>',
+        description: 'Choose the model new conversations start with. A chosen model stays the default when a conversation picks another; without one, the model last chosen in a conversation becomes the default.',
+        parameters: [{ name: 'choice', description: 'a provider and model the account offers, or null to follow the model last chosen.' }],
+        returns: 'the model access with the new default, or `rejected` when the account does not offer the model or the Host serves no default model.',
       },
       {
         signature: 'listedModelIds(): string[]',
@@ -714,6 +763,245 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Subscribe to account state, starting with the current state.',
         parameters: [{ name: 'signal', description: 'subscription lifetime.' }],
         returns: 'the state after every sign-in, sign-out and expiry.',
+      },
+    ],
+  },
+  {
+    key: 'bobMemory',
+    summary: 'Per-project memory files, the memory tools, the memory index of each request, background review, and the Remote list.',
+    description: 'Per-project memory files, the memory tools, the memory index of each request, background review, and the Remote list.',
+    methods: [
+      {
+        signature: 'readonly store: BobMemoryStore',
+        description: 'The memory files of every project.',
+        parameters: [],
+      },
+      {
+        signature: 'projectOf(session: Session): Promise<BobMemoryProject>',
+        description: 'The project of a Session\'s current working directory.',
+        parameters: [{ name: 'session', description: 'the Session.' }],
+        returns: 'its project.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *watch(directory: string, signal: AbortSignal): AsyncIterable<BobMemoryListing>',
+        description: 'Follow the memories of a project: the current list first, then the list after each change.',
+        parameters: [{ name: 'directory', description: 'absolute project directory, such as a Session\'s working directory.' }, { name: 'signal', description: 'subscription lifetime; service disposal also ends it.' }],
+        returns: 'the memory list after each change.',
+        throws: ['{RemoteError} `bobMemory/owner-only` for a caller that is not the owner, `bobMemory/rejected` for a relative directory.'],
+      },
+      {
+        signature: '@Remote async save(directory: string, draft: BobMemoryDraft, signal: AbortSignal): Promise<BobMemoryRecord>',
+        description: 'Save a memory the user wrote.',
+        parameters: [{ name: 'directory', description: 'absolute project directory.' }, { name: 'draft', description: 'the memory.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the saved memory, or the equal memory saved before.',
+        throws: ['{RemoteError} `bobMemory/rejected` with the store\'s reason when the memory is not accepted.'],
+      },
+      {
+        signature: '@Remote async edit(directory: string, id: BobMemoryId, edit: BobMemoryEdit, signal: AbortSignal): Promise<BobMemoryRecord>',
+        description: 'Change the title and text of a memory.',
+        parameters: [{ name: 'directory', description: 'absolute project directory.' }, { name: 'id', description: 'the memory.' }, { name: 'edit', description: 'the new title and text.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the changed memory.',
+        throws: ['{RemoteError} `bobMemory/rejected` with the store\'s reason when the change is not accepted.'],
+      },
+      {
+        signature: '@Remote async forget(directory: string, id: BobMemoryId, signal: AbortSignal): Promise<void>',
+        description: 'Move a memory to the project\'s archive.',
+        parameters: [{ name: 'directory', description: 'absolute project directory.' }, { name: 'id', description: 'the memory.' }, { name: 'signal', description: 'Client cancellation.' }],
+        throws: ['{RemoteError} `bobMemory/rejected` with reason `MEMORY_NOT_FOUND` when no active memory has the id.'],
+      },
+    ],
+  },
+  {
+    key: 'bobNotify',
+    summary: 'Notifications, robot messages, and remote stop.',
+    description: 'Notifications, robot messages, and remote stop.',
+    methods: [
+      {
+        signature: 'async answer(message: string): Promise<string>',
+        description: 'Answer one robot message: list the running tasks, stop all of them, or stop one by its number in the list.',
+        parameters: [{ name: 'message', description: 'the message text.' }],
+        returns: 'the reply.',
+      },
+      {
+        signature: '@Remote async imTargets(): Promise<BobNotifyImTarget[]>',
+        description: 'List the saved group robots.',
+        parameters: [],
+        returns: 'each robot without its address or secret.',
+        throws: ['{RemoteError} `bobNotify/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async addImTarget(input: BobNotifyImTargetInput): Promise<BobNotifyImSaved>',
+        description: 'Save a group robot.',
+        parameters: [{ name: 'input', description: 'its platform, webhook address, and optional signing secret.' }],
+        returns: 'the saved robot, or `invalid` when the address is not a webhook of that platform.',
+        throws: ['{RemoteError} `bobNotify/owner-only` for a caller that is not the owner, `bobNotify/invalid` for a malformed input.'],
+      },
+      {
+        signature: '@Remote async removeImTarget(id: string): Promise<void>',
+        description: 'Remove a group robot.',
+        parameters: [{ name: 'id', description: 'the robot\'s identity.' }],
+        throws: ['{RemoteError} `bobNotify/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async testImTarget(id: string): Promise<BobNotifyImSent>',
+        description: 'Send a test message to a group robot.',
+        parameters: [{ name: 'id', description: 'the robot\'s identity.' }],
+        returns: 'whether the robot accepted it, or `missing` for a robot that is not saved.',
+        throws: ['{RemoteError} `bobNotify/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async remoteStop(): Promise<BobNotifyRemoteStop>',
+        description: 'Read the DingTalk robot that takes stop commands.',
+        parameters: [],
+        returns: 'its connection state and client ID.',
+        throws: ['{RemoteError} `bobNotify/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async setRemoteStop(input: BobNotifyRemoteStopInput | null): Promise<BobNotifyRemoteStop>',
+        description: 'Save or remove the DingTalk robot that takes stop commands, and connect it.',
+        parameters: [{ name: 'input', description: 'the application\'s credentials, or null to remove them.' }],
+        returns: 'the robot\'s state after the change.',
+        throws: ['{RemoteError} `bobNotify/owner-only` for a caller that is not the owner, `bobNotify/invalid` for a malformed input.'],
+      },
+    ],
+  },
+  {
+    key: 'bobSkills',
+    summary: 'The skill catalog, installs into the skills directory, and submissions.',
+    description: 'The skill catalog, installs into the skills directory, and submissions.',
+    methods: [
+      {
+        signature: 'readonly store: SkillStore',
+        description: 'The skills directory.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote async catalog(options: { readonly refresh: boolean }, signal: AbortSignal): Promise<BobSkillCatalog>',
+        description: 'List the catalog: shipped skills and the site\'s verified catalog, where a skill both list comes from the one of the higher version, each with its state in the skills directory.',
+        parameters: [{ name: 'options', description: '`refresh` reads the site\'s catalog again instead of reusing a recent read.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the catalog and how the site\'s catalog was read.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async preview(id: string, version: string, signal: AbortSignal): Promise<BobSkillPreview | BobSkillFailure>',
+        description: 'List what installing a catalog skill would write.',
+        parameters: [{ name: 'id', description: 'the skill id.' }, { name: 'version', description: 'the catalog version the caller saw.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'every file, marking the ones that could run, or why there is no preview.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id or version.'],
+      },
+      {
+        signature: '@Remote async installSkill(id: string, version: string, signal: AbortSignal): Promise<BobSkillInstalled | BobSkillFailure>',
+        description: 'Install a catalog skill, or update a copy Bob Work installed at an older version and nobody changed since. An entry Bob Work did not install, or one changed since install, is left as it is.',
+        parameters: [{ name: 'id', description: 'the skill id.' }, { name: 'version', description: 'the catalog version the caller previewed.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the installed entry, or why nothing was written.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id or version.'],
+      },
+      {
+        signature: '@Remote async removeSkill(id: string): Promise<BobSkillRemoved | BobSkillFailure>',
+        description: 'Remove a skill Bob Work installed by moving its directory into the backups, changed or not.',
+        parameters: [{ name: 'id', description: 'the skill id.' }],
+        returns: 'the backup path, or why nothing was moved.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id.'],
+      },
+      {
+        signature: '@Remote async userSkills(): Promise<BobUserSkills>',
+        description: 'List the skills the user owns in the skills directory, such as the ones `/save-skill` wrote.',
+        parameters: [],
+        returns: 'them by id.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async submit(input: BobSkillSubmissionInput, signal: AbortSignal): Promise<BobSkillSubmitted | BobSkillFailure>',
+        description: 'Submit a skill the user owns to the site\'s catalog for review: its files zipped, with what the user says about it.',
+        parameters: [{ name: 'input', description: 'the skill\'s directory name, title, summary, category and tags.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the submission, or why it was not made.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for malformed input.'],
+      },
+      {
+        signature: '@Remote async submissions(signal: AbortSignal): Promise<BobSkillSubmissions | BobSkillFailure>',
+        description: 'List the user\'s submissions, newest first.',
+        parameters: [{ name: 'signal', description: 'Client cancellation.' }],
+        returns: 'them, or why they could not be read.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner.'],
+      },
+    ],
+  },
+  {
+    key: 'bobUsage',
+    summary: 'The account\'s usage read from the site, task costs, and spending caps.',
+    description: 'The account\'s usage read from the site, task costs, and spending caps.',
+    methods: [
+      {
+        signature: 'readonly ledger: TaskLedger',
+        description: 'The requests of every task.',
+        parameters: [],
+      },
+      {
+        signature: '@Remote async logs(query: BobUsageLogQuery, signal: AbortSignal): Promise<BobUsageLogPage | BobUsageFailure>',
+        description: 'Read one page of the account\'s billed requests, newest first.',
+        parameters: [{ name: 'query', description: 'page, period and filters.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the page, or why there is none.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.'],
+      },
+      {
+        signature: '@Remote async daily(query: BobUsageDailyQuery, signal: AbortSignal): Promise<BobUsageDaily | BobUsageFailure>',
+        description: 'Read the account\'s usage per local day and model.',
+        parameters: [{ name: 'query', description: 'days, the user\'s time zone and the key filter.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'every day of the period, or why there is none.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.'],
+      },
+      {
+        signature: '@Remote async exportLogs(query: BobUsageExportQuery, columns: readonly string[], signal: AbortSignal): Promise<BobUsageExport | BobUsageFailure>',
+        description: 'Make a CSV file of the account\'s billed requests in a period, newest first.',
+        parameters: [{ name: 'query', description: 'period, filters and the user\'s time zone.' }, { name: 'columns', description: 'the column names in the user\'s language: time, model, key, input tokens, output tokens, cost, seconds, request id. The cost column gets the currency appended.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the file, or why there is none.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.'],
+      },
+      {
+        signature: '@Remote async exportDaily(query: BobUsageDailyQuery, columns: readonly string[], signal: AbortSignal): Promise<BobUsageExport | BobUsageFailure>',
+        description: 'Make a CSV file of the account\'s usage per local day and model.',
+        parameters: [{ name: 'query', description: 'days, the user\'s time zone and the key filter.' }, { name: 'columns', description: 'the column names in the user\'s language: date, model, requests, tokens, cost. The cost column gets the currency appended.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the file, or why there is none.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.'],
+      },
+      {
+        signature: 'taskOf(sessionId: SessionId): SessionId',
+        description: 'The task a conversation\'s requests count toward: the conversation itself, or for a subagent the conversation that started it.',
+        parameters: [{ name: 'sessionId', description: 'the conversation.' }],
+        returns: 'the task\'s conversation id.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *watchTask(sessionId: SessionId, signal: AbortSignal): AsyncIterable<BobTaskCost | BobUsageFailure>',
+        description: 'Follow what a task has spent: the current cost first, then the cost after each recorded or matched request.',
+        parameters: [{ name: 'sessionId', description: 'the task\'s conversation, or one of its subagents.' }, { name: 'signal', description: 'subscription lifetime; service disposal also ends it.' }],
+        returns: 'the cost after each change, or why it cannot be priced.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: 'async match(task: string): Promise<boolean>',
+        description: 'Match a task\'s unmatched requests with the site\'s log.',
+        parameters: [{ name: 'task', description: 'the task\'s conversation id.' }],
+        returns: 'whether requests stay unmatched.',
+      },
+      {
+        signature: '@Remote async limits(): Promise<BobSpendingLimits>',
+        description: 'Read the spending caps.',
+        parameters: [],
+        returns: 'the caps; both off when none were saved, in the site\'s currency when it is known.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async setLimits(limits: BobSpendingLimits): Promise<BobSpendingLimits>',
+        description: 'Save the spending caps.',
+        parameters: [{ name: 'limits', description: 'the caps; null turns one off.' }],
+        returns: 'the saved caps.',
+        throws: ['{RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for caps that are not positive amounts of at most a million.'],
+      },
+      {
+        signature: 'async allowsSpending(sessionId: SessionId, provider: string): Promise<boolean>',
+        description: 'Whether a request outside the agent loop, such as a background check, may spend under the caps. It never asks the user: a reached cap the user has not continued past for this task or today refuses the request.',
+        parameters: [{ name: 'sessionId', description: 'the conversation the request is made for; it counts toward that conversation\'s task.' }, { name: 'provider', description: 'the request\'s provider.' }],
+        returns: 'false when the provider is a Bob API route and spending reached a cap; otherwise true.',
       },
     ],
   },
@@ -2450,6 +2738,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'fsTrash',
+    summary: 'Moves files into the platform\'s trash, where the user can still recover them, in place of deleting them.',
+    description: 'Moves files into the platform\'s trash, where the user can still recover them, in place of deleting them. A Host that can reach the trash provides it as the optional `fsTrash` service; removals fall back to deletion without it.',
+    methods: [
+      {
+        signature: 'trash(path: string): Promise<void>',
+        description: 'Move one file into the platform\'s trash.',
+        parameters: [{ name: 'path', description: 'absolute Host path of an existing file.' }],
+        throws: ['when the platform refuses the move; the file then stays where it was.'],
+      },
+    ],
+  },
+  {
     key: 'goals',
     summary: 'Goal service (`ctx.goals`) backed exclusively by the owning session log.',
     description: 'Goal service (`ctx.goals`) backed exclusively by the owning session log.',
@@ -3931,7 +4232,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote(\'selectModel\') selectModel(request: SessionSelectModelRequest): Promise<SessionSelectModelValue>',
-        description: 'Select one Session-local model after explicitly resuming the Session; save the default in the background.',
+        description: 'Select one Session-local model after explicitly resuming the Session; save it as the default in the background unless the person pinned one.',
         parameters: [{ name: 'request', description: 'Session identity and requested model selection.' }],
         returns: 'the normalized selection installed for the Session, without waiting for default persistence.',
       },
@@ -5100,6 +5401,19 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'systemNotifier',
+    summary: 'Shows system notifications; the Desktop Host provides it as `ctx.systemNotifier`.',
+    description: 'Shows system notifications; the Desktop Host provides it as `ctx.systemNotifier`.',
+    methods: [
+      {
+        signature: 'notify(notification: SystemNotification): Promise<boolean>',
+        description: 'Show one notification unless the application\'s window is in front.',
+        parameters: [{ name: 'notification', description: 'title and text.' }],
+        returns: 'whether it was shown.',
+      },
+    ],
+  },
+  {
     key: 'systemPrompt',
     summary: 'Registry service for the prompt inputs assembled before each model step.',
     description: 'Registry service for the prompt inputs assembled before each model step.',
@@ -5753,6 +6067,25 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'webSearchBrowser',
+    summary: 'Loads result pages and reads them as a person\'s browser would, with the engines\' own scripts and cookies.',
+    description: 'Loads result pages and reads them as a person\'s browser would, with the engines\' own scripts and cookies. An application that has a browser provides it as `ctx.webSearchBrowser` (Bob Work desktop does); without one the provider requests the pages over HTTP.',
+    methods: [
+      {
+        signature: 'load(request: SearchPageRequest, signal?: AbortSignal): Promise<SearchPage>',
+        description: 'Load one result page in a hidden window.',
+        parameters: [{ name: 'request', description: 'the page and the deadline of its load.' }, { name: 'signal', description: 'aborts the load.' }],
+        returns: 'the page once `readySelector` matches or the deadline leaves no time to wait; rejects when the page does not load.',
+      },
+      {
+        signature: 'verify(url: string): Promise<boolean>',
+        description: 'Ask the user to complete an engine\'s human verification in a visible window. The provider never completes one.',
+        parameters: [{ name: 'url', description: 'the page that showed the verification.' }],
+        returns: 'true after the user opened the page and closed its window; false when the user declined or another verification window is open.',
+      },
+    ],
+  },
+  {
     key: 'webServer',
     summary: 'The browser HTTP carrier service.',
     description: 'The browser HTTP carrier service. Activation loads any configured TLS material, then listens immediately; a material or listen failure rejects initialization, and the boot process reports the failed fiber. Route registration order does not affect requests because configured named routes must be distinct, and a request no named route matches is answered 404 until the fallback owner registers. HTTP and upgrade admission refusals carry `Cache-Control: no-store`.',
@@ -5861,21 +6194,28 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'workspaceChanges',
-    summary: 'Serves the summaries and file comparisons the recorder keeps for live Sessions.',
-    description: 'Serves the summaries and file comparisons the recorder keeps for live Sessions.',
+    summary: 'Serves the summaries and file comparisons the recorder keeps, and restores the files they list.',
+    description: 'Serves the summaries and file comparisons the recorder keeps, and restores the files they list. Without a `storeRoot` they live while their Session does; with one they are read back from it after disposal and restarts.',
     methods: [
       {
-        signature: 'summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined',
+        signature: 'summary(sessionId: SessionId, seq: number): Promise<WorkspaceChangesSummary | undefined>',
         description: 'The summary announced by one `workspace/changes` event.',
         parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }],
-        returns: 'the summary, or undefined once its Session was disposed or when this Host never recorded it.',
+        returns: 'the summary, or undefined when it is no longer kept or this Host never recorded it.',
       },
       {
         signature: 'diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>',
         description: 'Compare one listed file\'s contents at turn start and turn end.',
         parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }, { name: 'index', description: 'the file\'s index in the summary\'s `files`.' }, { name: 'signal', description: 'cancels the reads.' }],
-        returns: 'the comparison, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.',
-        throws: ['when a snapshot read fails for a live Session.'],
+        returns: 'the comparison, or undefined when the summary is no longer kept, this Host never recorded it, or no file has that index.',
+        throws: ['when a snapshot read fails.'],
+      },
+      {
+        signature: 'restore(sessionId: SessionId, seq: number, options: { force: boolean }, signal: AbortSignal): Promise<WorkspaceRestoreResult | undefined>',
+        description: 'Restore every file the announced turn and the Session\'s later turns changed to its content from before that turn. A file the turns created is removed, through the system trash when the Host provides one. Unless `force` is set, nothing is written while any file differs from what the last of those turns left there.',
+        parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the announcing event\'s sequence number.' }, { name: 'options', description: '`force` restores over files that changed afterwards.' }, { name: 'signal', description: 'cancels the reads before anything is written.' }],
+        returns: 'the outcome, or undefined when the summary is no longer kept or this Host never recorded it.',
+        throws: ['when reading a stored side or writing a file fails; files written before the failure stay restored.'],
       },
     ],
   },
@@ -6594,6 +6934,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'request', description: 'immutable routing metadata from the exact prepared call.' }, { name: 'headers', description: 'fresh profile headers, shared only within this dispatch.' }, { name: 'next', description: 'continue header preparation through the remaining listeners.' }],
   },
   {
+    name: 'llm-pi-ai/response',
+    mode: 'emit',
+    signature: '\'llm-pi-ai/response\'(record: PiAiResponseRecord): void | Promise<void>',
+    summary: 'One inference call the provider answered, once its stream ended, failed or was abandoned: the routing metadata, HTTP status, response headers and last reported usage.',
+    description: 'One inference call the provider answered, once its stream ended, failed or was abandoned: the routing metadata, HTTP status, response headers and last reported usage. Each listener runs on its own; a throw or a rejected promise is logged and neither fails the call nor stops the other listeners.',
+    parameters: [{ name: 'record', description: 'the answered call.' }],
+  },
+  {
     name: 'llm/adapters-updated',
     mode: 'emit',
     signature: '\'llm/adapters-updated\'(): void',
@@ -6688,6 +7036,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Durable task set changed; clients refetch global task and Session-active catalogs.',
     description: 'Durable task set changed; clients refetch global task and Session-active catalogs.',
     parameters: [],
+  },
+  {
+    name: 'schedule/delivery-failed',
+    mode: 'emit',
+    signature: '\'schedule/delivery-failed\'(failure: ScheduleDeliveryFailure): void',
+    summary: 'A timed delivery was not acknowledged.',
+    description: 'A timed delivery was not acknowledged. The tasks stay stored and due, without a retry timer, until a later management change, wake, or restart drives them again.',
+    parameters: [{ name: 'failure', description: 'the tasks of the delivery and the failure\'s message.' }],
   },
   {
     name: 'schedule/resolve-agent',
@@ -7031,7 +7387,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AccountLinks',
-    declaration: 'export interface AccountLinks {\n    readonly usageUrl: string;\n    readonly topUpUrl: string;\n}',
+    declaration: 'export interface AccountLinks {\n    readonly usageUrl: string;\n    readonly topUpUrl: string;\n    readonly openInBrowser?: true;\n}',
   },
   {
     name: 'AccountNotification',
@@ -7055,7 +7411,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'AccountProfile',
-    declaration: 'export interface AccountProfile {\n    readonly id: AccountUserId | null;\n    readonly name: string | null;\n    readonly contact: string | null;\n    readonly avatarUrl?: string | null;\n}',
+    declaration: 'export interface AccountProfile {\n    readonly id: AccountUserId | null;\n    readonly name: string | null;\n    readonly contact: string | null;\n    readonly avatarUrl?: string | null;\n    readonly group?: string | null;\n}',
   },
   {
     name: 'AccountRequestCredential',
@@ -7434,6 +7790,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type BindingOrigin = \'created\' | \'referenced\' | \'discovered\' | \'tracked\';',
   },
   {
+    name: 'BobApiNode',
+    declaration: 'export interface BobApiNode {\n    readonly id: string;\n    readonly name: string;\n    readonly origin: string;\n    readonly selected: boolean;\n}',
+  },
+  {
+    name: 'BobApiNodeList',
+    declaration: 'export interface BobApiNodeList {\n    readonly status: \'listed\';\n    readonly nodes: readonly BobApiNode[];\n}',
+  },
+  {
     name: 'BobCaptchaAnswer',
     declaration: 'export interface BobCaptchaAnswer {\n    readonly captchaId: string;\n    readonly x: number;\n    readonly y: number;\n    readonly interaction: \'pointer\' | \'keyboard\';\n    readonly pointerType: BobPointerType;\n    readonly automation: boolean;\n    readonly trace: readonly BobCaptchaTracePoint[];\n}',
   },
@@ -7448,6 +7812,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BobCaptchaVerification',
     declaration: 'export type BobCaptchaVerification = {\n    readonly status: \'verified\';\n} | BobFailure;',
+  },
+  {
+    name: 'BobDefaultModel',
+    declaration: 'export interface BobDefaultModel extends BobModelChoice {\n    readonly pinned: boolean;\n}',
   },
   {
     name: 'BobErrorCode',
@@ -7470,8 +7838,56 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BobLoginOptions {\n    readonly status: \'ready\';\n    readonly passwordLogin: boolean;\n    readonly captcha: \'none\' | \'slide\' | \'unsupported\';\n    readonly registerUrl: string;\n    readonly resetPasswordUrl: string;\n}',
   },
   {
+    name: 'BobMemoryDraft',
+    declaration: 'export interface BobMemoryDraft {\n    readonly title: string;\n    readonly content: string;\n    readonly kind: BobMemoryKind;\n    readonly keywords: readonly string[];\n}',
+  },
+  {
+    name: 'BobMemoryEdit',
+    declaration: 'export interface BobMemoryEdit {\n    readonly title: string;\n    readonly content: string;\n}',
+  },
+  {
+    name: 'BobMemoryId',
+    declaration: 'export type BobMemoryId = Branded<\'BobMemoryId\'>;',
+  },
+  {
+    name: 'BobMemoryKind',
+    declaration: 'export type BobMemoryKind = \'preference\' | \'convention\' | \'decision\' | \'fact\';',
+  },
+  {
+    name: 'BobMemoryLimits',
+    declaration: 'export interface BobMemoryLimits {\n    readonly maxMemories: number;\n    readonly maxTitleChars: number;\n    readonly maxContentChars: number;\n    readonly maxKeywords: number;\n    readonly maxKeywordChars: number;\n}',
+  },
+  {
+    name: 'BobMemoryListing',
+    declaration: 'export interface BobMemoryListing {\n    readonly project: BobMemoryProject;\n    readonly memories: readonly BobMemoryRecord[];\n    readonly unreadable: readonly string[];\n}',
+  },
+  {
+    name: 'BobMemoryOrigin',
+    declaration: 'export type BobMemoryOrigin = \'agent\' | \'extracted\' | \'user\';',
+  },
+  {
+    name: 'BobMemoryProject',
+    declaration: 'export interface BobMemoryProject {\n    readonly key: string;\n    readonly path: string;\n}',
+  },
+  {
+    name: 'BobMemoryRecord',
+    declaration: 'export interface BobMemoryRecord {\n    readonly id: BobMemoryId;\n    readonly title: string;\n    readonly content: string;\n    readonly kind: BobMemoryKind;\n    readonly keywords: readonly string[];\n    readonly origin: BobMemoryOrigin;\n    readonly createdAt: string;\n    readonly updatedAt: string;\n    readonly sessionId?: string;\n}',
+  },
+  {
+    name: 'BobMemorySaveResult',
+    declaration: 'export interface BobMemorySaveResult {\n    readonly record: BobMemoryRecord;\n    readonly existed: boolean;\n    readonly replaced: readonly BobMemoryRecord[];\n}',
+  },
+  {
+    name: 'BobMemoryStore',
+    declaration: 'export class BobMemoryStore {\n    constructor(readonly root: string, private readonly limits: BobMemoryLimits);\n    async project(directory: string): Promise<BobMemoryProject>;\n    folderOf(project: BobMemoryProject): string;\n    onChange(listener: (project: BobMemoryProject) => void): () => void;\n    async list(project: BobMemoryProject): Promise<BobMemoryListing>;\n    async search(project: BobMemoryProject, query: string, limit: number): Promise<BobMemoryRecord[]>;\n    async save(project: BobMemoryProject, draft: BobMemoryDraft, writer: BobMemoryWriter, replaces: readonly string[] = []): Promise<BobMemorySaveResult>;\n    async edit(project: BobMemoryProject, id: string, edit: BobMemoryEdit, writer: BobMemoryWriter): Promise<BobMemoryRecord>;\n    async forget(project: BobMemoryProject, id: string): Promise<BobMemoryRecord>;\n    close(): void;\n}',
+  },
+  {
+    name: 'BobMemoryWriter',
+    declaration: 'export interface BobMemoryWriter {\n    readonly origin: BobMemoryOrigin;\n    readonly sessionId?: string;\n}',
+  },
+  {
     name: 'BobModelAccess',
-    declaration: 'export interface BobModelAccess {\n    readonly status: \'signed-out\' | \'preparing\' | \'ready\' | \'needs-attention\';\n    readonly reason?: BobModelAccessReason;\n    readonly message?: string;\n    readonly keyName?: string;\n    readonly models?: number;\n    readonly keyId?: number;\n    readonly catalog?: BobModelCatalog;\n    readonly keysUrl: string;\n}',
+    declaration: 'export interface BobModelAccess {\n    readonly status: \'signed-out\' | \'preparing\' | \'ready\' | \'needs-attention\';\n    readonly reason?: BobModelAccessReason;\n    readonly message?: string;\n    readonly keyName?: string;\n    readonly models?: number;\n    readonly keyId?: number;\n    readonly catalog?: BobModelCatalog;\n    readonly providers?: Readonly<Record<keyof BobModelCatalog, string>>;\n    readonly connectionTrouble?: true;\n    readonly defaultModel?: BobDefaultModel;\n    readonly keysUrl: string;\n}',
   },
   {
     name: 'BobModelAccessReason',
@@ -7486,12 +7902,196 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BobModelCatalog {\n    readonly claude: readonly string[];\n    readonly gpt: readonly string[];\n    readonly chat: readonly string[];\n}',
   },
   {
+    name: 'BobModelChoice',
+    declaration: 'export interface BobModelChoice {\n    readonly provider: string;\n    readonly model: string;\n}',
+  },
+  {
+    name: 'BobNotifyImKind',
+    declaration: 'export type BobNotifyImKind = \'wecom\' | \'feishu\' | \'dingtalk\';',
+  },
+  {
+    name: 'BobNotifyImSaved',
+    declaration: 'export type BobNotifyImSaved = {\n    readonly status: \'saved\';\n    readonly target: BobNotifyImTarget;\n} | {\n    readonly status: \'invalid\';\n};',
+  },
+  {
+    name: 'BobNotifyImSent',
+    declaration: 'export type BobNotifyImSent = {\n    readonly status: \'sent\';\n} | {\n    readonly status: \'failed\';\n    readonly message: string;\n} | {\n    readonly status: \'missing\';\n};',
+  },
+  {
+    name: 'BobNotifyImTarget',
+    declaration: 'export interface BobNotifyImTarget {\n    readonly id: string;\n    readonly kind: BobNotifyImKind;\n    readonly address: string;\n    readonly signed: boolean;\n}',
+  },
+  {
+    name: 'BobNotifyImTargetInput',
+    declaration: 'export interface BobNotifyImTargetInput {\n    readonly kind: BobNotifyImKind;\n    readonly url: string;\n    readonly secret?: string;\n}',
+  },
+  {
+    name: 'BobNotifyRemoteStop',
+    declaration: 'export interface BobNotifyRemoteStop {\n    readonly state: BobNotifyRemoteStopState;\n    readonly clientId?: string;\n    readonly message?: string;\n}',
+  },
+  {
+    name: 'BobNotifyRemoteStopInput',
+    declaration: 'export interface BobNotifyRemoteStopInput {\n    readonly clientId: string;\n    readonly clientSecret: string;\n}',
+  },
+  {
+    name: 'BobNotifyRemoteStopState',
+    declaration: 'export type BobNotifyRemoteStopState = \'off\' | \'connecting\' | \'connected\' | \'failed\';',
+  },
+  {
     name: 'BobPointerType',
     declaration: 'export type BobPointerType = \'\' | \'mouse\' | \'touch\' | \'pen\';',
   },
   {
     name: 'BobSignInResult',
     declaration: 'export type BobSignInResult = {\n    readonly status: \'signed-in\';\n} | {\n    readonly status: \'two-factor\';\n    readonly expiresAt: number;\n} | {\n    readonly status: \'captcha-required\';\n} | BobFailure;',
+  },
+  {
+    name: 'BobSkillCatalog',
+    declaration: 'export interface BobSkillCatalog {\n    readonly status: \'listed\';\n    readonly skills: readonly BobSkillEntry[];\n    readonly online: BobSkillOnline;\n}',
+  },
+  {
+    name: 'BobSkillEntry',
+    declaration: 'export interface BobSkillEntry {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly category: string;\n    readonly tags: readonly string[];\n    readonly version: string;\n    readonly source: BobSkillSource;\n    readonly state: BobSkillState;\n    readonly installedVersion?: string;\n}',
+  },
+  {
+    name: 'BobSkillFailure',
+    declaration: 'export type BobSkillFailure = {\n    readonly status: \'signed-out\' | \'unavailable\' | \'unknown\' | \'conflict\' | \'modified\' | \'current\' | \'not-installed\' | \'too-large\';\n} | {\n    readonly status: \'refused\' | \'unverified\' | \'invalid\';\n    readonly message: string;\n};',
+  },
+  {
+    name: 'BobSkillFile',
+    declaration: 'export interface BobSkillFile {\n    readonly path: string;\n    readonly size: number;\n    readonly script: boolean;\n}',
+  },
+  {
+    name: 'BobSkillInstalled',
+    declaration: 'export interface BobSkillInstalled {\n    readonly status: \'installed\';\n    readonly entry: BobSkillEntry;\n}',
+  },
+  {
+    name: 'BobSkillOnline',
+    declaration: 'export type BobSkillOnline = {\n    readonly status: \'listed\';\n    readonly issuedAt: number;\n} | {\n    readonly status: \'signed-out\' | \'unavailable\';\n} | {\n    readonly status: \'missing\';\n} | {\n    readonly status: \'no-key\';\n} | {\n    readonly status: \'refused\' | \'unverified\';\n    readonly message: string;\n};',
+  },
+  {
+    name: 'BobSkillPreview',
+    declaration: 'export interface BobSkillPreview {\n    readonly status: \'previewed\';\n    readonly id: string;\n    readonly version: string;\n    readonly files: readonly BobSkillFile[];\n    readonly scripts: boolean;\n}',
+  },
+  {
+    name: 'BobSkillRead',
+    declaration: 'export type BobSkillRead = {\n    readonly status: \'answered\';\n    readonly httpStatus: number;\n    readonly body: unknown;\n    readonly bytes?: Uint8Array;\n} | {\n    readonly status: \'signed-out\';\n} | {\n    readonly status: \'unavailable\';\n} | {\n    readonly status: \'too-large\';\n};',
+  },
+  {
+    name: 'BobSkillRemoved',
+    declaration: 'export interface BobSkillRemoved {\n    readonly status: \'removed\';\n    readonly backup: string;\n}',
+  },
+  {
+    name: 'BobSkillRequest',
+    declaration: 'export type BobSkillRequest = {\n    readonly kind: \'catalog\';\n} | {\n    readonly kind: \'submissions\';\n    readonly page: number;\n} | {\n    readonly kind: \'package\';\n    readonly path: string;\n    readonly maxBytes: number;\n} | {\n    readonly kind: \'submit\';\n    readonly form: FormData;\n};',
+  },
+  {
+    name: 'BobSkillSource',
+    declaration: 'export type BobSkillSource = \'bundled\' | \'online\';',
+  },
+  {
+    name: 'BobSkillState',
+    declaration: 'export type BobSkillState = \'not-installed\' | \'installed\' | \'outdated\' | \'modified\' | \'conflict\';',
+  },
+  {
+    name: 'BobSkillSubmission',
+    declaration: 'export interface BobSkillSubmission {\n    readonly id: number;\n    readonly title: string;\n    readonly skillId: string;\n    readonly version: string;\n    readonly status: BobSkillSubmissionStatus;\n    readonly rejectReason?: string;\n    readonly createdAt: number;\n    readonly reviewedAt?: number;\n}',
+  },
+  {
+    name: 'BobSkillSubmissionInput',
+    declaration: 'export interface BobSkillSubmissionInput {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly category: string;\n    readonly tags: readonly string[];\n}',
+  },
+  {
+    name: 'BobSkillSubmissions',
+    declaration: 'export interface BobSkillSubmissions {\n    readonly status: \'listed\';\n    readonly submissions: readonly BobSkillSubmission[];\n}',
+  },
+  {
+    name: 'BobSkillSubmissionStatus',
+    declaration: 'export type BobSkillSubmissionStatus = \'pending\' | \'approved\' | \'rejected\';',
+  },
+  {
+    name: 'BobSkillSubmitted',
+    declaration: 'export interface BobSkillSubmitted {\n    readonly status: \'submitted\';\n    readonly submission: BobSkillSubmission;\n}',
+  },
+  {
+    name: 'BobSpendingLimits',
+    declaration: 'export interface BobSpendingLimits {\n    readonly task: number | null;\n    readonly daily: number | null;\n    readonly currency: BobUsageCurrency;\n}',
+  },
+  {
+    name: 'BobTaskCost',
+    declaration: 'export interface BobTaskCost {\n    readonly status: \'ready\';\n    readonly currency: BobUsageCurrency;\n    readonly requests: readonly BobTaskRequest[];\n    readonly total: number;\n    readonly estimated: boolean;\n}',
+  },
+  {
+    name: 'BobTaskRequest',
+    declaration: 'export interface BobTaskRequest {\n    readonly requestId: string;\n    readonly at: number;\n    readonly model: string;\n    readonly inputTokens: number;\n    readonly outputTokens: number;\n    readonly cost?: number;\n    readonly estimated: boolean;\n}',
+  },
+  {
+    name: 'BobUsageContext',
+    declaration: 'export interface BobUsageContext {\n    readonly origin: string;\n    readonly key?: {\n        readonly name: string;\n        readonly id: number;\n    };\n    readonly quotaPerUnit: number;\n    readonly currency: \'CNY\' | \'USD\';\n    readonly rate: number;\n    readonly prices: Readonly<Record<string, BobUsagePrice>>;\n}',
+  },
+  {
+    name: 'BobUsageCurrency',
+    declaration: 'export type BobUsageCurrency = \'CNY\' | \'USD\';',
+  },
+  {
+    name: 'BobUsageDaily',
+    declaration: 'export interface BobUsageDaily {\n    readonly status: \'listed\';\n    readonly currency: BobUsageCurrency;\n    readonly days: readonly BobUsageDay[];\n    readonly models: readonly BobUsageModelTotal[];\n    readonly onlyBobWork: boolean;\n}',
+  },
+  {
+    name: 'BobUsageDailyQuery',
+    declaration: 'export interface BobUsageDailyQuery {\n    readonly days: number;\n    readonly utcOffsetMinutes: number;\n    readonly onlyBobWork: boolean;\n}',
+  },
+  {
+    name: 'BobUsageDay',
+    declaration: 'export interface BobUsageDay {\n    readonly date: string;\n    readonly requests: number;\n    readonly tokens: number;\n    readonly cost: number;\n    readonly models: readonly BobUsageModelTotal[];\n}',
+  },
+  {
+    name: 'BobUsageExport',
+    declaration: 'export interface BobUsageExport {\n    readonly status: \'exported\';\n    readonly csv: string;\n    readonly rows: number;\n    readonly truncated: boolean;\n}',
+  },
+  {
+    name: 'BobUsageExportQuery',
+    declaration: 'export interface BobUsageExportQuery extends Omit<BobUsageLogQuery, \'page\'> {\n    readonly utcOffsetMinutes: number;\n}',
+  },
+  {
+    name: 'BobUsageFailure',
+    declaration: 'export type BobUsageFailure = {\n    readonly status: \'signed-out\';\n} | {\n    readonly status: \'unavailable\';\n} | {\n    readonly status: \'refused\';\n    readonly message: string;\n};',
+  },
+  {
+    name: 'BobUsageLogPage',
+    declaration: 'export interface BobUsageLogPage {\n    readonly status: \'listed\';\n    readonly currency: BobUsageCurrency;\n    readonly rows: readonly BobUsageLogRow[];\n    readonly total: number;\n    readonly page: number;\n    readonly pageSize: number;\n    readonly keyName?: string;\n}',
+  },
+  {
+    name: 'BobUsageLogQuery',
+    declaration: 'export interface BobUsageLogQuery {\n    readonly page: number;\n    readonly model?: string;\n    readonly start: number;\n    readonly end: number;\n    readonly onlyBobWork: boolean;\n}',
+  },
+  {
+    name: 'BobUsageLogRow',
+    declaration: 'export interface BobUsageLogRow {\n    readonly id: number;\n    readonly at: number;\n    readonly model: string;\n    readonly keyName: string;\n    readonly inputTokens: number;\n    readonly outputTokens: number;\n    readonly cost: number;\n    readonly requestId: string;\n    readonly seconds: number;\n}',
+  },
+  {
+    name: 'BobUsageModelTotal',
+    declaration: 'export interface BobUsageModelTotal {\n    readonly model: string;\n    readonly requests: number;\n    readonly tokens: number;\n    readonly cost: number;\n}',
+  },
+  {
+    name: 'BobUsagePath',
+    declaration: 'export type BobUsagePath = \'/api/log/self\' | \'/api/log/self/stat\' | \'/api/log/self/export\' | \'/api/data/self\' | \'/api/data/self/daily\';',
+  },
+  {
+    name: 'BobUsagePrice',
+    declaration: 'export type BobUsagePrice = {\n    readonly currency: string;\n    readonly unit: \'million-tokens\';\n    readonly input: number;\n    readonly output: number;\n} | {\n    readonly currency: string;\n    readonly unit: \'request\';\n    readonly request: number;\n};',
+  },
+  {
+    name: 'BobUsageRead',
+    declaration: 'export type BobUsageRead = {\n    readonly status: \'answered\';\n    readonly httpStatus: number;\n    readonly body: unknown;\n    readonly lines?: readonly unknown[];\n} | {\n    readonly status: \'signed-out\';\n} | {\n    readonly status: \'unavailable\';\n};',
+  },
+  {
+    name: 'BobUserSkill',
+    declaration: 'export interface BobUserSkill {\n    readonly id: string;\n    readonly name: string;\n    readonly description: string;\n    readonly files: number;\n    readonly bytes: number;\n    readonly path: string;\n}',
+  },
+  {
+    name: 'BobUserSkills',
+    declaration: 'export interface BobUserSkills {\n    readonly status: \'listed\';\n    readonly skills: readonly BobUserSkill[];\n}',
   },
   {
     name: 'BoxProps',
@@ -7772,10 +8372,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ComputerUseProviderName',
     declaration: 'export type ComputerUseProviderName = Branded<\'ComputerUseProviderName\'>;',
-  },
-  {
-    name: 'ConfigInput',
-    declaration: 'export type ConfigInput = StdioConfigInput | StreamableHttpConfigInput;',
   },
   {
     name: 'ConfigureCall',
@@ -8184,6 +8780,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DeepSeekLlmApiJson',
     declaration: 'export type DeepSeekLlmApiJson = null | boolean | number | string | DeepSeekLlmApiJson[] | {\n    [key: string]: DeepSeekLlmApiJson;\n};',
+  },
+  {
+    name: 'DefaultModelSave',
+    declaration: 'export type DefaultModelSave = \'follow\' | \'pin\' | \'unpin\';',
   },
   {
     name: 'DeliveryRetentionBounds',
@@ -9442,6 +10042,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface KvUnitDescriptor {\n    readonly name: string;\n    readonly version: number;\n    readonly tables: readonly string[];\n    readonly hasGlobal: boolean;\n    readonly layout?: \'single\' | \'per-record\';\n    readonly compatibleVersions?: readonly number[];\n}',
   },
   {
+    name: 'LedgerRecord',
+    declaration: 'export interface LedgerRecord {\n    readonly requestId: string;\n    readonly at: number;\n    readonly sessionId: SessionId;\n    readonly provider: string;\n    readonly model: string;\n    readonly input: number;\n    readonly output: number;\n    readonly cacheRead: number;\n    readonly cacheWrite: number;\n    readonly quota?: number;\n}',
+  },
+  {
     name: 'ListVersionsOptions',
     declaration: 'export interface ListVersionsOptions {\n    readonly registry?: Registry;\n}',
   },
@@ -9503,7 +10107,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmModelInfo',
-    declaration: 'export interface LlmModelInfo {\n    provider: string;\n    id: string;\n    name: string;\n    description?: string;\n    inputModalities?: readonly ModelModality[];\n    badge?: LlmModelBadge;\n}',
+    declaration: 'export interface LlmModelInfo {\n    provider: string;\n    id: string;\n    name: string;\n    description?: string;\n    inputModalities?: readonly ModelModality[];\n    badge?: LlmModelBadge;\n    price?: LlmModelPrice;\n}',
+  },
+  {
+    name: 'LlmModelPrice',
+    declaration: 'export type LlmModelPrice = {\n    currency: string;\n    unit: \'million-tokens\';\n    input: number;\n    output: number;\n} | {\n    currency: string;\n    unit: \'request\';\n    request: number;\n};',
   },
   {
     name: 'LlmModelReasoningInfo',
@@ -9875,7 +10483,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelCatalogModel',
-    declaration: 'export interface ModelCatalogModel {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n    readonly reasoning?: ModelReasoning;\n    readonly badge?: LlmModelBadge;\n}',
+    declaration: 'export interface ModelCatalogModel {\n    readonly id: string;\n    readonly name: string;\n    readonly description?: string;\n    readonly reasoning?: ModelReasoning;\n    readonly badge?: LlmModelBadge;\n    readonly price?: LlmModelPrice;\n    readonly contextWindow?: number;\n    readonly images?: boolean;\n}',
   },
   {
     name: 'ModelMessageSource',
@@ -10070,6 +10678,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface OwnerShareView {\n    readonly shareId: string;\n    readonly sessionId: string;\n    readonly sessionIds: readonly string[];\n    readonly sessionTitle: string;\n    readonly link: string;\n    readonly createdAt: string;\n    readonly expiresAt?: string;\n    readonly allowsFork: boolean;\n    readonly sessionMode: \'view\' | \'write\';\n    readonly viewerPluginAccess?: ViewerPluginAccess;\n    readonly viewerPlugins: readonly ViewerPluginPolicy[];\n    readonly online: boolean;\n    readonly reconnectStopped?: boolean;\n    readonly access?: ShareAccess;\n}',
   },
   {
+    name: 'PackageLimits',
+    declaration: 'export interface PackageLimits {\n    readonly maxEntries: number;\n    readonly maxUnpackedBytes: number;\n}',
+  },
+  {
     name: 'PackageResult',
     declaration: 'export interface PackageResult {\n    exitCode: number;\n    output: string;\n    truncated: boolean;\n    logPath: string;\n    kind?: PluginInstallFailureKind;\n    timedOut?: boolean;\n    incompatible?: IncompatiblePlugin[];\n    unmet?: \'unexpected-package\' | \'not-bundle\';\n}',
   },
@@ -10159,11 +10771,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PiAiModelProfile',
-    declaration: 'export interface PiAiModelProfile {\n    id: string;\n    name?: string;\n    contextWindow?: number;\n    maxTokens?: number;\n    input?: PiAiModality[];\n    reasoningEfforts?: false | PiAiReasoningEfforts;\n    compat?: PiAiCompatProfile;\n}',
+    declaration: 'export interface PiAiModelProfile {\n    id: string;\n    name?: string;\n    contextWindow?: number;\n    maxTokens?: number;\n    input?: PiAiModality[];\n    reasoningEfforts?: false | PiAiReasoningEfforts;\n    compat?: PiAiCompatProfile;\n    price?: LlmModelPrice;\n}',
   },
   {
     name: 'PiAiProviderProfile',
-    declaration: 'export interface PiAiProviderProfile {\n    apiKeyEnv?: string;\n    displayName?: string;\n    api?: string;\n    baseURL?: string;\n    models?: PiAiModelProfile[];\n    modelOverrides?: Record<string, PiAiModelOverride>;\n    compat?: PiAiCompatProfile;\n    defaultContextWindow?: number;\n    defaultMaxTokens?: number;\n    defaultInput?: PiAiModality[];\n    headers?: Record<string, string>;\n    reasoning?: ModelThinkingLevel;\n    thinkingBudgets?: ThinkingBudgets;\n    cacheRetention?: CacheRetention;\n    transport?: Transport;\n    timeoutMs?: number;\n    websocketConnectTimeoutMs?: number;\n    streamIdleTimeoutMs?: number;\n    maxRequestImageBytes?: number;\n    maxRequestImages?: number;\n    imageOffloadCountQuantum?: number;\n    requestImageBudgetCount?: number;\n    requestImagePixelBudget?: number;\n    requestImageMaxDimension?: number;\n    requestImageMaxBytes?: number;\n    retryPolicy?: RetryPolicyConfig;\n}',
+    declaration: 'export interface PiAiProviderProfile {\n    apiKeyEnv?: string;\n    displayName?: string;\n    api?: string;\n    baseURL?: string;\n    models?: PiAiModelProfile[];\n    modelOverrides?: Record<string, PiAiModelOverride>;\n    compat?: PiAiCompatProfile;\n    defaultContextWindow?: number;\n    defaultMaxTokens?: number;\n    defaultInput?: PiAiModality[];\n    headers?: Record<string, string>;\n    reasoning?: ModelThinkingLevel;\n    thinkingBudgets?: ThinkingBudgets;\n    cacheRetention?: CacheRetention;\n    transport?: Transport;\n    timeoutMs?: number;\n    websocketConnectTimeoutMs?: number;\n    streamIdleTimeoutMs?: number;\n    maxRequestImageBytes?: number;\n    maxRequestImages?: number;\n    imageOffloadCountQuantum?: number;\n    requestImageBudgetCount?: number;\n    requestImagePixelBudget?: number;\n    requestImageMaxDimension?: number;\n    requestImageMaxBytes?: number;\n    retryPolicy?: RetryPolicyConfig;\n    billing?: \'account\';\n}',
   },
   {
     name: 'PiAiProviderRegistration',
@@ -10176,6 +10788,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PiAiRequestHeaderContext',
     declaration: 'export interface PiAiRequestHeaderContext extends Readonly<Pick<GenerateOptions<string>, \'provider\' | \'model\' | \'sessionId\' | \'purpose\'>> {\n    readonly baseURL: string;\n}',
+  },
+  {
+    name: 'PiAiResponseRecord',
+    declaration: 'export interface PiAiResponseRecord extends PiAiRequestHeaderContext {\n    readonly status: number;\n    readonly headers: Readonly<Record<string, string>>;\n    readonly usage?: TokenUsage;\n}',
   },
   {
     name: 'PiAiThinkingFormat',
@@ -10842,6 +11458,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ScheduleDeleteResult = {\n    readonly id: ScheduleId;\n    readonly deleted: true;\n} | {\n    readonly id: ScheduleId;\n    readonly deleted: false;\n    readonly code: \'schedule_not_found\';\n};',
   },
   {
+    name: 'ScheduleDeliveryFailure',
+    declaration: 'export interface ScheduleDeliveryFailure {\n    readonly tasks: readonly {\n        readonly id: ScheduleId;\n        readonly title: string;\n    }[];\n    readonly message: string;\n}',
+  },
+  {
     name: 'ScheduleDeliveryHistoryMiss',
     declaration: 'export interface ScheduleDeliveryHistoryMiss {\n    readonly id: ScheduleId;\n    readonly code: \'schedule_not_found\' | \'delivery_cursor_not_found\';\n}',
   },
@@ -10859,7 +11479,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScheduleDeliveryReceipt',
-    declaration: 'export interface ScheduleDeliveryReceipt {\n    readonly scheduledAt: string;\n    readonly deliveredAt: string;\n    readonly messageId: MessageId;\n    readonly targetSessionId: SessionId;\n}',
+    declaration: 'export interface ScheduleDeliveryReceipt {\n    readonly scheduledAt: string;\n    readonly deliveredAt: string;\n    readonly messageId: MessageId;\n    readonly targetSessionId: SessionId;\n    readonly missedFrom?: string;\n}',
   },
   {
     name: 'ScheduleDeliveryRecord',
@@ -10952,6 +11572,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SearchMatchesResultView',
     declaration: 'export interface SearchMatchesResultView {\n    card: \'search\';\n    shape: \'matches\';\n    title?: string;\n    files: SearchFileMatches[];\n    truncated: boolean;\n    total: number;\n}',
+  },
+  {
+    name: 'SearchPage',
+    declaration: 'export interface SearchPage {\n    readonly url: string;\n    readonly html: string;\n}',
+  },
+  {
+    name: 'SearchPageRequest',
+    declaration: 'export interface SearchPageRequest {\n    readonly url: string;\n    readonly readySelector: string;\n    readonly timeoutMs: number;\n}',
   },
   {
     name: 'SearchPathsResultView',
@@ -11822,6 +12450,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SkillEntry {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly modelInvocable: boolean;\n}',
   },
   {
+    name: 'SkillFiles',
+    declaration: 'export type SkillFiles = ReadonlyMap<string, Uint8Array>;',
+  },
+  {
     name: 'SkillInvocationPolicy',
     declaration: 'export interface SkillInvocationPolicy {\n    readonly modelInvocable: boolean;\n    readonly userInvocable: boolean;\n}',
   },
@@ -11860,6 +12492,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillSource',
     declaration: 'export type SkillSource = \'project-dsh\' | \'project-agents\' | \'runtime\' | \'user-dsh\' | \'user-agents\' | \'custom\' | \'bundled\' | (string & {});',
+  },
+  {
+    name: 'SkillStore',
+    declaration: 'export class SkillStore {\n    constructor(readonly skillsRoot: string, readonly dataRoot: string, private readonly limits: PackageLimits);\n    async inspect(id: string): Promise<Inspection>;\n    async install(id: string, version: string, files: SkillFiles, replace: boolean): Promise<void>;\n    async remove(id: string, now: Date): Promise<string>;\n    async userSkills(): Promise<BobUserSkill[]>;\n    async userSkill(id: string): Promise<BobUserSkill | undefined>;\n    async userFiles(id: string): Promise<Map<string, Uint8Array> | \'link\'>;\n}',
   },
   {
     name: 'SkillSummary',
@@ -12270,6 +12906,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SystemMessage extends MessageBase {\n    readonly role: \'system\';\n    readonly source: MessageSourceMap[\'system-prompt\'];\n}',
   },
   {
+    name: 'SystemNotification',
+    declaration: 'export interface SystemNotification {\n    readonly title: string;\n    readonly body: string;\n}',
+  },
+  {
     name: 'SystemPrompt',
     declaration: 'export class SystemPrompt extends Service {\n    static inject;\n    static Config: z<Config>;\n    constructor(ctx: Context, config: Config);\n    section(section: PromptSection): () => void;\n    getSectionOrder(name: PromptSectionOrderName): number;\n    getContextOrder(name: PromptContextOrderName): number;\n    context(context: PromptContext): () => void;\n    suppressRuntimeContext(): () => void;\n    tools(provider: (context: AssembleContext) => ToolProviderResult): () => void;\n    variable(name: string, provider: (context: AssembleContext) => string | undefined): () => void;\n    refreshContext(assembly: PromptAssembly, context: AssembleContext = {}): PromptAssembly;\n    async assemble(context: AssembleContext = {}): Promise<PromptAssembly>;\n}',
   },
@@ -12300,6 +12940,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TableValueOf',
     declaration: 'export type TableValueOf<S extends DomainSpec, N extends keyof S[\'tables\']> = S[\'tables\'][N] extends DomainTableSpec<string, infer V> ? V : never;',
+  },
+  {
+    name: 'TaskLedger',
+    declaration: 'export class TaskLedger {\n    constructor(private readonly directory: string, private readonly warn: (message: string) => void);\n    records(task: string): Promise<LedgerRecord[]>;\n    append(task: string, record: LedgerRecord): Promise<void>;\n    match(task: string, quotas: ReadonlyMap<string, number>): Promise<void>;\n    onChange(listener: (task: string) => void): () => void;\n    async prune(maxAgeMs: number, now: number = Date.now()): Promise<number>;\n}',
   },
   {
     name: 'TeamTaskAction',
@@ -13248,6 +13892,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceRenameRequest',
     declaration: 'export interface WorkspaceRenameRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly title: string;\n}',
+  },
+  {
+    name: 'WorkspaceRestoreConflict',
+    declaration: 'export interface WorkspaceRestoreConflict {\n    display: string;\n    reason: \'changed\' | \'unverifiable\';\n}',
+  },
+  {
+    name: 'WorkspaceRestoreResult',
+    declaration: 'export type WorkspaceRestoreResult = {\n    status: \'restored\';\n    restored: string[];\n    removed: string[];\n    unavailable: string[];\n    omitted: number;\n} | {\n    status: \'conflict\';\n    conflicts: WorkspaceRestoreConflict[];\n} | {\n    status: \'busy\';\n};',
   },
   {
     name: 'WorkspaceUnarchiveSessionRequest',

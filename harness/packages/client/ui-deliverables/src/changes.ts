@@ -1,6 +1,8 @@
 /** Validate workspace-change records that cross the Host routes and address their summary, comparison, and native-open actions. */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceDiffHunk, WorkspaceFileDiff } from '@deepseek-ai/dsh-workspace-changes/types'
+import type {
+  WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceDiffHunk, WorkspaceFileDiff, WorkspaceRestoreResult,
+} from '@deepseek-ai/dsh-workspace-changes/types'
 
 /** Authenticated GET route serving one announced change summary while its Session lives. */
 export const CHANGED_FILES_PATH = '/api/changes.summary'
@@ -10,6 +12,12 @@ export const CHANGES_DIFF_PATH = '/api/changes.diff'
 
 /** Authenticated POST route for opening a changed file on the Host desktop. */
 export const CHANGES_OPEN_PATH = '/api/changes.open'
+
+/**
+ * Authenticated POST route restoring the files one announced turn and the Session's later turns changed to their
+ * content before that turn.
+ */
+export const CHANGES_RESTORE_PATH = '/api/changes.restore'
 
 /**
  * Browser-relative form of {@link CHANGED_FILES_PATH}; see
@@ -23,6 +31,9 @@ export const CHANGES_DIFF_ROUTE = CHANGES_DIFF_PATH.slice(1)
 /** Browser-relative form of {@link CHANGES_OPEN_PATH}. */
 export const CHANGES_OPEN_ROUTE = CHANGES_OPEN_PATH.slice(1)
 
+/** Browser-relative form of {@link CHANGES_RESTORE_PATH}. */
+export const CHANGES_RESTORE_ROUTE = CHANGES_RESTORE_PATH.slice(1)
+
 /** Resource-address prefix of a turn's review tab in the right Sidebar. */
 export const CHANGES_REVIEW_ADDRESS = 'dsh-resource://changes-review/session/'
 
@@ -34,6 +45,9 @@ export type ChangesSummary = Pick<WorkspaceChangesSummary, 'turn' | 'cwd' | 'fil
 
 /** The comparison the route serves, as the Host computed it. */
 export type ChangesDiff = WorkspaceFileDiff
+
+/** The restoration outcome the route serves, as the Host computed it. */
+export type ChangesRestoreResult = WorkspaceRestoreResult
 
 /** Coordinates of one turn's review: the viewed Session, the announcing event, and the turn it summarized. */
 export interface ChangesReviewCoordinates {
@@ -96,6 +110,27 @@ export function isChangesDiff(value: unknown): value is ChangesDiff {
     && Array.isArray(hunks) && hunks.every(isHunk)
 }
 
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(item => typeof item === 'string')
+}
+
+/**
+ * Validate a restoration outcome read from the restore route.
+ * @param value - decoded JSON.
+ * @returns whether the value is a completed restoration with its path lists, a conflict list, or a busy refusal.
+ */
+export function isChangesRestoreResult(value: unknown): value is ChangesRestoreResult {
+  if (!isRecord(value)) return false
+  switch (value.status) {
+    case 'busy': return true
+    case 'conflict': return Array.isArray(value.conflicts) && value.conflicts.length > 0 && value.conflicts.every(entry =>
+      isRecord(entry) && typeof entry.display === 'string' && (entry.reason === 'changed' || entry.reason === 'unverifiable'))
+    case 'restored': return isStringList(value.restored) && isStringList(value.removed) && isStringList(value.unavailable)
+      && Number.isSafeInteger(value.omitted) && (value.omitted as number) >= 0
+    default: return false
+  }
+}
+
 /**
  * Validate the `workspace/changes` event data read from a Session log.
  * @param value - decoded durable event data.
@@ -124,6 +159,17 @@ export function changesSummaryUrl(sessionId: SessionId, seq: number): string {
  */
 export function changesDiffUrl(sessionId: SessionId, seq: number, index: number): string {
   return `${CHANGES_DIFF_ROUTE}?${new URLSearchParams({ sessionId, seq: String(seq), index: String(index) })}`
+}
+
+/**
+ * Build authenticated coordinates for restoring the files one announced turn and later turns changed.
+ * @param sessionId - owning Session.
+ * @param seq - workspace/changes event sequence.
+ * @param force - restore over files that changed after those turns.
+ * @returns document-relative restore route.
+ */
+export function changesRestoreUrl(sessionId: SessionId, seq: number, force: boolean): string {
+  return `${CHANGES_RESTORE_ROUTE}?${new URLSearchParams({ sessionId, seq: String(seq), force: force ? '1' : '0' })}`
 }
 
 /**

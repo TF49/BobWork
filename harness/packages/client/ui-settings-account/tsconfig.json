@@ -45,6 +45,9 @@
       "path": "../ui-settings-models"
     },
     {
+      "path": "../ui-model-selection"
+    },
+    {
       "path": "../../host/webserver"
     },
     {

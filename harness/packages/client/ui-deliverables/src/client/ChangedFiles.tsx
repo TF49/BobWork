@@ -1,10 +1,12 @@
-/** Turn changes use a compact single-file card or a header with a folded file list. */
+/** Turn changes use a compact single-file card or a header with a folded file list, above the restoration footer. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { FileTypeIcon, HoverCard, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { changesDiffUrl, type ChangesSummary } from '../changes.ts'
 import type { DeliverablesInjected } from './Deliverables.tsx'
+import { ChangesRestore } from './ChangesRestore.tsx'
+import type { ChangesRestoreState } from './changes-restore.ts'
 import { FileDiff } from './FileDiff.tsx'
 import diffCss from './FileDiff.module.css'
 import { basename } from './turn-deliverables.ts'
@@ -30,15 +32,24 @@ function Counts({ added, deleted, t }: { added: number; deleted: number } & Prop
 /**
  * Render one turn's changed files. The header opens the turn's review in the
  * right Sidebar on its first file. A single file uses only the header; it and
- * multi-file rows preview their comparison after a 500ms hover.
- * @param props - the recorded summary, the review opener, and localized copy.
+ * multi-file rows preview their comparison after a 500ms hover. The footer
+ * restores the files this turn and later turns changed.
+ * @param props - the recorded summary, the review opener, the restoration state and actions, and localized copy.
  * @returns the card.
  */
-export function ChangedFiles({ changes, openReview, t, sessionId, useChangesDiff, loadChangesDiff }: {
+export function ChangedFiles({
+  changes, openReview, restore, restoreState, dismissRestore, t, sessionId, useChangesDiff, loadChangesDiff,
+}: {
   /** The served summary with the sequence of the event that announced it; paths resolve against its `cwd`. */
   changes: Pick<ChangesSummary, 'cwd' | 'files' | 'total' | 'added' | 'deleted'> & { seq: number }
   /** Open the turn's review on the file at an original summary index. */
   openReview: (index: number) => void
+  /** The turn's restoration state; undefined offers restoration. */
+  restoreState: ChangesRestoreState | undefined
+  /** Request restoration of this turn and later turns; `force` restores over files that changed afterwards. */
+  restore: (force: boolean) => void
+  /** Forget a settled restoration outcome. */
+  dismissRestore: () => void
 } & PropsLocale<typeof NS> & PreviewProps) {
   const cardRef = useRef<HTMLDivElement>(null)
   const pathDescriptionId = useId()
@@ -102,6 +113,7 @@ export function ChangedFiles({ changes, openReview, t, sessionId, useChangesDiff
       <span>{t(expanded ? 'changes.collapse' : 'changes.all', { count: String(changes.files.length) })}</span>
       {expanded ? <IconChevronUpOutlineRegular /> : <IconChevronDownOutlineRegular />}
     </button>}
+    <ChangesRestore state={restoreState} restore={restore} dismiss={dismissRestore} t={t} />
   </div>
 }
 

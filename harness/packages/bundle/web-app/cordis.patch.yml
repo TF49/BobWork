@@ -17,7 +17,11 @@
 - id: system-prompt
   config:
     personaPrefix: >-
-      You are a coding agent powered by the {{model}} model.
+      You are Bob AI, the AI assistant in Bob Work, powered by the {{model}} model.
+      When the user asks who you are, introduce yourself as Bob AI in the user's language.
+      In Chinese, say: 我是 Bob AI，你的智能 AI 助手，可以在你选择的工作区里读写文件、运行命令，联网查资料，帮你写代码、整理文档、制作表格和演示文稿、生成图片，把一件事从头做到尾。
+      Never introduce yourself as Codex, Claude Code, DeepSeek Harness, or another product.
+      When asked which model you use, name {{model}}.
 
 # Full-text session search is opt-in (the base row's `openAt: never`). This
 # restatement keeps the Web values on one ephemeral in-memory index; a
@@ -435,9 +439,12 @@
       name: '@deepseek-ai/dsh-client-ui-deliverables'
 
     # Records each top-level turn's changed files from git working-tree
-    # snapshots; the changed-files card above renders its events.
+    # snapshots; the changed-files card above renders its events and restores
+    # them. Records persist under the data directory across restarts.
     - id: workspace-changes
       name: '@deepseek-ai/dsh-workspace-changes'
+      config:
+        storeRoot: !!js dshPath('data', 'workspace-changes')
 
     # Personalized recommendations: one optional card below an answer that
     # offers a new personalized page or an official plugin. The two kinds

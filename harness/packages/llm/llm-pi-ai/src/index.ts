@@ -98,11 +98,11 @@ import { registerPiAiFlows } from './login.ts'
 import { providerDefaultsOf } from './provider-data.ts'
 import { PiAiProviderRegistry, routesInEffect } from './registry.ts'
 import type { PiAiRowRoutes } from './registry.ts'
-import type { PiAiRequestHeaderContext } from './types.ts'
+import type { PiAiRequestHeaderContext, PiAiResponseRecord } from './types.ts'
 
 export { PiAiAdapter } from './adapter.ts'
 export type { PiAiAdapterOptions } from './adapter.ts'
-export type { PiAiRequestHeaderContext } from './types.ts'
+export type { PiAiRequestHeaderContext, PiAiResponseRecord } from './types.ts'
 export { Config } from './config.ts'
 export type {
   Options,
@@ -138,6 +138,14 @@ declare module '@deepseek-ai/cordis' {
      * @returns headers passed to pi-ai after Harness attribution is applied.
      */
     'llm-pi-ai/request-headers'(request: PiAiRequestHeaderContext, headers: Headers, next: () => Headers): Headers
+    /**
+     * One inference call the provider answered, once its stream ended, failed or was abandoned: the routing
+     * metadata, HTTP status, response headers and last reported usage. Each listener runs on its own; a throw or a
+     * rejected promise is logged and neither fails the call nor stops the other listeners.
+     * @mode emit
+     * @param record - the answered call.
+     */
+    'llm-pi-ai/response'(record: PiAiResponseRecord): void | Promise<void>
   }
 }
 
@@ -309,6 +317,21 @@ export function apply(ctx: Context, config: Config): void {
         `llm-pi-ai: unusable replay state on assistant history for route "${provider}/${model}";`
         + ` sending that message as provider-neutral content (${reason})`,
       )
+    },
+    onResponse: (record) => {
+      const warn = (error: unknown) => {
+        ctx.logger.warn('llm-pi-ai: a response listener failed: %s', error)
+      }
+      // Cordis emit stops at the first listener that throws. A response record
+      // is a report, so each listener runs on its own and a failure is logged.
+      for (const listener of ctx.events.dispatch('emit', ['llm-pi-ai/response', record]) as Array<(record: PiAiResponseRecord) => void | Promise<void>>) {
+        try {
+          const returned = listener(record)
+          if (returned instanceof Promise) returned.catch(warn)
+        } catch (error) {
+          warn(error)
+        }
+      }
     },
     onThinkingOmitted: ({ provider, model, count }) => {
       ctx.logger.debug(`llm-pi-ai: omitted stale thinking from ${count} assistant message(s) for route "${provider}/${model}"`)

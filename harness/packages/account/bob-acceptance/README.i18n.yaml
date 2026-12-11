@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/account/bob-acceptance/README.md
+/:
+  en: 92e29a211e6e16ad
+  zh: 0692938b005bad6d
+/deepseek-ai-dsh-bob-acceptance:
+  en: dfa66aa4a6ad1b5f
+  zh: acd0bcc306f6a8c0
+/deepseek-ai-dsh-bob-acceptance/summary:
+  en: 95e292df6f81a8d9
+  zh: 9d24aafab36a8b5d
+/deepseek-ai-dsh-bob-acceptance/table-of-contents:
+  en: 50fbf9426f773ae1
+  zh: 0b2b1fbf28450368
+/deepseek-ai-dsh-bob-acceptance/use-this-package:
+  en: 0c5141b0170d26cb
+  zh: fa6d5c43313f02ee
+/deepseek-ai-dsh-bob-acceptance/what-is-checked:
+  en: fbb20b0903173a25
+  zh: 3e45b6093cc788de
+/deepseek-ai-dsh-bob-acceptance/the-check-request:
+  en: 541c8b991628f4a2
+  zh: 25c646389002d1a1
+/deepseek-ai-dsh-bob-acceptance/session-records:
+  en: 7f8632ee9f73f5c3
+  zh: b9b4aa6c925ee1aa
+/deepseek-ai-dsh-bob-acceptance/the-card-and-the-switch:
+  en: 9ba05d38d0dff723
+  zh: 2c159fc5923805fd
+/deepseek-ai-dsh-bob-acceptance/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-bob-acceptance/model-experience/delivery-check:
+  en: d125c0f4f474ffd0
+  zh: e68d9efa927b889d
+/deepseek-ai-dsh-bob-acceptance/model-experience/delivery-check/what-the-model-sees:
+  en: 2ae2d3820bd587cd
+  zh: 5bd7a1d2fd2bb3dc
+/deepseek-ai-dsh-bob-acceptance/model-experience/delivery-check/token-effect:
+  en: 8e509bfd597f58f8
+  zh: 0c1b5517c0ef3929
+/deepseek-ai-dsh-bob-acceptance/model-experience/delivery-check/kv-cache-effect:
+  en: 36cad3bc4a1d77bd
+  zh: 994a79ddddd8591a
+/deepseek-ai-dsh-bob-acceptance/known-limitations-and-deferred-work:
+  en: e7e7001ad78cc3fc
+  zh: aa3d0d37dead2c72
+/deepseek-ai-dsh-bob-acceptance/known-limitations-and-deferred-work/dev-note:
+  en: 1e3e873146246d42
+  zh: 8488dc9381379ae7

@@ -44,6 +44,9 @@ export async function buildModelCatalog(
           ...(model.description === undefined ? {} : { description: model.description }),
           ...(reasoning === undefined ? {} : { reasoning }),
           ...(model.badge === undefined ? {} : { badge: model.badge }),
+          ...(model.price === undefined ? {} : { price: model.price }),
+          ...(resolved.context === undefined ? {} : { contextWindow: resolved.context.contextWindow }),
+          ...(resolved.inputModalities === undefined ? {} : { images: resolved.inputModalities.includes('image') }),
         }
       }))
       return {

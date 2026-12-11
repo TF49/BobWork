@@ -177,7 +177,20 @@ flowchart LR
   pkg_credentials["credentials"]
   svc_credentials["ctx.credentials<br/>Credential seam"]
   pkg_credentials_local["credentials-local"]
+  pkg_bob_notify["bob-notify"]
   pkg_deepseek_auth["deepseek-auth"]
+  pkg_bob_account["bob-account"]
+  svc_bobAccount["ctx.bobAccount<br/>Bob API account"]
+  pkg_bob_image["bob-image"]
+  pkg_bob_skills["bob-skills"]
+  pkg_bob_usage["bob-usage"]
+  pkg_bob_memory["bob-memory"]
+  svc_bobMemory["ctx.bobMemory<br/>Project memory"]
+  svc_bobNotify["ctx.bobNotify<br/>Bob Work notifications"]
+  svc_systemNotifier["ctx.systemNotifier<br/>System notification seam"]
+  svc_bobSkills["ctx.bobSkills<br/>Bob Work skills"]
+  svc_bobUsage["ctx.bobUsage<br/>Bob API usage"]
+  pkg_bob_acceptance["bob-acceptance"]
   pkg_deepseek_account["deepseek-account"]
   svc_deepseekAccount["ctx.deepseekAccount<br/>DeepSeek account"]
   pkg_llm_deepseek_account["llm-deepseek-account"]
@@ -302,6 +315,7 @@ flowchart LR
   svc_fs["ctx.fs<br/>Filesystem provider seam"]
   pkg_fs_local["fs-local"]
   pkg_fs_observation_policy["fs-observation-policy"]
+  svc_fsTrash["ctx.fsTrash<br/>System trash seam"]
   pkg_compaction["compaction"]
   svc_compaction["ctx.compaction<br/>Compaction seam"]
   svc_subagents["ctx.subagents<br/>Subagent provider and continuation service"]
@@ -330,6 +344,8 @@ flowchart LR
   pkg_web["web"]
   svc_web["ctx.web<br/>Web access provider registry"]
   pkg_web_fetch_http["web-fetch-http"]
+  pkg_web_search_local["web-search-local"]
+  svc_webSearchBrowser["ctx.webSearchBrowser<br/>Local web search browser"]
   pkg_spill["spill"]
   svc_spillStore["ctx.spillStore<br/>Spill storage seam"]
   pkg_spill_local["spill-local"]
@@ -385,6 +401,12 @@ flowchart LR
   pkg_authorization --> svc_authorization
   pkg_bash_local --> svc_shell
   pkg_bash_sandbox --> svc_shell
+  pkg_bob_account --> svc_bobAccount
+  pkg_bob_memory --> svc_bobMemory
+  pkg_bob_notify --> svc_bobNotify
+  pkg_bob_notify --> svc_systemNotifier
+  pkg_bob_skills --> svc_bobSkills
+  pkg_bob_usage --> svc_bobUsage
   pkg_browser_use --> svc_browserUse
   pkg_cli_account --> svc_cliAccounts
   pkg_client_config --> svc_config
@@ -441,6 +463,7 @@ flowchart LR
   pkg_file_reference_local --> svc_fileReferences
   pkg_forge_gitlab --> svc_forge
   pkg_fs --> svc_fs
+  pkg_fs --> svc_fsTrash
   pkg_fs_local --> svc_fs
   pkg_fs_sandbox --> svc_fs
   pkg_fs_ssh --> svc_fs
@@ -547,6 +570,8 @@ flowchart LR
   pkg_web_deepseek_api --> svc_web
   pkg_web_fetch_http --> svc_web
   pkg_web_search_deepseek --> svc_web
+  pkg_web_search_local --> svc_web
+  pkg_web_search_local --> svc_webSearchBrowser
   pkg_webhook --> svc_webhookRuntime
   pkg_workflow --> svc_workflowEngine
   pkg_workflow_ptc --> svc_workflowEngine
@@ -571,6 +596,10 @@ flowchart LR
   svc_attachments --> pkg_llm_pi_ai
   svc_attachments --> pkg_tool_fs
   svc_authorization --> pkg_llm_pi_ai
+  svc_bobAccount --> pkg_bob_image
+  svc_bobAccount --> pkg_bob_skills
+  svc_bobAccount --> pkg_bob_usage
+  svc_bobUsage --> pkg_bob_acceptance
   svc_browserUse --> pkg_experimental_browser_use_chrome_devtools_mcp
   svc_browserUse --> pkg_experimental_browser_use_playwright_mcp
   svc_browserUse --> pkg_experimental_browser_use_stagehand_native
@@ -585,6 +614,7 @@ flowchart LR
   svc_connection_authentication --> pkg_client_connection
   svc_cordisInspect --> pkg_tool_cordis
   svc_credentials --> pkg_api_settings_controller
+  svc_credentials --> pkg_bob_notify
   svc_credentials --> pkg_deepseek_auth
   svc_credentials --> pkg_llm_pi_ai
   svc_cuaAccess --> pkg_cua
@@ -604,6 +634,8 @@ flowchart LR
   svc_forge --> pkg_experimental_forge_session
   svc_forgeSession --> pkg_experimental_client_ui_forge
   svc_fs --> pkg_tool_fs
+  svc_fsTrash --> pkg_fs_local
+  svc_fsTrash --> pkg_workspace_changes
   svc_headlessStartup --> pkg_headless
   svc_hmr --> pkg_app_boot
   svc_im --> pkg_im_session_commands
@@ -689,6 +721,7 @@ flowchart LR
   svc_subprocess --> pkg_subagent_claude_code
   svc_subprocess --> pkg_subagent_codex
   svc_subprocess --> pkg_terminal_bash
+  svc_systemNotifier --> pkg_bob_notify
   svc_systemPrompt --> pkg_agent_loop
   svc_systemPrompt --> pkg_tool_fs
   svc_systemPrompt --> pkg_tool_terminal
@@ -714,6 +747,7 @@ flowchart LR
   svc_userQuestions --> pkg_tool_ask_user
   svc_web --> pkg_tool_web
   svc_webApp --> pkg_harness_dev_context
+  svc_webSearchBrowser --> pkg_web_search_local
   svc_webServer --> pkg_client_connection
   svc_webServer --> pkg_client_hmr
   svc_webServer --> pkg_client_modules
@@ -802,7 +836,13 @@ flowchart LR
 | `ctx.configEditor` | `core` | [`config-editor`](../packages/boot/config-editor) | - | [`settings`](../packages/settings/settings), [`agent-default-model`](../packages/core/agent-default-model) | - | Persists profile config patches under the application file lock and HMR queue, then reconciles Loader entries. |
 | `ctx.settings` | `core` | [`settings`](../packages/settings/settings) | - | [`api-settings-controller`](../packages/api/settings-controller) | - | Forms project volatile Config fields from active profile entries and delegate validated edits to config-editor. Plugins consume their own Config references. |
 | `ctx.subagentModelSelection` | `core` | [`tool-subagent`](../packages/subagent/tool-subagent) | - | [`tool-subagent`](../packages/subagent/tool-subagent) | - | 拥有默认关闭的设置命名空间；Agent 作用域的委派工具会在组合新顶层 Session 时读取它。 |
-| `ctx.credentials` | `seam` | [`credentials`](../packages/credentials/credentials) | [`credentials-local`](../packages/credentials/credentials-local) | [`api-settings-controller`](../packages/api/settings-controller), [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | 配置携带对机密信息的引用；提供方拥有实际值。消费方按操作解析，因此轮换后的凭据会在紧接着的下一次请求中生效；settings controller 提供不含实际值的视图和只写存储。 |
+| `ctx.credentials` | `seam` | [`credentials`](../packages/credentials/credentials) | [`credentials-local`](../packages/credentials/credentials-local) | [`api-settings-controller`](../packages/api/settings-controller), [`bob-notify`](../packages/account/bob-notify), [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | 配置携带对机密信息的引用；提供方拥有实际值。消费方按操作解析，因此轮换后的凭据会在紧接着的下一次请求中生效；settings controller 提供不含实际值的视图和只写存储。 |
+| `ctx.bobAccount` | `service` | [`bob-account`](../packages/account/bob-account) | - | [`bob-image`](../packages/account/bob-image), [`bob-skills`](../packages/account/bob-skills), [`bob-usage`](../packages/account/bob-usage) | - | Host 用密码登录 Bob API、续期会话，并准备模型密钥和模型路由；图片生成在每次请求时向它获取密钥，用量服务用会话读取账号用量，技能服务用会话读取技能库并发送投稿，UI 使用方收到的状态不含凭据。 |
+| `ctx.bobMemory` | `service` | [`bob-memory`](../packages/account/bob-memory) | - | - | - | 每个项目目录的记忆以 Markdown 文件保存在本机；本服务声明记忆工具，在每一步之前加入记忆索引，在后台回顾已完成的轮次，并为 Session 面板的记忆分区提供仅限所有者的记忆列表。 |
+| `ctx.bobNotify` | `service` | [`bob-notify`](../packages/account/bob-notify) | - | - | - | Host 跟随已提交的轮次和投递失败的定时任务，通过 systemNotifier 显示系统通知，把定时任务结果发送到保存的群机器人，并按钉钉机器人的命令停止正在运行的 Agent；「通知」设置通过仅限所有者的 Remote 方法读取它。 |
+| `ctx.systemNotifier` | `seam` | [`bob-notify`](../packages/account/bob-notify) | - | [`bob-notify`](../packages/account/bob-notify) | - | 能显示系统通知的应用（例如 Desktop Host）提供它；bob-notify 通过它报告完成、失败和没有运行的任务，没有提供者时不显示任何内容。 |
+| `ctx.bobSkills` | `service` | [`bob-skills`](../packages/account/bob-skills) | - | - | - | Host 列出内置技能和站点签名的技能库，按签名摘要校验每个技能包，在技能加载器扫描的技能目录中安装、更新和移除带标记的副本，注册仅限用户调用的 save-skill 技能，并投稿用户自己的技能；技能面板通过仅限所有者的 Remote 方法读取它。 |
+| `ctx.bobUsage` | `service` | [`bob-usage`](../packages/account/bob-usage) | - | [`bob-acceptance`](../packages/account/bob-acceptance) | - | Host 从 Bob API 读取账号的请求记录和每日用量，按应答中的请求 ID 记录每个任务的请求并与日志对账，并在 Bob API 路由的每个模型步骤之前检查花费上限；交付验收询问它自己的请求能否花费，用量面板和花费分区通过仅限所有者的 Remote 方法读取它。 |
 | `ctx.deepseekAccount` | `service` | [`deepseek-account`](../packages/account/deepseek-account) | - | [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-deepseek-account`](../packages/llm/llm-deepseek-account) | - | Host 负责浏览器授权和本地凭证，并向 DeepSeek 请求鉴权释放按请求的凭据；账号模型路由注册其运行中任务报告，UI 使用方只接收不含 token 的状态。 |
 | `ctx.deepseekAuth` | `service` | [`deepseek-auth`](../packages/account/deepseek-auth) | - | [`llm-deepseek-account`](../packages/llm/llm-deepseek-account), [`llm-deepseek-api-key`](../packages/llm/llm-deepseek-api-key), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-search-deepseek`](../packages/web/web-search-deepseek) | - | 每个 DeepSeek API 消费方给出其 API 接受的凭据种类；服务按计费方式排定 API 密钥与账号登录的顺序，把每一种绑定到其部署，并释放请求头。 |
 | `ctx.authorization` | `seam` | [`authorization`](../packages/credentials/authorization) | - | [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | flow 由知道如何取得某份凭据的插件注册，并以其写入的记录为键；seam 拥有这段对话与"每个键同时只跑一次尝试"的生命周期，而非协议本身。 |
@@ -848,6 +888,7 @@ flowchart LR
 | `ctx.permissionPresets` | `core` | [`permission-presets`](../packages/interaction/permission-presets) | - | - | - | 面向用户的预设表（`workspace-write`／`danger-full-access`），将沙箱模式与审批策略选项组合在一起；一次切换会写入一个 `permission/preset` 事件，并贯通到两个选项事件。 |
 | `ctx.ptcRuntime` | `seam` | [`ptc-runtime`](../packages/ptc-runtime/ptc-runtime) | [`ptc-runtime-node`](../packages/ptc-runtime/ptc-runtime-node) | [`tool-registry-ptc`](../packages/core/tool-registry-ptc), [`workflow-ptc`](../packages/workflow/workflow-ptc) | - | 使用 Host 提供的异步绑定运行程序；tool-registry-ptc 负责 PTC 呈现，workflow-ptc 负责工作流编排。 |
 | `ctx.fs` | `seam` | [`fs`](../packages/fs/fs) | [`fs-local`](../packages/fs/fs-local), [`fs-sandbox`](../packages/fs/fs-sandbox), [`fs-ssh`](../packages/ssh/fs-ssh) | [`tool-fs`](../packages/fs/tool-fs) | [`fs-observation-policy`](../packages/fs/fs-observation-policy) | tool-fs 通过 ctx.fs 执行读取／写入／编辑；fs-sandbox 按共享沙箱模式限制变更；fs-observation-policy 通过 fs/* 事件门禁贡献基于观测状态的检查。 |
+| `ctx.fsTrash` | `seam` | [`fs`](../packages/fs/fs) | - | [`fs-local`](../packages/fs/fs-local), [`workspace-changes`](../packages/deliverables/workspace-changes) | - | 拥有系统回收站的应用（例如 Desktop Host）提供它；fs-local 的删除和 workspace-changes 的恢复随后把文件移进回收站，而不是直接删除。 |
 | `ctx.compaction` | `seam` | [`compaction`](../packages/compaction/compaction) | [`compaction-basic`](../packages/compaction/compaction-basic) | [`compaction-basic`](../packages/compaction/compaction-basic) | - | 基础后端消费步骤后的压力事件和请求错误恢复事件；不存在面向模型的压缩工具。 |
 | `ctx.subagents` | `seam` | [`subagent`](../packages/subagent/subagent) | [`subagent-spawn-in-process`](../packages/subagent/subagent-spawn-in-process), [`subagent-fork-in-process`](../packages/subagent/subagent-fork-in-process), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-dsh-sdk`](../packages/subagent/subagent-dsh-sdk) | [`tool-subagent`](../packages/subagent/tool-subagent), [`tool-subagent-control`](../packages/subagent/tool-subagent-control), [`tool-ralph`](../packages/experimental/tool-ralph) | - | 提供方准备本地子级或执行外部任务；一个 activation 管理器持有两类生命周期。委派工具选择后端，控制工具投递本地后续消息，工作流等待 activation 结果。 |
 | `ctx.speechToText` | `seam` | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | [`experimental-speech-to-text-sensevoice`](../packages/experimental/speech-to-text-sensevoice) | [`experimental-api-speech-to-text`](../packages/experimental/api-speech-to-text) | - | 路由显式选择的识别器；浏览器使用带认证的 Remote，并在提交前将转写保留在草稿中。 |
@@ -856,7 +897,8 @@ flowchart LR
 | `ctx.claudeCodeMods` | `core` | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | - | - | - | 加载 defineMod 插件添加的模组，从 harness 扩展点触发其钩子链，并通过其 Remote 绘制提示框上方的横幅。 |
 | `ctx.inspector` | `core` | `inspector` | - | - | - | 负责 Worker 托管的 CDP target，以及独立于传输的 Host 和 Client observation 与 Cordis tree query API。 |
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`tool-terminal`](../packages/experimental/tool-terminal), [`tool-jobs`](../packages/jobs/tool-jobs), [`api-job-controller`](../packages/api/job-controller) | - | 生产方（后台 bash/pwsh 与 PTY 发送）登记正在运行的工作；声明 record 的 job 还为非消费观察者流式提供原始输出；tool-jobs 是面向模型的控制器，用于读取、列出和终止这些工作；jobs-local 是进程本地注册表。 |
-| `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-fetch-http`](../packages/web/web-fetch-http) | [`tool-web`](../packages/web/tool-web) | - | 搜索和抓取提供方注册到同一个 ctx.web seam；tool-web 负责稳定的面向模型名称。 |
+| `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-fetch-http`](../packages/web/web-fetch-http), [`web-search-local`](../packages/web/web-search-local) | [`tool-web`](../packages/web/tool-web) | - | 搜索和抓取提供方注册到同一个 ctx.web seam；tool-web 负责稳定的面向模型名称。 |
+| `ctx.webSearchBrowser` | `seam` | [`web-search-local`](../packages/web/web-search-local) | - | [`web-search-local`](../packages/web/web-search-local) | - | 拥有浏览器的应用（例如 Desktop Host）提供它，用隐藏窗口加载搜索引擎结果页并显示人机验证；没有它时，本地提供方通过 HTTP 请求页面。 |
 | `ctx.spillStore` | `seam` | [`spill`](../packages/spill/spill) | [`spill-local`](../packages/spill/spill-local) | [`spill-policy`](../packages/spill/spill-policy) | - | 后端保存过大的工具文本，并返回面向模型的定位信息和取回提示；spill-policy 是 tools/post-execute 消费方，负责决定何时 spill。 |
 | `ctx.directoryPicker` | `seam` | [`host-directory-picker`](../packages/host/directory-picker) | [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse) | [`api-workspace-controller`](../packages/api/workspace-controller) | - | 带判别标记的交互能力：原生后端在 Host 显示设备上打开一个操作系统选择器，浏览后端为应用内浏览器提供列表与创建原语；双端后端通过其浏览器侧填充 ui-workspace 目录流程的 slot（不通过协议发布）。 |
 | `ctx.webServer` | `core` | [`host-webserver`](../packages/host/webserver) | - | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`client-hmr`](../packages/client/hmr) | - | 普通的 node:http 载体：具名路由注册表、索引转换 tap，以及静态 dist 回退；Web 传输插件注册自己的路由。 |

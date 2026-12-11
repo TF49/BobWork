@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Notificaciones",
+    "description": "Muestra notificaciones del sistema cuando termina una tarea larga o falla una tarea programada, envía los resultados de las tareas programadas a grupos de WeCom, Feishu o DingTalk y detiene tareas en curso desde DingTalk."
+  }
+}

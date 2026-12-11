@@ -2,7 +2,7 @@
 
 [English](deliverables.md) | 中文
 
-记录一轮交给用户的东西，由 [deliverables 包组](../../packages/deliverables/README.zh.md)拥有：模型通过 `present` 工具声明的文件，记在一个只写日志的 Session 事件里；这一轮改动的文件，由轮开始和轮结束时的 git 工作树快照对比得出，git 覆盖不到的路径则由文件工具每次编辑前后的整文件捕获得出，用一个只写日志的事件宣告，并在 Session 存活期间由 Host 服务连同每个所列文件在轮开始与轮结束时的对比一起提供。它们只由客户端读取，Web [产出物插件](../../packages/client/ui-deliverables/README.zh.md)在轮末渲染两者。工具行为、快照机制和配置见 [`tool-present`](../../packages/deliverables/tool-present/README.zh.md) 与 [`workspace-changes`](../../packages/deliverables/workspace-changes/README.zh.md) 的包 README。
+记录一轮交给用户的东西，由 [deliverables 包组](../../packages/deliverables/README.zh.md)拥有：模型通过 `present` 工具声明的文件，记在一个只写日志的 Session 事件里；这一轮改动的文件，由轮开始和轮结束时的 git 工作树快照对比得出，git 覆盖不到的路径则由文件工具每次编辑前后的整文件捕获得出，用一个只写日志的事件宣告，并由 Host 服务连同每个所列文件在轮开始与轮结束时的对比一起提供，期限为 Session 存活期间，配置存储目录时跨重启保留到被清理为止；同一服务还能恢复一轮改动的文件。它们只由客户端读取，Web [产出物插件](../../packages/client/ui-deliverables/README.zh.md)在轮末渲染两者。工具行为、快照机制和配置见 [`tool-present`](../../packages/deliverables/tool-present/README.zh.md) 与 [`workspace-changes`](../../packages/deliverables/workspace-changes/README.zh.md) 的包 README。
 
 源码：[`packages/deliverables/tool-present/src/types.ts`](../../packages/deliverables/tool-present/src/types.ts)、[`packages/deliverables/workspace-changes/src/types.ts`](../../packages/deliverables/workspace-changes/src/types.ts)
 
@@ -47,7 +47,7 @@ interface WorkspaceChangedFile {
 ## `WorkspaceChangesSummary`：一轮的改动摘要
 
 ```ts type-equiv
-/** Files changed during one top-level turn, kept on the Host until its Session is disposed. */
+/** Files changed during one top-level turn, kept on the Host while its Session lives or, with a `storeRoot`, until pruned. */
 interface WorkspaceChangesSummary {
   /** The turn whose file changes this summary describes. */
   turn: number
@@ -110,34 +110,87 @@ type WorkspaceFileDiff =
   | { kind: 'oversized'; path: string; display: string }
 ```
 
+## `WorkspaceRestoreConflict`：妨碍恢复的文件
+
+```ts type-equiv
+/** Why one listed file stands in the way of a restoration that was not forced. */
+interface WorkspaceRestoreConflict {
+  /** The file's `display` path. */
+  display: string
+  /**
+   * `changed` when the file no longer holds what the last restored turn left there, so restoring would discard a
+   * later change; `unverifiable` when that turn's content was not stored, so the current content cannot be checked.
+   */
+  reason: 'changed' | 'unverifiable'
+}
+```
+
+## `WorkspaceRestoreResult`：一次恢复的结果
+
+```ts type-equiv
+/** The outcome of restoring the files one turn and every later turn changed to their content before that turn. */
+type WorkspaceRestoreResult =
+  /** Every restorable file now holds its content from before the turn. */
+  | {
+    status: 'restored'
+    /** Display paths written back with their earlier content. */
+    restored: string[]
+    /** Display paths that did not exist before the turn and were removed. */
+    removed: string[]
+    /** Display paths whose earlier content was too large to store, left as they are. */
+    unavailable: string[]
+    /** Changed files the summaries omitted beyond their file cap, which cannot be restored. */
+    omitted: number
+  }
+  /** Nothing was written: these files changed after the turns or cannot be checked; repeat with `force` to restore anyway. */
+  | { status: 'conflict'; conflicts: WorkspaceRestoreConflict[] }
+  /** Nothing was written: the Session is running a turn. */
+  | { status: 'busy' }
+```
+
 ## `WorkspaceChanges`：提供摘要与对比的 Host 服务
 
 ```ts type-equiv
-/** Serves the summaries and file comparisons the recorder keeps for live Sessions. */
+/**
+ * Serves the summaries and file comparisons the recorder keeps, and restores the files they list. Without a
+ * `storeRoot` they live while their Session does; with one they are read back from it after disposal and restarts.
+ */
 interface WorkspaceChanges {
   /**
    * The summary announced by one `workspace/changes` event.
    * @param sessionId - the Session that appended the event.
    * @param seq - the event's sequence number.
-   * @returns the summary, or undefined once its Session was disposed or when this Host never recorded it.
+   * @returns the summary, or undefined when it is no longer kept or this Host never recorded it.
    */
-  summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined
+  summary(sessionId: SessionId, seq: number): Promise<WorkspaceChangesSummary | undefined>
   /**
    * Compare one listed file's contents at turn start and turn end.
    * @param sessionId - the Session that appended the event.
    * @param seq - the event's sequence number.
    * @param index - the file's index in the summary's `files`.
    * @param signal - cancels the reads.
-   * @returns the comparison, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
-   * @throws when a snapshot read fails for a live Session.
+   * @returns the comparison, or undefined when the summary is no longer kept, this Host never recorded it, or no file has that index.
+   * @throws when a snapshot read fails.
    */
   diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
+  /**
+   * Restore every file the announced turn and the Session's later turns changed to its content from before that
+   * turn. A file the turns created is removed, through the system trash when the Host provides one. Unless `force`
+   * is set, nothing is written while any file differs from what the last of those turns left there.
+   * @param sessionId - the Session that appended the event.
+   * @param seq - the announcing event's sequence number.
+   * @param options - `force` restores over files that changed afterwards.
+   * @param signal - cancels the reads before anything is written.
+   * @returns the outcome, or undefined when the summary is no longer kept or this Host never recorded it.
+   * @throws when reading a stored side or writing a file fails; files written before the failure stay restored.
+   */
+  restore(sessionId: SessionId, seq: number, options: { force: boolean }, signal: AbortSignal): Promise<WorkspaceRestoreResult | undefined>
 }
 ```
 
 ## 持久事件与提供的摘要
 
-`tool-present` 通过声明合并把 `deliverables/presented: { turn; callId; files: PresentedFile[] }` 加入 `SessionEventMap`，每次 `present` 的最终结果成功时追加一条。`workspace-changes` 合并 `workspace/changes: { turn }`，在顶层轮停止时追加；该事件宣告的摘要不在日志里，而是由 `workspaceChanges.summary(sessionId, seq)` 按事件序号返回，直到 Session 释放，因此 Host 重启后重新打开的对话，先前轮次没有改动文件卡片。`workspaceChanges.diff(sessionId, seq, index, signal)` 按同样的条件对比一个所列文件。同一轮后来的事件替代先前的，客户端只保留最新一条。生成的[持久化目录](../persistence-catalog.zh.md#deliverablespresented--log-only)记录了两处声明位置。两个事件都不会进入模型请求。
+`tool-present` 通过声明合并把 `deliverables/presented: { turn; callId; files: PresentedFile[] }` 加入 `SessionEventMap`，每次 `present` 的最终结果成功时追加一条。`workspace-changes` 合并 `workspace/changes: { turn }`，在顶层轮停止时追加；该事件宣告的摘要不在日志里，而是由 `workspaceChanges.summary(sessionId, seq)` 按事件序号返回，直到 Session 释放，配置存储目录时直到被清理；没有存储目录时，Host 重启后重新打开的对话，先前轮次没有改动文件卡片。`workspaceChanges.diff(sessionId, seq, index, signal)` 按同样的条件对比一个所列文件，`workspaceChanges.restore(sessionId, seq, { force }, signal)` 恢复该轮及之后各轮改动的文件；恢复不追加事件。同一轮后来的事件替代先前的，客户端只保留最新一条。生成的[持久化目录](../persistence-catalog.zh.md#deliverablespresented--log-only)记录了两处声明位置。两个事件都不会进入模型请求。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -151,16 +204,16 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.workspaceChanges` — `WorkspaceChanges`
 
-Serves the summaries and file comparisons the recorder keeps for live Sessions.
+Serves the summaries and file comparisons the recorder keeps, and restores the files they list. Without a `storeRoot` they live while their Session does; with one they are read back from it after disposal and restarts.
 
 ```ts cordis-catalog
 /**
  * The summary announced by one `workspace/changes` event.
  * @param sessionId - the Session that appended the event.
  * @param seq - the event's sequence number.
- * @returns the summary, or undefined once its Session was disposed or when this Host never recorded it.
+ * @returns the summary, or undefined when it is no longer kept or this Host never recorded it.
  */
-summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined
+summary(sessionId: SessionId, seq: number): Promise<WorkspaceChangesSummary | undefined>
 
 /**
  * Compare one listed file's contents at turn start and turn end.
@@ -168,10 +221,23 @@ summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined
  * @param seq - the event's sequence number.
  * @param index - the file's index in the summary's `files`.
  * @param signal - cancels the reads.
- * @returns the comparison, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
- * @throws when a snapshot read fails for a live Session.
+ * @returns the comparison, or undefined when the summary is no longer kept, this Host never recorded it, or no file has that index.
+ * @throws when a snapshot read fails.
  */
 diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
+
+/**
+ * Restore every file the announced turn and the Session's later turns changed to its content from before that
+ * turn. A file the turns created is removed, through the system trash when the Host provides one. Unless `force`
+ * is set, nothing is written while any file differs from what the last of those turns left there.
+ * @param sessionId - the Session that appended the event.
+ * @param seq - the announcing event's sequence number.
+ * @param options - `force` restores over files that changed afterwards.
+ * @param signal - cancels the reads before anything is written.
+ * @returns the outcome, or undefined when the summary is no longer kept or this Host never recorded it.
+ * @throws when reading a stored side or writing a file fails; files written before the failure stay restored.
+ */
+restore(sessionId: SessionId, seq: number, options: { force: boolean }, signal: AbortSignal): Promise<WorkspaceRestoreResult | undefined>
 ```
 
 Types: [SessionId](core.zh.md)

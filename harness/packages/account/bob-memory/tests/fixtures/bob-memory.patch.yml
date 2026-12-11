@@ -1,0 +1,37 @@
+# Test-only patch over the shipped headless profile. It enables the production
+# bob-memory row with its memory root inside the test directory and reviews a
+# finished turn without the idle wait.
+- id: bob-memory
+  disabled: false
+  config:
+    root: !!js process.cwd() + '/.memory'
+    reviewIdleMs: 0
+
+- id: headless-startup
+  disabled: true
+
+- id: headless-runner
+  disabled: true
+
+- id: agent-loop
+  config:
+    agents:
+      - id: main
+        provider: bob-memory-mock
+        model: bob-memory-mock
+        cwd: !!js process.cwd()
+
+- id: session-persistence-jsonl
+  config:
+    root: './.sessions'
+    compression: none
+
+- insert:
+    - id: bob-memory-mock-llm
+      name: './mock-llm.ts'
+
+- id: sandbox-policy
+  inject: []
+  config:
+    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
+    workspaceRoot: !!js process.cwd()

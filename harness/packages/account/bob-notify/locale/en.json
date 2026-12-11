@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Notifications",
+    "description": "Shows system notifications when a long task ends or a scheduled task fails, sends scheduled task results to WeCom, Feishu, or DingTalk groups, and stops running tasks from DingTalk."
+  }
+}

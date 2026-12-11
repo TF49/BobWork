@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppUpdater } from 'electron-updater'
 import type { DesktopUpdateState } from '../src/ipc.ts'
-import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from '../src/update-schedule.ts'
+import { DesktopUpdateSchedule, GITHUB_UPDATE_SCHEDULE_DEFAULTS, resolveDesktopUpdateScheduleConfig } from '../src/update-schedule.ts'
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('electron-updater', () => ({ default: { autoUpdater: {} } }))
@@ -16,7 +16,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function fixture(jitter = 0, random = () => 0.5) {
+function fixture(jitter = 0, random = () => 0.5, retryMs?: number) {
   const checkForUpdates = vi.fn(async () => ({ isUpdateAvailable: false, updateInfo: { version: '1.0.0' } }))
   const events = new EventEmitter()
   const downloadUpdate = vi.fn(async () => {
@@ -27,7 +27,8 @@ function fixture(jitter = 0, random = () => 0.5) {
   const states: DesktopUpdateState[] = []
   const coordinator = new DesktopUpdateCoordinator((state) => { states.push(state); return state }, async () => true,
     updater, () => true, () => '1.0.0')
-  const schedule = new DesktopUpdateSchedule(coordinator, { intervalMs: 10_000, maxBackoffMs: 40_000, jitter }, random)
+  const schedule = new DesktopUpdateSchedule(coordinator,
+    { intervalMs: 10_000, ...retryMs === undefined ? {} : { retryMs }, maxBackoffMs: 40_000, jitter }, random)
   cleanup.push(() => { schedule.dispose(); coordinator.dispose() })
   return { schedule, coordinator, states, checkForUpdates, downloadUpdate }
 }
@@ -158,6 +159,29 @@ describe('ordinary update polling', () => {
   })
 })
 
+describe('ordinary update polling with a retry delay', () => {
+  it('retries the first failure after the retry delay, doubles later failures, and returns to the interval after success', async () => {
+    const f = fixture(0, () => 0.5, 2_000)
+    f.checkForUpdates.mockRejectedValue(new Error('offline'))
+    await f.schedule.check()
+    for (const [delay, calls] of [[2_000, 2], [4_000, 3], [8_000, 4]] as const) {
+      await vi.advanceTimersByTimeAsync(delay - 1)
+      expect(f.checkForUpdates).toHaveBeenCalledTimes(calls - 1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(f.checkForUpdates).toHaveBeenCalledTimes(calls)
+    }
+    f.checkForUpdates.mockResolvedValue({ isUpdateAvailable: false, updateInfo: { version: '1.0.0' } })
+    await vi.advanceTimersByTimeAsync(16_000)
+    expect(f.checkForUpdates).toHaveBeenCalledTimes(5)
+    f.checkForUpdates.mockRejectedValue(new Error('offline'))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(f.checkForUpdates).toHaveBeenCalledTimes(6)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(f.checkForUpdates).toHaveBeenCalledTimes(7)
+    expect(f.states).toEqual([{ phase: 'idle' }])
+  })
+})
+
 describe('ordinary update polling disposal', () => {
   it('does not start queued network work after disposal', async () => {
     const f = fixture()
@@ -174,6 +198,14 @@ describe('ordinary update polling configuration', () => {
     expect(resolveDesktopUpdateScheduleConfig({})).toEqual({ intervalMs: 600_000, maxBackoffMs: 3_600_000, jitter: 0.2 })
     expect(resolveDesktopUpdateScheduleConfig({ DSH_DESKTOP_UPDATE_CHECK_INTERVAL_MS: '7200000' }))
       .toEqual({ intervalMs: 7_200_000, maxBackoffMs: 7_200_000, jitter: 0.2 })
+  })
+
+  it('resolves GitHub Releases defaults: six-hour interval, five-minute first retry', () => {
+    expect(resolveDesktopUpdateScheduleConfig({}, GITHUB_UPDATE_SCHEDULE_DEFAULTS))
+      .toEqual({ intervalMs: 21_600_000, retryMs: 300_000, maxBackoffMs: 21_600_000, jitter: 0.2 })
+    expect(resolveDesktopUpdateScheduleConfig({ DSH_DESKTOP_UPDATE_CHECK_RETRY_MS: '60000' }, GITHUB_UPDATE_SCHEDULE_DEFAULTS))
+      .toMatchObject({ retryMs: 60_000 })
+    expect(() => resolveDesktopUpdateScheduleConfig({ DSH_DESKTOP_UPDATE_CHECK_RETRY_MS: '4000000' })).toThrow(/retry delay/u)
   })
 
   it.each([

@@ -533,13 +533,21 @@ Owns the default model selection independently of any Host or transport. Each op
 currentSelection(): ModelSelection
 
 /**
+ * Whether the person pinned the default, so models chosen in conversations leave it in place.
+ * @returns true while a pinned default is saved.
+ */
+isPinned(): boolean
+
+/**
  * Save the complete default model selection. A deployment without a configuration
  * editor keeps its composition entry. Saves commit in submission order; a failed
- * save rejects its caller without blocking later saves.
+ * save rejects its caller without blocking later saves. A `follow` save reads the
+ * pin when its turn comes, so a pin saved just before it is respected.
  * @param next - resolved selection accepted by an entry point.
+ * @param save - how the save treats a pinned default; `follow` leaves one in place.
  * @returns fulfillment after the optional profile write settles.
  */
-async saveSelection(next: ModelSelection): Promise<void>
+async saveSelection(next: ModelSelection, save: DefaultModelSave = 'follow'): Promise<void>
 ```
 
 Source: [`packages/core/agent-default-model/src/index.ts`](../../packages/core/agent-default-model/src/index.ts)

@@ -72,6 +72,8 @@ export interface Config {
   model: Volatile<string>
   /** Adapter-owned reasoning effort; omission follows the provider default. */
   reasoningEffort: Volatile<string | undefined>
+  /** Whether the person chose this default; a model chosen in a conversation then leaves it in place. */
+  pinned: Volatile<boolean | undefined>
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-agent-default-model -->
@@ -508,13 +510,55 @@ export type Config = LocalConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bash-sandbox -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-acceptance -->
+<a id="deepseek-aidsh-bob-acceptance"></a>
+
+## `@deepseek-ai/dsh-bob-acceptance`
+
+- `inject`: `llm` · `workingDirectory`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/account/bob-acceptance/src/index.ts:42`](../packages/account/bob-acceptance/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the checks. */
+export interface Config {
+  /** Whether completed turns with delivered files are checked; the general settings switch edits it. */
+  enabled: Volatile<boolean>
+  /** Milliseconds after a completed turn before it is checked, so the turn's changed-file summary is recorded. */
+  delayMs: number
+  /** Most delivered files one check lists. */
+  maxFiles: number
+  /** Most bytes read of one delivered file. */
+  maxFileBytes: number
+  /** Most bytes read of all delivered files of one check. */
+  maxTotalBytes: number
+  /** Most characters kept of the request, of each earlier request, and of the agent's closing report. */
+  maxMessageChars: number
+  /** Most earlier user messages shown as context. */
+  maxEarlierRequests: number
+  /** Most requirements one answer lists. */
+  maxChecks: number
+  /** Most characters kept of the summary and of each text of a requirement. */
+  maxTextChars: number
+  /** Output-token cap of a check request. */
+  maxOutputTokens: number
+  /** Time limit of one check request, in milliseconds. */
+  timeoutMs: number
+  /** Provider of check requests; set together with `model`. Absent: the route of the Session's latest request. */
+  provider?: string
+  /** Model of check requests; set together with `provider`. */
+  model?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-acceptance -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-account -->
 <a id="deepseek-aidsh-bob-account"></a>
 
 ## `@deepseek-ai/dsh-bob-account`
 
 - `inject`: `credentials`
-- `source`: [`packages/account/bob-account/src/index.ts:117`](../packages/account/bob-account/src/index.ts)
+- `source`: [`packages/account/bob-account/src/index.ts:152`](../packages/account/bob-account/src/index.ts)
 
 ```ts config-catalog
 /** Deployment choices of the account service. */
@@ -527,6 +571,8 @@ export interface Config {
   requestTimeoutMs?: number
   /** Deadline of one session renewal in milliseconds. */
   refreshTimeoutMs?: number
+  /** Period in milliseconds of the background check that renews the session and notices its expiry while idle. */
+  sessionCheckIntervalMs?: number
   /** Leading part of the name of this installation's key on the site. */
   keyNamePrefix?: string
   /**
@@ -557,7 +603,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-bob-image`
 
 - `inject`: `tools` · `skills` · `fs` · `workingDirectory` · `bobAccount`
-- `source`: [`packages/account/bob-image/src/index.ts:40`](../packages/account/bob-image/src/index.ts)
+- `source`: [`packages/account/bob-image/src/index.ts:42`](../packages/account/bob-image/src/index.ts)
 
 ```ts config-catalog
 /** Model choice, retry limits, batch limits and output location of the image tool. */
@@ -588,6 +634,150 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-image -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-memory -->
+<a id="deepseek-aidsh-bob-memory"></a>
+
+## `@deepseek-ai/dsh-bob-memory`
+
+- `inject`: `agents` · `tools` · `llm` · `workingDirectory` · `sessionProjections`
+- `source`: [`packages/account/bob-memory/src/index.ts:70`](../packages/account/bob-memory/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the memory service. */
+export interface Config {
+  /** Absolute directory that holds one memory folder per project. */
+  root: string
+  /** Most active memories of one project. */
+  maxMemories: number
+  /** Most characters of a memory title. */
+  maxTitleChars: number
+  /** Most characters of a memory's text. */
+  maxContentChars: number
+  /** Most keywords of a memory. */
+  maxKeywords: number
+  /** Most characters of one keyword. */
+  maxKeywordChars: number
+  /** Most UTF-8 bytes of the memory index added to the conversation. */
+  indexMaxBytes: number
+  /** Most memories one `memory_search` call returns. */
+  maxSearchResults: number
+  /** Whether finished turns are reviewed in the background for new memories. */
+  reviewEnabled: boolean
+  /** Milliseconds without a new turn after a completed turn before the review runs. */
+  reviewIdleMs: number
+  /** Most UTF-8 bytes of one review request's text, existing memories included. */
+  reviewMaxInputBytes: number
+  /** Most characters kept of one message in a review request. */
+  reviewMaxMessageChars: number
+  /** Most memories one review saves. */
+  reviewMaxMemories: number
+  /** Output-token cap of a review request. */
+  reviewMaxOutputTokens: number
+  /** Time limit of one review request, in milliseconds. */
+  reviewTimeoutMs: number
+  /** Provider of review requests; set together with `reviewModel`. Absent: the route of the Session's latest request. */
+  reviewProvider?: string
+  /** Model of review requests; set together with `reviewProvider`. */
+  reviewModel?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-memory -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-notify -->
+<a id="deepseek-aidsh-bob-notify"></a>
+
+## `@deepseek-ai/dsh-bob-notify`
+
+- `inject`: `credentials`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/account/bob-notify/src/index.ts:37`](../packages/account/bob-notify/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the notifications. */
+export interface Config {
+  /** Whether a long task that finished or failed shows a system notification; the settings switch edits it. */
+  taskDone: Volatile<boolean>
+  /** Whether a scheduled task that failed or did not run shows a system notification; the settings switch edits it. */
+  scheduleFailures: Volatile<boolean>
+  /** Milliseconds a turn must last before its end shows a system notification. */
+  longTaskMs: number
+  /** Language of notifications, robot messages, and stop-command replies. */
+  language: NotifyLanguage
+  /** Most characters of the agent's last text in the message of a finished scheduled task. */
+  maxReportChars: number
+  /** Time limit of each robot request, in milliseconds. */
+  requestTimeoutMs: number
+  /** Address of DingTalk's Stream mode connection-open API. */
+  dingtalkGateway: string
+  /** Delay before a closed or failed DingTalk connection is opened again, in milliseconds. */
+  reconnectMs: number
+}
+
+/** Languages of the Host's text. */
+export type NotifyLanguage = 'zh' | 'en'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-notify -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-skills -->
+<a id="deepseek-aidsh-bob-skills"></a>
+
+## `@deepseek-ai/dsh-bob-skills`
+
+- `inject`: `bobAccount` · `skills`
+- `source`: [`packages/account/bob-skills/src/index.ts:43`](../packages/account/bob-skills/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the skills service. */
+export interface Config {
+  /** Absolute directory the skill loader scans; skills are installed into it. */
+  skillsRoot: string
+  /** Absolute directory of staging, backups and the highest catalog version seen, on the file system of `skillsRoot`. */
+  root: string
+  /** Absolute directory of the shipped skills: `catalog.json` and one directory per skill. */
+  bundledDir: string
+  /** Public keys that may sign the site's catalog: key id to base64 raw Ed25519 public key. */
+  catalogKeys: Record<string, string>
+  /** Milliseconds a read of the site's catalog is reused. */
+  catalogMaxAgeMs: number
+  /** Most bytes of one package zip. */
+  maxPackageBytes: number
+  /** Most files of one skill. */
+  maxEntries: number
+  /** Most bytes of all files of one skill. */
+  maxUnpackedBytes: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-skills -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-usage -->
+<a id="deepseek-aidsh-bob-usage"></a>
+
+## `@deepseek-ai/dsh-bob-usage`
+
+- `inject`: `bobAccount`
+- `source`: [`packages/account/bob-usage/src/index.ts:47`](../packages/account/bob-usage/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the usage service. */
+export interface Config {
+  /** Absolute directory of the task request files and the spending caps. */
+  root: string
+  /** Days a task's request file is kept after its last request. */
+  taskRetentionDays: number
+  /** Most rows one CSV file holds. */
+  maxExportRows: number
+  /** Milliseconds today's spending total from the site is reused by the daily cap before it is read again. */
+  todayMaxAgeMs: number
+  /** Milliseconds after a task's cost is shown before its requests are matched with the site's log. */
+  matchDelayMs: number
+  /** Milliseconds between further matches while requests of the last ten minutes stay unmatched. */
+  matchRetryMs: number
+  /** Milliseconds a site without the daily-usage endpoint is not asked for it again. */
+  dailyEndpointRetryMs: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-usage -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-cli-account -->
 <a id="deepseek-aidsh-cli-account"></a>
@@ -1072,7 +1262,7 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-credentials-local`
 
-- `source`: [`packages/credentials/credentials-local/src/index.ts:64`](../packages/credentials/credentials-local/src/index.ts)
+- `source`: [`packages/credentials/credentials-local/src/index.ts:70`](../packages/credentials/credentials-local/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: file location and hot-reload behavior. */
@@ -2776,8 +2966,8 @@ export interface Config {
 ## `@deepseek-ai/dsh-llm-pi-ai`
 
 - `inject`: `llm`
-- `refs`: `Api` (`@earendil-works/pi-ai`) · `CacheRetention` (`@earendil-works/pi-ai`) · `Model` (`@earendil-works/pi-ai`) · `ModelThinkingLevel` (`@earendil-works/pi-ai`) · `OpenAICompletionsCompat` (`@earendil-works/pi-ai`) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · `ThinkingBudgets` (`@earendil-works/pi-ai`) · `Transport` (`@earendil-works/pi-ai`) · `Volatile` (`@deepseek-ai/cordis`)
-- `source`: [`packages/llm/llm-pi-ai/src/config.ts:259`](../packages/llm/llm-pi-ai/src/config.ts)
+- `refs`: `Api` (`@earendil-works/pi-ai`) · `CacheRetention` (`@earendil-works/pi-ai`) · [`LlmModelPrice`](../packages/llm/llm/src/index.ts) · `Model` (`@earendil-works/pi-ai`) · `ModelThinkingLevel` (`@earendil-works/pi-ai`) · `OpenAICompletionsCompat` (`@earendil-works/pi-ai`) · [`RetryPolicyConfig`](../packages/llm/llm/src/index.ts) · `ThinkingBudgets` (`@earendil-works/pi-ai`) · `Transport` (`@earendil-works/pi-ai`) · `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/llm/llm-pi-ai/src/config.ts:266`](../packages/llm/llm-pi-ai/src/config.ts)
 
 ```ts config-catalog
 /** Plugin configuration: the provider routes this instance owns. */
@@ -2899,6 +3089,11 @@ export interface PiAiProviderProfile {
   requestImageMaxBytes?: number
   /** Provider-owned model-request retry policy; omission uses normal mode with five retries. */
   retryPolicy?: RetryPolicyConfig
+  /**
+   * Who pays for this route's requests. `account`: a signed-in account's balance pays, so a quota failure reports
+   * `ACCOUNT_QUOTA` and the account's top-up notice can claim it. Omission reports `QUOTA`.
+   */
+  billing?: 'account'
 }
 
 /** One configured model entry: an id plus the catalog fields it overrides. */
@@ -2938,6 +3133,8 @@ export interface PiAiModelProfile {
   reasoningEfforts?: false | PiAiReasoningEfforts
   /** pi-ai wire-compatibility switches for this model, winning over the route's per field; one its protocol does not declare is refused. */
   compat?: PiAiCompatProfile
+  /** Price the route's provider bills for this model, shown by model selectors; never used to bill or limit requests. */
+  price?: LlmModelPrice
 }
 
 /**
@@ -6119,6 +6316,44 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-deepseek -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web-search-local -->
+<a id="deepseek-aidsh-web-search-local"></a>
+
+## `@deepseek-ai/dsh-web-search-local`
+
+- `inject`: `web`
+- `source`: [`packages/web/web-search-local/src/index.ts:33`](../packages/web/web-search-local/src/index.ts)
+
+```ts config-catalog
+/** Plugin config; every field has a default. */
+export interface Config {
+  /** Engines tried in order while the application provides a browser. Defaults to Baidu, Bing, then Sogou. */
+  browserEngines?: SearchEngineId[]
+  /** Engines tried in order over HTTP, where Baidu and Sogou answer with verifications. Defaults to Bing, then DuckDuckGo. */
+  httpEngines?: SearchEngineId[]
+  /** Sources after which no further engine is tried; a smaller source bound of the request wins. Defaults to 5. */
+  minResults?: number
+  /** Deadline of one page load, in milliseconds. Defaults to 15,000. */
+  pageTimeoutMs?: number
+  /** Least time between two page loads from one engine, in milliseconds. Defaults to 1,000. */
+  engineIntervalMs?: number
+  /** How long an engine that showed a human verification is skipped, in milliseconds. Defaults to 30 minutes. */
+  verificationPauseMs?: number
+  /** `User-Agent` header of HTTP page requests. */
+  userAgent?: string
+  /** `Accept-Language` header of HTTP page requests. Defaults to Simplified Chinese, then English. */
+  acceptLanguage?: string
+  /** Bytes of an HTTP page body read at most. Defaults to 3,000,000. */
+  maxPageBytes?: number
+  /** Redirects an HTTP page request follows at most, each to an engine address. Defaults to 3. */
+  maxRedirects?: number
+}
+
+/** Search engines whose result pages the provider reads. */
+export type SearchEngineId = 'baidu' | 'bing' | 'sogou' | 'duckduckgo'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-local -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-webhook-github -->
 <a id="deepseek-aidsh-webhook-github"></a>
 
@@ -6209,7 +6444,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-workspace-changes`
 
 - `inject`: `subprocess` · `fs`
-- `source`: [`packages/deliverables/workspace-changes/src/index.ts:35`](../packages/deliverables/workspace-changes/src/index.ts)
+- `source`: [`packages/deliverables/workspace-changes/src/index.ts:43`](../packages/deliverables/workspace-changes/src/index.ts)
 
 ```ts config-catalog
 /** Snapshot, capture, and comparison bounds. Invalid values fail plugin load. */
@@ -6227,6 +6462,17 @@ export interface Config {
   maxFileBytes: number
   /** Milliseconds a line comparison may run before it degrades to whole-file replacement. */
   diffTimeoutMs: number
+  /**
+   * Absolute directory keeping each Session's snapshot objects, captured copies, and records after disposal and
+   * across Host restarts. Without it they live in a temporary directory that Session disposal removes.
+   */
+  storeRoot?: string
+  /** Days after its last record that a Session's store directory is removed. */
+  retentionDays: number
+  /** Bytes all store directories may hold together; the oldest are removed until they fit. */
+  maxStoreBytes: number
+  /** Milliseconds between pruning passes over `storeRoot`; the first runs at load. */
+  pruneIntervalMs: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->

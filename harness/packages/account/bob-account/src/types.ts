@@ -168,6 +168,107 @@ export interface BobModelAccess {
   readonly keyId?: number
   /** The models the key offers, listed under the route that serves each; present when the status is `ready`. */
   readonly catalog?: BobModelCatalog
+  /** The provider id model selections name for each route; present with {@link catalog}. */
+  readonly providers?: Readonly<Record<keyof BobModelCatalog, string>>
+  /** Several model requests failed to connect lately and the site lists other nodes; another node may connect. */
+  readonly connectionTrouble?: true
+  /** The model new conversations start with; present with {@link catalog} when the Host serves a default model. */
+  readonly defaultModel?: BobDefaultModel
   /** The site's key-management page. */
   readonly keysUrl: string
+}
+
+/** One provider and model a default model choice names. */
+export interface BobModelChoice {
+  readonly provider: string
+  readonly model: string
+}
+
+/** The model new conversations start with. */
+export interface BobDefaultModel extends BobModelChoice {
+  /** Whether the person chose it; otherwise the model last chosen in a conversation becomes the default. */
+  readonly pinned: boolean
+}
+
+/** One origin model requests may go to: the site itself, or a node the site lists. */
+export interface BobApiNode {
+  /** The site's id of the node; empty for the site itself. */
+  readonly id: string
+  /** The name the site shows for the node; empty for the site itself. */
+  readonly name: string
+  /** Origin model requests through it go to. */
+  readonly origin: string
+  /** Whether model requests use it now. */
+  readonly selected: boolean
+}
+
+/** The origins model requests may go to: the site first, then the nodes it lists. */
+export interface BobApiNodeList {
+  readonly status: 'listed'
+  readonly nodes: readonly BobApiNode[]
+}
+
+/** Account paths the usage plugin may read with the sign-in session; every one is a read. */
+export type BobUsagePath = '/api/log/self' | '/api/log/self/stat' | '/api/log/self/export' | '/api/data/self' | '/api/data/self/daily'
+
+/**
+ * A request of the skills plugin to one of the site's skill paths: the signed catalog, one page of the user's own
+ * submissions, a package download of at most `maxBytes` from a catalog path `/api/skills/packages/<id>/<version>`,
+ * or a new submission as a multipart form.
+ */
+export type BobSkillRequest =
+  | { readonly kind: 'catalog' }
+  | { readonly kind: 'submissions'; readonly page: number }
+  | { readonly kind: 'package'; readonly path: string; readonly maxBytes: number }
+  | { readonly kind: 'submit'; readonly form: FormData }
+
+/** Outcome of one skill request: the site's answer, or why no request was made or answered. */
+export type BobSkillRead =
+  | {
+    readonly status: 'answered'
+    /** HTTP status. */
+    readonly httpStatus: number
+    /** Parsed JSON body; absent for a package download, and when it was empty or not JSON. */
+    readonly body: unknown
+    /** The package's bytes, for a 2xx package download. */
+    readonly bytes?: Uint8Array
+  }
+  | { readonly status: 'signed-out' }
+  | { readonly status: 'unavailable' }
+  /** A package download whose body was longer than its `maxBytes`. */
+  | { readonly status: 'too-large' }
+
+/** Outcome of one usage read: the site's answer, or why no request was made or answered. */
+export type BobUsageRead =
+  | {
+    readonly status: 'answered'
+    /** HTTP status. */
+    readonly httpStatus: number
+    /** Parsed JSON body; absent when it was empty or not JSON. */
+    readonly body: unknown
+    /** JSON lines of an `application/x-ndjson` answer. */
+    readonly lines?: readonly unknown[]
+  }
+  | { readonly status: 'signed-out' }
+  | { readonly status: 'unavailable' }
+
+/** A model's price: per million input and output tokens, or per request. */
+export type BobUsagePrice =
+  | { readonly currency: string; readonly unit: 'million-tokens'; readonly input: number; readonly output: number }
+  | { readonly currency: string; readonly unit: 'request'; readonly request: number }
+
+/** What the usage plugin needs to read and price the account's usage; never a credential. */
+export interface BobUsageContext {
+  /** Site origin the account is signed in to. */
+  readonly origin: string
+  /** Name and site id of the key model requests use, once model access is ready. */
+  readonly key?: { readonly name: string; readonly id: number }
+  /** The site's quota units per US dollar. */
+  readonly quotaPerUnit: number
+  /** Currency the site displays amounts in. */
+  readonly currency: 'CNY' | 'USD'
+  /** Yuan per US dollar for a yuan site; 1 otherwise. */
+  readonly rate: number
+  /** Price of each priced model in {@link currency}, keyed by model id. */
+  readonly prices: Readonly<Record<string, BobUsagePrice>>
 }

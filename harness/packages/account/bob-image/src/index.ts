@@ -22,13 +22,9 @@ import type {} from '@deepseek-ai/dsh-working-directory'
 import { BobImageError, type BobImageErrorCode } from './error.ts'
 import { generateImage, IMAGE_EXTENSIONS, mediaTypeOf, type GeneratedImage, type ReferenceImage } from './generate.ts'
 import { imageModelOrder } from './models.ts'
+import { IMAGE_SKILL, IMAGE_TOOL } from './names.ts'
 
 export { BobImageError, type BobImageErrorCode } from './error.ts'
-
-/** Name of the bundled skill with guidance for planning image work. */
-export const IMAGE_SKILL = 'image-generation'
-/** Name of the tool. */
-export const IMAGE_TOOL = 'generate_images'
 
 const SKILL_PROVIDER = 'bob-image'
 const SIZE = /^(?:auto|[1-9]\d{2,3}x[1-9]\d{2,3})$/u
@@ -416,7 +412,7 @@ export function apply(ctx: Context, config: Config): void {
 
       const settled = await settleLimited(items.map((item, index) => () => create(item, index)), config.concurrency, exec.signal)
       exec.signal.throwIfAborted()
-      const failures = settled.flatMap(result => result.status === 'rejected' ? [result.reason as unknown] : [])
+      const failures = settled.flatMap((result): unknown[] => result.status === 'rejected' ? [result.reason] : [])
       if (failures.length === items.length) {
         // A single image keeps its own failure; a batch reports each one under the failure class they share.
         if (failures.length === 1) throw failures[0]

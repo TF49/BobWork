@@ -7,6 +7,7 @@
  */
 
 import { globSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, dirname, resolve } from 'node:path'
 import { Context, Service } from '@deepseek-ai/cordis'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
@@ -15,6 +16,7 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type BobAccount from '@deepseek-ai/dsh-bob-account'
 import * as BobImage from '@deepseek-ai/dsh-bob-image'
+import BobMemory from '@deepseek-ai/dsh-bob-memory'
 import type OfficeKit from '@deepseek-ai/dsh-office-kit'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import SessionStore, { type SessionId } from '@deepseek-ai/dsh-session'
@@ -234,6 +236,20 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(BobImage)
     },
     note: 'Declared to every Agent. Items with references are sent as edits of those images; the bundled `image-generation` skill holds planning guidance and enables nothing.',
+  },
+  {
+    pkg: '@deepseek-ai/dsh-bob-memory',
+    dir: 'bob-memory',
+    source: 'packages/account/bob-memory/src/tools.ts',
+    requires: ['ctx.tools', 'ctx.workingDirectory', 'ctx.sessionProjections', 'ctx.agents', 'ctx.llm'],
+    writes: ['tool/call', 'memory files under the configured root', 'tool/result'],
+    async mount(ctx) {
+      // Schema harvest reads no memory and reviews no turn, so the root is never created.
+      await ctx.plugin(AgentRegistry)
+      await ctx.plugin(LlmRuntime)
+      await ctx.plugin(BobMemory, { root: resolve(tmpdir(), 'dsh-tool-catalog-bob-memory'), reviewEnabled: false })
+    },
+    note: 'Declared to every Agent. Memories belong to the Session\'s working directory; the memory index reaches ordinary Sessions and side conversations, not subagents.',
   },
   {
     pkg: '@deepseek-ai/dsh-im',

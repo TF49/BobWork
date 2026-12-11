@@ -29,3 +29,6 @@ updater.key*
 # Local build output & browser automation artifacts
 /output/
 /.playwright-cli/
+
+# spike/mock-llm.mjs 的默认请求日志
+mock-llm.log.jsonl

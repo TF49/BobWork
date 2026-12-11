@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Génération d’images",
+    "description": "Crée des images à partir d’un texte ou modifie des images de référence avec la clé de modèle du compte Bob API, et les enregistre dans le répertoire de travail de la conversation."
+  }
+}

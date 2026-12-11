@@ -73,6 +73,39 @@ interface EffortChoice {
  * store/verbs) + the standard locale seat.
  * @returns the trigger and, while open, the two-level menu.
  */
+/** Currency symbols the detail line writes before an amount; other currencies use their code. */
+const CURRENCY_SYMBOLS: Readonly<Record<string, string>> = { CNY: '¥', USD: '$' }
+
+function money(amount: number, currency: string): string {
+  const digits = amount >= 1 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 3 }
+  const value = new Intl.NumberFormat(undefined, digits).format(amount)
+  const symbol = CURRENCY_SYMBOLS[currency]
+  return symbol === undefined ? `${currency} ${value}` : `${symbol}${value}`
+}
+
+function tokenCount(tokens: number): string {
+  return tokens >= 1_000_000 ? `${String(Math.round(tokens / 100_000) / 10)}M` : `${String(Math.round(tokens / 1000))}K`
+}
+
+/**
+ * The secondary line of a model option: its price, context window and image support, as far as the catalog says.
+ * @param model - the catalog entry.
+ * @param t - the model namespace translator.
+ * @returns the line, or empty when the catalog says none of them.
+ */
+export function modelDetails(model: ModelLabelOwner['model'], t: PropsLocale<'model'>['t']): string {
+  const parts: string[] = []
+  const price = model.price
+  if (price?.unit === 'million-tokens') {
+    parts.push(t('detail.priceTokens', { input: money(price.input, price.currency), output: money(price.output, price.currency) }))
+  } else if (price?.unit === 'request') {
+    parts.push(t('detail.priceRequest', { price: money(price.request, price.currency) }))
+  }
+  if (model.contextWindow !== undefined) parts.push(t('detail.context', { tokens: tokenCount(model.contextWindow) }))
+  if (model.images === true) parts.push(t('detail.images'))
+  return parts.join(' · ')
+}
+
 export function ModelSelect(
   { locked, available, directory, load, select, resolveText, t, renderSlot, useMobile, useDocumentPortal }:
   ModelSelectInjected & Pick<PropsRuntime<'conversation.input.model'>, 'locked' | 'useMobile' | 'useDocumentPortal'> & PropsLocale<'model'>
@@ -627,6 +660,7 @@ export function ModelSelect(
                       {group.models.map((model) => {
                         const index = modelIndex++
                         const selected = state.current?.provider === group.id && state.current.model === model.id
+                        const details = modelDetails(model, t)
                         return (
                           <button
                             ref={itemRef()}
@@ -651,6 +685,7 @@ export function ModelSelect(
                           >
                             <span className={css.optionCopy}>
                               <span className={css.modelName}>{renderModelLabel(group.provider, model, 'option', selected)}</span>
+                              {details === '' ? null : <span className={css.modelDetail}>{details}</span>}
                             </span>
                             <span className={css.check}>
                               {pending?.provider === group.id && pending.model === model.id

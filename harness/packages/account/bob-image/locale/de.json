@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bilderzeugung",
+    "description": "Erstellt Bilder aus Text oder bearbeitet Referenzbilder mit dem Modellschlüssel des Bob-API-Kontos und speichert sie im Arbeitsverzeichnis des Gesprächs."
+  }
+}

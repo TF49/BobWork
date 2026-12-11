@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Notificações",
+    "description": "Mostra notificações do sistema quando uma tarefa longa termina ou uma tarefa agendada falha, envia os resultados das tarefas agendadas para grupos do WeCom, Feishu ou DingTalk e para tarefas em execução pelo DingTalk."
+  }
+}

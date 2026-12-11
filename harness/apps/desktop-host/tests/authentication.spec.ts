@@ -25,7 +25,7 @@ it('listens before delivery and accepts one exact desktop credential message', a
   const value = secret()
   channel.emit('message', { type: 'unrelated' })
   channel.emit('message', { type: 'desktop-auth', secret: value })
-  expect(await received.secret).toBe(value)
+  expect(await received.credential).toEqual({ secret: value })
   expect(received.signal.aborted).toBe(false)
   expect(channel.listenerCount('message')).toBe(1)
   received.dispose()
@@ -33,7 +33,20 @@ it('listens before delivery and accepts one exact desktop credential message', a
   expect(channel.listenerCount('disconnect')).toBe(0)
 })
 
+it('carries the credential sealing key when the parent sends one', async () => {
+  const channel = new Channel()
+  const received = receiveDesktopSecret(channel)
+  onTestFinished(() => { received.dispose() })
+  const key = randomBytes(32)
+  const value = secret()
+  channel.emit('message', { type: 'desktop-auth', secret: value, sealingKey: key.toString('base64url') })
+  expect(await received.credential).toEqual({ secret: value, sealingKey: key })
+})
+
 it.each([
+  { type: 'desktop-auth', secret: 'A'.repeat(43), sealingKey: 'short' },
+  { type: 'desktop-auth', secret: 'A'.repeat(43), sealingKey: 42 },
+  { type: 'desktop-auth', secret: 'A'.repeat(43), sealingKey: 'A'.repeat(43), extra: true },
   { type: 'desktop-auth' },
   { type: 'desktop-auth', secret: 'bad-secret' },
   { type: 'desktop-auth', secret: 'A'.repeat(42) + 'B' },
@@ -42,7 +55,7 @@ it.each([
   const channel = new Channel()
   const received = receiveDesktopSecret(channel)
   channel.emit('message', message)
-  await expect(received.secret).rejects.toThrow('Desktop authentication message is invalid')
+  await expect(received.credential).rejects.toThrow('Desktop authentication message is invalid')
   expect(received.signal.aborted).toBe(true)
   expect(received.signal.reason).not.toBeInstanceOf(DesktopAuthenticationEnd)
   expect(String(received.signal.reason)).not.toContain('bad-secret')
@@ -54,13 +67,13 @@ it.each(['disconnected', 'shutdown'] as const)('distinguishes pending authentica
   const received = receiveDesktopSecret(channel)
   if (kind === 'disconnected') channel.emit('disconnect')
   else channel.emit('message', { type: 'shutdown' })
-  await expect(received.secret).rejects.toBeInstanceOf(DesktopAuthenticationEnd)
+  await expect(received.credential).rejects.toBeInstanceOf(DesktopAuthenticationEnd)
   expect(received.signal.reason).toMatchObject({ kind })
   expect(received.signal.aborted).toBe(true)
   expect(channel.listenerCount('message')).toBe(0)
   expect(channel.listenerCount('disconnect')).toBe(0)
   channel.emit('message', { type: 'desktop-auth', secret: secret() })
-  await expect(received.secret).rejects.toBe(received.signal.reason)
+  await expect(received.credential).rejects.toBe(received.signal.reason)
 })
 
 it.each(['disconnected', 'shutdown'] as const)('retains %s after credentials arrive before the receiver resumes', async (kind) => {
@@ -70,7 +83,7 @@ it.each(['disconnected', 'shutdown'] as const)('retains %s after credentials arr
   channel.emit('message', { type: 'desktop-auth', secret: value })
   if (kind === 'disconnected') channel.emit('disconnect')
   else channel.emit('message', { type: 'shutdown' })
-  expect(await received.secret).toBe(value)
+  expect(await received.credential).toEqual({ secret: value })
   expect(() => { received.signal.throwIfAborted() }).toThrow(DesktopAuthenticationEnd)
   expect(received.signal.reason).toMatchObject({ kind })
   expect(channel.listenerCount('message')).toBe(0)
@@ -81,7 +94,7 @@ it('rejects disposal while waiting without treating it as parent shutdown', asyn
   const channel = new Channel()
   const received = receiveDesktopSecret(channel)
   received.dispose()
-  await expect(received.secret).rejects.toThrow('Desktop authentication receiver disposed')
+  await expect(received.credential).rejects.toThrow('Desktop authentication receiver disposed')
   expect(received.signal.reason).not.toBeInstanceOf(DesktopAuthenticationEnd)
   expect(channel.listenerCount('message')).toBe(0)
   expect(channel.listenerCount('disconnect')).toBe(0)
@@ -91,7 +104,7 @@ it('refuses a channel already disconnected before waiting', async () => {
   const channel = new Channel()
   channel.connected = false
   const received = receiveDesktopSecret(channel)
-  await expect(received.secret).rejects.toBeInstanceOf(DesktopAuthenticationEnd)
+  await expect(received.credential).rejects.toBeInstanceOf(DesktopAuthenticationEnd)
   expect(received.signal.reason).toMatchObject({ kind: 'disconnected' })
   expect(channel.listenerCount('message')).toBe(0)
   expect(channel.listenerCount('disconnect')).toBe(0)
@@ -103,7 +116,7 @@ it.each([true, false])('rejects duplicate credentials before the receiver resume
   const value = secret()
   channel.emit('message', { type: 'desktop-auth', secret: value })
   channel.emit('message', { type: 'desktop-auth', secret: same ? value : secret() })
-  expect(await received.secret).toBe(value)
+  expect(await received.credential).toEqual({ secret: value })
   expect(() => { received.signal.throwIfAborted() }).toThrow('Desktop authentication credential already received')
   expect(received.signal.reason).not.toBeInstanceOf(DesktopAuthenticationEnd)
   expect(channel.listenerCount('message')).toBe(0)
@@ -115,7 +128,7 @@ it.each([true, false])('ends the channel on duplicate credentials (same: %s)', a
   const received = receiveDesktopSecret(channel)
   const value = secret()
   channel.emit('message', { type: 'desktop-auth', secret: value })
-  await received.secret
+  await received.credential
   channel.emit('message', { type: 'desktop-auth', secret: same ? value : secret() })
   expect(received.signal.aborted).toBe(true)
   expect(String(received.signal.reason)).toContain('already received')

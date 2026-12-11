@@ -22,7 +22,7 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
 import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { resolveRetryPolicy, RetryPolicySchema } from '@deepseek-ai/dsh-llm'
-import type { ResolvedRetryPolicy, RetryPolicyConfig } from '@deepseek-ai/dsh-llm'
+import type { LlmModelPrice, ResolvedRetryPolicy, RetryPolicyConfig } from '@deepseek-ai/dsh-llm'
 import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import {
   CACHE_CONTROL_FORMATS,
@@ -211,6 +211,11 @@ export interface PiAiProviderProfile {
   requestImageMaxBytes?: number
   /** Provider-owned model-request retry policy; omission uses normal mode with five retries. */
   retryPolicy?: RetryPolicyConfig
+  /**
+   * Who pays for this route's requests. `account`: a signed-in account's balance pays, so a quota failure reports
+   * `ACCOUNT_QUOTA` and the account's top-up notice can claim it. Omission reports `QUOTA`.
+   */
+  billing?: 'account'
 }
 
 /** Validated profile with its route stamped and every adapter-owned default resolved. */
@@ -253,6 +258,8 @@ export interface ResolvedPiAiProviderProfile
    * own, so a catalog capability must not appear here.
    */
   configuredMaxTokens: ReadonlyMap<string, number>
+  /** Prices this profile declared, by model id; display data for model selectors. */
+  prices: ReadonlyMap<string, LlmModelPrice>
 }
 
 /** Plugin configuration: the provider routes this instance owns. */
@@ -360,6 +367,19 @@ const modelFields = {
   // installed catalog's capability", while `false` disables reasoning.
   reasoningEfforts: z.union([z.const(false), reasoningEfforts]),
   compat: compatProfile,
+  price: z.union([
+    z.object({
+      currency: z.string().pattern(/^[A-Z]{3}$/u).required(),
+      unit: z.const('million-tokens').required(),
+      input: z.number().min(0).required(),
+      output: z.number().min(0).required(),
+    }),
+    z.object({
+      currency: z.string().pattern(/^[A-Z]{3}$/u).required(),
+      unit: z.const('request').required(),
+      request: z.number().min(0).required(),
+    }),
+  ]) as z<LlmModelPrice>,
 }
 
 const modelProfile: z<PiAiModelProfile> = z.object({
@@ -397,6 +417,7 @@ const profile = z.object({
   requestImageMaxDimension: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER),
   requestImageMaxBytes: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER),
   retryPolicy: RetryPolicySchema,
+  billing: z.const('account'),
 })
 
 /** Runtime schema for {@link Config}. */
@@ -604,6 +625,7 @@ export function resolveProfiles(
       ...rest.headers === undefined ? {} : { headers: { ...rest.headers } },
       ...rest.thinkingBudgets === undefined ? {} : { thinkingBudgets: { ...rest.thinkingBudgets } },
       configuredMaxTokens: catalog?.configuredMaxTokens ?? new Map(),
+      prices: catalog?.prices ?? new Map(),
       modelErrors: catalog?.modelErrors ?? new Map(),
       ...piProvider === undefined ? {} : { piProvider },
       ...catalogError === undefined ? {} : { catalogError },

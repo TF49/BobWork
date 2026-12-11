@@ -475,6 +475,16 @@ describe('PiAiAdapter provider routing', () => {
     expect(server.paths).toEqual(['/chat/completions'])
   })
 
+  it.each([
+    [{}, 'QUOTA'],
+    [{ billing: 'account' }, 'ACCOUNT_QUOTA'],
+  ] as const)('reports a quota failure of a route with %o as %s', async (overrides, code) => {
+    const server = await mockServer([{ status: 403, body: JSON.stringify({ error: { message: 'Insufficient user quota, remaining quota: $0.10', code: 'insufficient_user_quota' } }) }])
+    const ctx = await harness(server.url, overrides)
+    const result = await assemble(ctx, { model: 'deepseek-flash', messages: [] })
+    expect(result.finish).toMatchObject({ kind: 'error', failure: { code } })
+  })
+
   it('classifies a gateway 500 that relays an upstream 401 as SERVER with the rendered message', async () => {
     vi.stubEnv('PI_TEST_KEY', 'test-key')
     // The Anthropic SDK renders the whole JSON body after the gateway's own status.

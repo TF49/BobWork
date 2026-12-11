@@ -322,7 +322,12 @@ export class LocalFileSystem extends FileSystem {
       const before = await readTextForDiff(target.targetKey, this.config.diffBasisMaxBytes, signal)
       await this.internals.inspectBeforeMutation?.(target)
       if (signal?.aborted) throw new FsError('delete aborted', 'FS_ABORTED')
-      await removeFile(target.targetKey, target.displayPath, this.internals)
+      // A deleted file goes to the platform trash when the Host provides one, so the user can still recover it.
+      const trash = this.ctx.get('fsTrash')
+      const internals = trash === undefined || this.internals.removeFile !== undefined
+        ? this.internals
+        : { ...this.internals, removeFile: (path: string) => trash.trash(path) }
+      await removeFile(target.targetKey, target.displayPath, internals)
       return { before }
     })
   }

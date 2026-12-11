@@ -50,6 +50,9 @@ describe('desktop macOS release signature', () => {
     const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
     const config = createElectronBuilderConfig(RELEASE_ENVIRONMENT, 'darwin', 'arm64')
     expect(config.protocols).toEqual([{ name: 'Bob Work', schemes: ['dsh'] }])
+    expect(config.productName).toBe('Bob Work')
+    // Electron derives app.name and the userData folder from the packaged manifest, not the build configuration.
+    expect(config.extraMetadata.productName).toBe('Bob Work')
     expect(portablePath(config.directories.output)).toContain('/.desktop-build/targets/mac-arm64/artifacts')
     expect(config.mac.extendInfo.NSMicrophoneUsageDescription).toContain('microphone')
     expect(config.mac.extendInfo.CFBundleLocalizations).toEqual(SHIPPED_LOCALE_IDS.map(id => id === 'zh' ? 'zh_CN' : id))
@@ -94,6 +97,7 @@ describe('desktop macOS release signature', () => {
         channel: 'stable',
       }],
     })
+    expect(config.extraMetadata).not.toHaveProperty('bobWorkReleaseRepository')
     expect(typeof config.artifactBuildCompleted).toBe('function')
   })
 
@@ -154,6 +158,20 @@ describe('desktop macOS release signature', () => {
       win: { forceCodeSigning: false, signtoolOptions: { sign: undefined } },
       publish: null,
     })
+    expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
+    expect(config.extraMetadata).toMatchObject({ bobWorkReleaseRepository: 'd100000/BobWork' })
+  })
+
+  it('builds an unsigned Windows installer without mandatory-update policy settings', async () => {
+    const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
+    const config = createElectronBuilderConfig({
+      DSH_DESKTOP_APP_ID: RELEASE_ENVIRONMENT.DSH_DESKTOP_APP_ID,
+      DSH_DESKTOP_TARGET_PLATFORM: 'win32',
+      DSH_DESKTOP_UNSIGNED: '1',
+    }, 'win32', 'x64')
+    expect(config.artifactName).toBe('bob-work-${version}-${os}-${arch}-unsigned.${ext}')
+    expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
+    expect(config.publish).toBeNull()
   })
 
   it.each(['arm64', 'x64'])('builds local macOS %s DMGs without release credentials or update metadata', async (arch) => {
@@ -168,6 +186,8 @@ describe('desktop macOS release signature', () => {
     expect(config.dmg).toMatchObject({ sign: false, writeUpdateInfo: false })
     expect(config.publish).toBeNull()
     expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
+    // Without an electron-updater feed, the packaged app checks the Bob Work GitHub Releases instead.
+    expect(config.extraMetadata).toMatchObject({ bobWorkReleaseRepository: 'd100000/BobWork' })
     await expect(config.afterSign({ electronPlatformName: 'darwin' } as Parameters<typeof config.afterSign>[0])).resolves.toBeUndefined()
     expect(config.artifactBuildCompleted({ file: '/tmp/local-unsigned.dmg' })).toBeUndefined()
   })

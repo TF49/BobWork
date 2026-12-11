@@ -56,6 +56,33 @@ Password sign-in, session renewal, model key and model routes of one Bob API acc
 @Remote async getBalance(client: AccountClientMetadata): Promise<AccountDetails['balance'] | null>
 
 /**
+ * Read one of the signed-in user's usage listings with the sign-in session. Only the usage paths are sent, and
+ * the answer carries the site's body as it came, which holds no credential.
+ * @param path - one of the usage paths.
+ * @param query - query parameters; absent values are left out.
+ * @param signal - cancellation.
+ * @returns the site's answer, or why there was none.
+ * @throws {Error} for a path that is not a usage path.
+ */
+async readUsage(path: BobUsagePath, query: Readonly<Record<string, string | number | undefined>>, signal?: AbortSignal): Promise<BobUsageRead>
+
+/**
+ * Send one request of the skills plugin with the sign-in session. Only the skill paths are sent: the catalog, the
+ * user's own submissions, a package path of the catalog's form, and a new submission, which is never repeated.
+ * @param request - what to send.
+ * @param signal - cancellation.
+ * @returns the site's answer, or why there was none.
+ * @throws {Error} for a package path that is not of the catalog's form.
+ */
+async skillRequest(request: BobSkillRequest, signal?: AbortSignal): Promise<BobSkillRead>
+
+/**
+ * What reading and pricing the account's usage needs: the key in use, the site's currency and model prices.
+ * @returns the context; `signed-out` without a session, `unavailable` while the site's display settings cannot be read.
+ */
+async usageContext(): Promise<BobUsageContext | 'signed-out' | 'unavailable'>
+
+/**
  * Account notifications; Bob API publishes none.
  * @param client - identity of the requesting UI; unused.
  * @returns null, the answer of an account without notifications.
@@ -167,12 +194,34 @@ registerRunningTaskReport(report: () => boolean): () => void
 @Remote getModelAccess(): BobModelAccess
 
 /**
- * Check the model key again and list the account's models. A key is created only on the first sign-in of this
- * installation; afterwards this only reads.
+ * List the origins model requests may go to: the site itself, then the nodes the site lists.
+ * @returns the origins, with the one model requests use marked.
+ */
+@Remote async listApiNodes(): Promise<BobApiNodeList>
+
+/**
+ * Send model requests through one origin. The choice is kept on this computer and outlasts sign-out.
+ * @param id - a node id from {@link listApiNodes}, or empty for the site itself.
+ * @returns the origins after the choice, or `rejected` when the site does not list the node.
+ */
+@Remote async selectApiNode(id: string): Promise<BobApiNodeList | BobFailure>
+
+/**
+ * Check the model key again and list the account's models and their prices. A key is created only on the first
+ * sign-in of this installation; afterwards this only reads.
  * @param rebind - look the key up by name again, after the person replaced it on the site.
  * @returns the state after the check.
  */
 @Remote async retryModelAccess(rebind: boolean): Promise<BobModelAccess>
+
+/**
+ * Choose the model new conversations start with. A chosen model stays the default when a conversation picks
+ * another; without one, the model last chosen in a conversation becomes the default.
+ * @param choice - a provider and model the account offers, or null to follow the model last chosen.
+ * @returns the model access with the new default, or `rejected` when the account does not offer the model or the
+ * Host serves no default model.
+ */
+@Remote async setDefaultModel(choice: BobModelChoice | null): Promise<BobModelAccess | BobFailure>
 
 /**
  * The models the current key listed, including those no chat route serves, such as image models.
@@ -220,6 +269,302 @@ async requestModelApi(path: string, body: unknown, options: { timeoutMs: number;
 ```
 
 Source: [`packages/account/bob-account/src/index.ts`](../../packages/account/bob-account/src/index.ts)
+
+<a id="ctxbobmemory--bobmemoryservice"></a>
+
+### `ctx.bobMemory` — `BobMemoryService`
+
+Per-project memory files, the memory tools, the memory index of each request, background review, and the Remote list.
+
+```ts cordis-catalog
+/**
+ * The project of a Session's current working directory.
+ * @param session - the Session.
+ * @returns its project.
+ */
+projectOf(session: Session): Promise<BobMemoryProject>
+
+/**
+ * Follow the memories of a project: the current list first, then the list after each change.
+ * @param directory - absolute project directory, such as a Session's working directory.
+ * @param signal - subscription lifetime; service disposal also ends it.
+ * @returns the memory list after each change.
+ * @throws {RemoteError} `bobMemory/owner-only` for a caller that is not the owner, `bobMemory/rejected` for a relative directory.
+ */
+@Remote({ mode: 'stream' }) async *watch(directory: string, signal: AbortSignal): AsyncIterable<BobMemoryListing>
+
+/**
+ * Save a memory the user wrote.
+ * @param directory - absolute project directory.
+ * @param draft - the memory.
+ * @param signal - Client cancellation.
+ * @returns the saved memory, or the equal memory saved before.
+ * @throws {RemoteError} `bobMemory/rejected` with the store's reason when the memory is not accepted.
+ */
+@Remote async save(directory: string, draft: BobMemoryDraft, signal: AbortSignal): Promise<BobMemoryRecord>
+
+/**
+ * Change the title and text of a memory.
+ * @param directory - absolute project directory.
+ * @param id - the memory.
+ * @param edit - the new title and text.
+ * @param signal - Client cancellation.
+ * @returns the changed memory.
+ * @throws {RemoteError} `bobMemory/rejected` with the store's reason when the change is not accepted.
+ */
+@Remote async edit(directory: string, id: BobMemoryId, edit: BobMemoryEdit, signal: AbortSignal): Promise<BobMemoryRecord>
+
+/**
+ * Move a memory to the project's archive.
+ * @param directory - absolute project directory.
+ * @param id - the memory.
+ * @param signal - Client cancellation.
+ * @throws {RemoteError} `bobMemory/rejected` with reason `MEMORY_NOT_FOUND` when no active memory has the id.
+ */
+@Remote async forget(directory: string, id: BobMemoryId, signal: AbortSignal): Promise<void>
+```
+
+Types: [Session](session.zh.md)
+
+Source: [`packages/account/bob-memory/src/index.ts`](../../packages/account/bob-memory/src/index.ts)
+
+<a id="ctxbobnotify--bobnotifyservice"></a>
+
+### `ctx.bobNotify` — `BobNotifyService`
+
+Notifications, robot messages, and remote stop.
+
+```ts cordis-catalog
+/**
+ * Answer one robot message: list the running tasks, stop all of them, or stop one by its number in the list.
+ * @param message - the message text.
+ * @returns the reply.
+ */
+async answer(message: string): Promise<string>
+
+/**
+ * List the saved group robots.
+ * @returns each robot without its address or secret.
+ * @throws {RemoteError} `bobNotify/owner-only` for a caller that is not the owner.
+ */
+@Remote async imTargets(): Promise<BobNotifyImTarget[]>
+
+/**
+ * Save a group robot.
+ * @param input - its platform, webhook address, and optional signing secret.
+ * @returns the saved robot, or `invalid` when the address is not a webhook of that platform.
+ * @throws {RemoteError} `bobNotify/owner-only` for a caller that is not the owner, `bobNotify/invalid` for a malformed input.
+ */
+@Remote async addImTarget(input: BobNotifyImTargetInput): Promise<BobNotifyImSaved>
+
+/**
+ * Remove a group robot.
+ * @param id - the robot's identity.
+ * @throws {RemoteError} `bobNotify/owner-only` for a caller that is not the owner.
+ */
+@Remote async removeImTarget(id: string): Promise<void>
+
+/**
+ * Send a test message to a group robot.
+ * @param id - the robot's identity.
+ * @returns whether the robot accepted it, or `missing` for a robot that is not saved.
+ * @throws {RemoteError} `bobNotify/owner-only` for a caller that is not the owner.
+ */
+@Remote async testImTarget(id: string): Promise<BobNotifyImSent>
+
+/**
+ * Read the DingTalk robot that takes stop commands.
+ * @returns its connection state and client ID.
+ * @throws {RemoteError} `bobNotify/owner-only` for a caller that is not the owner.
+ */
+@Remote async remoteStop(): Promise<BobNotifyRemoteStop>
+
+/**
+ * Save or remove the DingTalk robot that takes stop commands, and connect it.
+ * @param input - the application's credentials, or null to remove them.
+ * @returns the robot's state after the change.
+ * @throws {RemoteError} `bobNotify/owner-only` for a caller that is not the owner, `bobNotify/invalid` for a malformed input.
+ */
+@Remote async setRemoteStop(input: BobNotifyRemoteStopInput | null): Promise<BobNotifyRemoteStop>
+```
+
+Source: [`packages/account/bob-notify/src/index.ts`](../../packages/account/bob-notify/src/index.ts)
+
+<a id="ctxbobskills--bobskillsservice"></a>
+
+### `ctx.bobSkills` — `BobSkillsService`
+
+The skill catalog, installs into the skills directory, and submissions.
+
+```ts cordis-catalog
+/**
+ * List the catalog: shipped skills and the site's verified catalog, where a skill both list comes from the one of
+ * the higher version, each with its state in the skills directory.
+ * @param options - `refresh` reads the site's catalog again instead of reusing a recent read.
+ * @param signal - Client cancellation.
+ * @returns the catalog and how the site's catalog was read.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner.
+ */
+@Remote async catalog(options: { readonly refresh: boolean }, signal: AbortSignal): Promise<BobSkillCatalog>
+
+/**
+ * List what installing a catalog skill would write.
+ * @param id - the skill id.
+ * @param version - the catalog version the caller saw.
+ * @param signal - Client cancellation.
+ * @returns every file, marking the ones that could run, or why there is no preview.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed
+ * id or version.
+ */
+@Remote async preview(id: string, version: string, signal: AbortSignal): Promise<BobSkillPreview | BobSkillFailure>
+
+/**
+ * Install a catalog skill, or update a copy Bob Work installed at an older version and nobody changed since. An
+ * entry Bob Work did not install, or one changed since install, is left as it is.
+ * @param id - the skill id.
+ * @param version - the catalog version the caller previewed.
+ * @param signal - Client cancellation.
+ * @returns the installed entry, or why nothing was written.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed
+ * id or version.
+ */
+@Remote async installSkill(id: string, version: string, signal: AbortSignal): Promise<BobSkillInstalled | BobSkillFailure>
+
+/**
+ * Remove a skill Bob Work installed by moving its directory into the backups, changed or not.
+ * @param id - the skill id.
+ * @returns the backup path, or why nothing was moved.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id.
+ */
+@Remote async removeSkill(id: string): Promise<BobSkillRemoved | BobSkillFailure>
+
+/**
+ * List the skills the user owns in the skills directory, such as the ones `/save-skill` wrote.
+ * @returns them by id.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner.
+ */
+@Remote async userSkills(): Promise<BobUserSkills>
+
+/**
+ * Submit a skill the user owns to the site's catalog for review: its files zipped, with what the user says about it.
+ * @param input - the skill's directory name, title, summary, category and tags.
+ * @param signal - Client cancellation.
+ * @returns the submission, or why it was not made.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for malformed input.
+ */
+@Remote async submit(input: BobSkillSubmissionInput, signal: AbortSignal): Promise<BobSkillSubmitted | BobSkillFailure>
+
+/**
+ * List the user's submissions, newest first.
+ * @param signal - Client cancellation.
+ * @returns them, or why they could not be read.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner.
+ */
+@Remote async submissions(signal: AbortSignal): Promise<BobSkillSubmissions | BobSkillFailure>
+```
+
+Source: [`packages/account/bob-skills/src/index.ts`](../../packages/account/bob-skills/src/index.ts)
+
+<a id="ctxbobusage--bobusageservice"></a>
+
+### `ctx.bobUsage` — `BobUsageService`
+
+The account's usage read from the site, task costs, and spending caps.
+
+```ts cordis-catalog
+/**
+ * Read one page of the account's billed requests, newest first.
+ * @param query - page, period and filters.
+ * @param signal - Client cancellation.
+ * @returns the page, or why there is none.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.
+ */
+@Remote async logs(query: BobUsageLogQuery, signal: AbortSignal): Promise<BobUsageLogPage | BobUsageFailure>
+
+/**
+ * Read the account's usage per local day and model.
+ * @param query - days, the user's time zone and the key filter.
+ * @param signal - Client cancellation.
+ * @returns every day of the period, or why there is none.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.
+ */
+@Remote async daily(query: BobUsageDailyQuery, signal: AbortSignal): Promise<BobUsageDaily | BobUsageFailure>
+
+/**
+ * Make a CSV file of the account's billed requests in a period, newest first.
+ * @param query - period, filters and the user's time zone.
+ * @param columns - the column names in the user's language: time, model, key, input tokens, output tokens, cost,
+ *   seconds, request id. The cost column gets the currency appended.
+ * @param signal - Client cancellation.
+ * @returns the file, or why there is none.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.
+ */
+@Remote async exportLogs(query: BobUsageExportQuery, columns: readonly string[], signal: AbortSignal): Promise<BobUsageExport | BobUsageFailure>
+
+/**
+ * Make a CSV file of the account's usage per local day and model.
+ * @param query - days, the user's time zone and the key filter.
+ * @param columns - the column names in the user's language: date, model, requests, tokens, cost. The cost column
+ *   gets the currency appended.
+ * @param signal - Client cancellation.
+ * @returns the file, or why there is none.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for a malformed query.
+ */
+@Remote async exportDaily(query: BobUsageDailyQuery, columns: readonly string[], signal: AbortSignal): Promise<BobUsageExport | BobUsageFailure>
+
+/**
+ * The task a conversation's requests count toward: the conversation itself, or for a subagent the conversation
+ * that started it.
+ * @param sessionId - the conversation.
+ * @returns the task's conversation id.
+ */
+taskOf(sessionId: SessionId): SessionId
+
+/**
+ * Follow what a task has spent: the current cost first, then the cost after each recorded or matched request.
+ * @param sessionId - the task's conversation, or one of its subagents.
+ * @param signal - subscription lifetime; service disposal also ends it.
+ * @returns the cost after each change, or why it cannot be priced.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner.
+ */
+@Remote({ mode: 'stream' }) async *watchTask(sessionId: SessionId, signal: AbortSignal): AsyncIterable<BobTaskCost | BobUsageFailure>
+
+/**
+ * Match a task's unmatched requests with the site's log.
+ * @param task - the task's conversation id.
+ * @returns whether requests stay unmatched.
+ */
+async match(task: string): Promise<boolean>
+
+/**
+ * Read the spending caps.
+ * @returns the caps; both off when none were saved, in the site's currency when it is known.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner.
+ */
+@Remote async limits(): Promise<BobSpendingLimits>
+
+/**
+ * Save the spending caps.
+ * @param limits - the caps; null turns one off.
+ * @returns the saved caps.
+ * @throws {RemoteError} `bobUsage/owner-only` for a caller that is not the owner, `bobUsage/invalid` for caps that
+ *   are not positive amounts of at most a million.
+ */
+@Remote async setLimits(limits: BobSpendingLimits): Promise<BobSpendingLimits>
+
+/**
+ * Whether a request outside the agent loop, such as a background check, may spend under the caps. It never asks
+ * the user: a reached cap the user has not continued past for this task or today refuses the request.
+ * @param sessionId - the conversation the request is made for; it counts toward that conversation's task.
+ * @param provider - the request's provider.
+ * @returns false when the provider is a Bob API route and spending reached a cap; otherwise true.
+ */
+async allowsSpending(sessionId: SessionId, provider: string): Promise<boolean>
+```
+
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/account/bob-usage/src/index.ts`](../../packages/account/bob-usage/src/index.ts)
 
 <a id="ctxdeepseekaccount--deepseekaccount"></a>
 
@@ -406,6 +751,23 @@ async authorize(request: DeepSeekAuthRequest, signal?: AbortSignal): Promise<Dee
 ```
 
 Source: [`packages/account/deepseek-auth/src/index.ts`](../../packages/account/deepseek-auth/src/index.ts)
+
+<a id="ctxsystemnotifier--systemnotifier"></a>
+
+### `ctx.systemNotifier` — `SystemNotifier`
+
+Shows system notifications; the Desktop Host provides it as `ctx.systemNotifier`.
+
+```ts cordis-catalog
+/**
+ * Show one notification unless the application's window is in front.
+ * @param notification - title and text.
+ * @returns whether it was shown.
+ */
+notify(notification: SystemNotification): Promise<boolean>
+```
+
+Source: [`packages/account/bob-notify/src/types.ts`](../../packages/account/bob-notify/src/types.ts)
 
 <a id="deepseek-account-events"></a>
 

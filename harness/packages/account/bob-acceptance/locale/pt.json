@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Verificação da entrega",
+    "description": "Depois de cada rodada que cria arquivos, outro modelo verifica por conta própria se a entrega atende ao pedido e mostra na conversa as constatações e suas fontes."
+  }
+}

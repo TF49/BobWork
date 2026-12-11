@@ -365,6 +365,29 @@ export interface LlmModelBadge {
   tone: LlmModelBadgeTone
 }
 
+/**
+ * What one request to a model costs on its route, as the provider bills the account; display data only, never used
+ * to bill or limit a request. `million-tokens` prices input and output per million tokens; `request` prices each
+ * request whatever its length.
+ */
+export type LlmModelPrice =
+  | {
+    /** ISO 4217 code of the currency the provider shows prices in. */
+    currency: string
+    unit: 'million-tokens'
+    /** Price of one million input tokens. */
+    input: number
+    /** Price of one million output tokens. */
+    output: number
+  }
+  | {
+    /** ISO 4217 code of the currency the provider shows prices in. */
+    currency: string
+    unit: 'request'
+    /** Price of one request. */
+    request: number
+  }
+
 /** One adapter-discovered model; catalog membership is advisory, not request validation. */
 export interface LlmModelInfo {
   /** Provider route that owns this model entry. */
@@ -382,6 +405,8 @@ export interface LlmModelInfo {
    * omits it, and no model request or Session event carries it.
    */
   badge?: LlmModelBadge
+  /** Price the provider bills for this model, when it publishes one; display data only. */
+  price?: LlmModelPrice
 }
 
 /** Provider-owned context capacity for one exact provider/model route. */

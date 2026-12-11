@@ -164,6 +164,8 @@ export interface RouteProfileOptions {
   readonly reasoning: boolean
   /** The limits the site reported, by model id. They take precedence over the installed catalog. */
   readonly limits: ReadonlyMap<string, BobModelLimits>
+  /** The price of each model for the key, by model id; a model without one shows no price. */
+  readonly prices: ReadonlyMap<string, NonNullable<PiAiModelProfile['price']>>
 }
 
 /** Answer length every model of a route is asked for, unless its own limit is lower. */
@@ -173,7 +175,7 @@ const DEFAULT_MAX_TOKENS = 16_384
  * Build the pi-ai profile of one route.
  * @param kind - the route kind.
  * @param ids - model ids the route serves.
- * @param options - site origin, key reference, reasoning choice and the limits the site reported.
+ * @param options - site origin, key reference, reasoning choice, and the limits and prices the site reported.
  * @returns the complete profile.
  */
 export function routeProfile(kind: BobRouteKind, ids: readonly string[], options: RouteProfileOptions): PiAiProviderProfile {
@@ -184,6 +186,8 @@ export function routeProfile(kind: BobRouteKind, ids: readonly string[], options
     const site = options.limits.get(id)
     const lower = id.toLowerCase()
     const entry: PiAiModelProfile = { id }
+    const price = options.prices.get(id)
+    if (price !== undefined) entry.price = price
     if (known !== undefined) {
       entry.input = [...known.input]
       if (known.id.toLowerCase() === lower) entry.name = known.name
@@ -209,6 +213,8 @@ export function routeProfile(kind: BobRouteKind, ids: readonly string[], options
     displayName: route.displayName,
     apiKeyEnv: options.apiKeyEnv,
     api: route.api,
+    // The account's balance pays, so a quota failure opens the account's top-up notice.
+    billing: 'account',
     // Anthropic clients append /v1/messages themselves; OpenAI clients expect the /v1 root.
     baseURL: kind === 'claude' ? options.origin : `${options.origin}/v1`,
     defaultInput: ['text', 'image'],

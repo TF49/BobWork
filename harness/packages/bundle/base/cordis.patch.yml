@@ -143,6 +143,45 @@
     - id: bob-image
       name: '@deepseek-ai/dsh-bob-image'
 
+    # Long-term memory of each project directory, kept as Markdown files under `$DSH_HOME/data/bob-memory`: the
+    # `memory_search`, `memory_save` and `memory_forget` tools, the memory index in each conversation, background
+    # review of finished turns with the Session's model, and the Memory section of the Session panel.
+    - id: bob-memory
+      name: '@deepseek-ai/dsh-bob-memory'
+      config:
+        root: !!js dshPath('data', 'bob-memory')
+
+    # Usage of the Bob API account: the Usage panel with the request log, daily usage and CSV export read from the
+    # site; each task's cost, recorded under `$DSH_HOME/data/bob-usage` from the request ids Bob API answers with;
+    # and the spending caps asked about before a model step of a Bob API route.
+    - id: bob-usage
+      name: '@deepseek-ai/dsh-bob-usage'
+      config:
+        root: !!js dshPath('data', 'bob-usage')
+
+    # Delivery checks: after a turn delivers files, a separate request to the Session's model checks them against the
+    # user's request, recorded in the Session log and shown as a card under the turn. The request is counted in the
+    # task's cost and skipped once a spending cap is reached; its `enabled` field is the general Settings switch.
+    - id: bob-acceptance
+      name: '@deepseek-ai/dsh-bob-acceptance'
+
+    # Notifications: a system notification when a long task finishes or fails and when a scheduled task fails or does
+    # not run; the results and failures of scheduled tasks sent to the WeCom, Feishu, and DingTalk group robots saved
+    # in the Notifications settings; and a DingTalk robot that lists and stops running tasks. Its `taskDone` and
+    # `scheduleFailures` fields are the Notifications switches.
+    - id: bob-notify
+      name: '@deepseek-ai/dsh-bob-notify'
+
+    # Skills of Bob Work: the skills it ships and the Bob API site's signed catalog, installed into `$DSH_HOME/skills`
+    # where the skill loader finds them; the `/save-skill` command; and submissions to the site's catalog. The site's
+    # catalog is read only once `catalogKeys` holds the public key it is signed with.
+    - id: bob-skills
+      name: '@deepseek-ai/dsh-bob-skills'
+      config:
+        skillsRoot: !!js dshPath('skills')
+        root: !!js dshPath('data', 'bob-skills')
+        bundledDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-bob-skills/package.json')), 'skills')
+
     # DeepSeek model routes and web providers ask this service for the API key or the account sign-in of each request.
     - id: deepseek-auth
       name: '@deepseek-ai/dsh-deepseek-auth'
@@ -504,8 +543,12 @@
 
     # The shared base enables the stable model-facing web_search and web_fetch
     # tools. The Web app disables this host row and composes both tools per agent
-    # preset; products with a stricter network policy override tool-web. Search
-    # composes no fixed provider, so dsh-web selects per model provider route:
+    # preset; products with a stricter network policy override tool-web. Bob Work
+    # pins search to local search (local), which reads Baidu, Bing, and Sogou
+    # result pages from this computer without a credential, so web_search stays
+    # available on the Bob API model routes; the desktop app loads those pages in
+    # its hidden browser window, and other applications request them over HTTP.
+    # Without that pin, dsh-web selects per model provider route:
     # legacy Messages search (deepseek-official) for a conversation on a DeepSeek
     # model route, because DeepSeek makes no per-search charge for it, and the
     # DeepSeek Search API (deepseek-search-api) for every other route. Fetch
@@ -529,6 +572,7 @@
     - id: web
       name: '@deepseek-ai/dsh-web'
       config:
+        searchProvider: local
         fetchProvider: http
 
     - id: web-search-deepseek
@@ -541,6 +585,9 @@
 
     - id: web-fetch-http
       name: '@deepseek-ai/dsh-web-fetch-http'
+
+    - id: web-search-local
+      name: '@deepseek-ai/dsh-web-search-local'
 
     - id: tool-web
       name: '@deepseek-ai/dsh-tool-web'

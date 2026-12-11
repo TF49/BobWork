@@ -16,6 +16,7 @@ This table connects model-visible tool names to the plugin package and service s
 | Tool package | Model-visible names | Requires | Writes / affects | Shipped aliases | Deployment note |
 | --- | --- | --- | --- | --- | --- |
 | `@deepseek-ai/dsh-bob-image` | `generate_images` | `ctx.workingDirectory`, `ctx.tools`, `ctx.fs`, `ctx.skills`, `ctx.bobAccount` | `tool/call`, `image files under the working directory`, `tool/result` | - | Declared to every Agent. Items with references are sent as edits of those images; the bundled `image-generation` skill holds planning guidance and enables nothing. |
+| `@deepseek-ai/dsh-bob-memory` | `memory_forget`, `memory_save`, `memory_search` | `ctx.tools`, `ctx.workingDirectory`, `ctx.sessionProjections`, `ctx.agents`, `ctx.llm` | `tool/call`, `memory files under the configured root`, `tool/result` | - | Declared to every Agent. Memories belong to the Session's working directory; the memory index reaches ordinary Sessions and side conversations, not subagents. |
 | `@deepseek-ai/dsh-im` | `im_history`, `im_members`, `im_read`, `im_read_file`, `im_read_image`, `im_reply`, `im_send`, `im_send_file` | `ctx.tools`, `ctx.im`, `ctx.systemPrompt`, `ctx.fs + ctx.workingDirectory (im_send_file)` | `tool/call`, `IM send receipts for publication`, `tool/result` | - | Read messages, history pages, and the media of the chats the caller may use, explicitly publish markdown messages, replies, or files, and read one image or one file of a message. `tools.readOnly` registers only the reads. Assistant output remains private unless the session streams replies; uncertain sends are never automatically repeated. |
 | `@deepseek-ai/dsh-tool-session-control` | `session_send_message` | `ctx.tools`, `ctx.sessionController`, `ctx.workspaceRegistry`, `a calling Agent` | `tool/call`, `agent/inbox/spliced in the recipient`, `tool/result` | - | The dsh-web-app bundle mounts this package on a disabled row; the Web Session controller activates each target. |
 | `@deepseek-ai/dsh-plugin-manager` | `plugin_manager` | `ctx.tools`, `ctx.pluginManager`, `ctx.sandboxPolicy` | `tool/call`, `tool/result`, `user/message` | - | - |
@@ -119,6 +120,109 @@ Create images with the account's image model and save them in the working direct
 Source: [`packages/account/bob-image/src/index.ts`](../packages/account/bob-image/src/index.ts)
 
 Declared to every Agent. Items with references are sent as edits of those images; the bundled `image-generation` skill holds planning guidance and enables nothing.
+
+<a id="deepseek-aidsh-bob-memory"></a>
+
+## `@deepseek-ai/dsh-bob-memory`
+
+### `memory_forget`
+
+Remove a memory of the current project that is wrong or no longer applies.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The memory id, such as mem_m3k2x1_9f8e7d6c."
+    }
+  },
+  "required": [
+    "id"
+  ]
+}
+```
+
+Source: [`packages/account/bob-memory/src/tools.ts`](../packages/account/bob-memory/src/tools.ts)
+
+### `memory_save`
+
+Save a lasting preference, convention, decision, or fact about the current project, so that later conversations about it know it. Save what the user states or confirms and what took effort to find out. When the user asks you to remember something, call this tool before saying it is remembered. Do not save what only matters to the current task, what the project files already record, or secrets such as keys and passwords.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "One line of at most 80 characters."
+    },
+    "content": {
+      "type": "string",
+      "description": "One to three sentences that make sense on their own, at most 600 characters, in the language the user writes in."
+    },
+    "kind": {
+      "type": "string",
+      "description": "preference: how the user wants work done. convention: a rule of the project. decision: a choice made, with its reason. fact: anything else that lasts.",
+      "enum": [
+        "preference",
+        "convention",
+        "decision",
+        "fact"
+      ]
+    },
+    "keywords": {
+      "type": "array",
+      "description": "Other words a later search might use, such as synonyms or the name in another language; at most 8.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "replaces": {
+      "type": "array",
+      "description": "Ids of memories this one corrects or covers; they are removed when it is saved.",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "title",
+    "content",
+    "kind"
+  ]
+}
+```
+
+Source: [`packages/account/bob-memory/src/tools.ts`](../packages/account/bob-memory/src/tools.ts)
+
+### `memory_search`
+
+Search the long-term memory of the current project: preferences, conventions, decisions, and facts saved in earlier conversations. The newest memories are already listed in the conversation; search for older ones, or before saving to check whether something is recorded.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "Words to look for, in any language. An empty query lists the newest memories."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Most memories to return, 1 to 10; default 5."
+    }
+  },
+  "required": [
+    "query"
+  ]
+}
+```
+
+Source: [`packages/account/bob-memory/src/tools.ts`](../packages/account/bob-memory/src/tools.ts)
+
+Declared to every Agent. Memories belong to the Session's working directory; the memory index reaches ordinary Sessions and side conversations, not subagents.
 
 <a id="deepseek-aidsh-im"></a>
 

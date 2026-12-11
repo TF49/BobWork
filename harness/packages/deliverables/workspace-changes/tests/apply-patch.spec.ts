@@ -86,7 +86,7 @@ async function boot(environment: string) {
   async function finish() {
     endTurn(session, 1)
     await settle(ctx, session)
-    return changes(ctx, session)
+    return (await changes(ctx, session))
   }
   async function diff(index: number) {
     const announcement = session.snapshotEvents().filter(event => event.type === 'workspace/changes').at(-1)!

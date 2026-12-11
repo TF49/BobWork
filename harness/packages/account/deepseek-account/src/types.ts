@@ -33,6 +33,11 @@ export interface SignInAttemptView {
 export interface AccountLinks {
   readonly usageUrl: string
   readonly topUpUrl: string
+  /**
+   * The site's pages keep a sign-in of their own, so Desktop opens them in the system browser instead of its embedded
+   * Platform view. Absent for accounts whose pages Desktop embeds.
+   */
+  readonly openInBrowser?: true
 }
 /** Stored-account presence is not a claim that the server has validated its token. */
 export interface AccountView {
@@ -57,6 +62,8 @@ export interface AccountProfile {
   readonly contact: string | null
   /** Profile image URL supplied by Platform, absent when no picture is configured. */
   readonly avatarUrl?: string | null
+  /** The site's user group, which decides the models and prices open to the account; absent when the site has none. */
+  readonly group?: string | null
 }
 /** Platform recharge or bonus wallet balance; decimal strings retain server precision. */
 export interface AccountWallet {

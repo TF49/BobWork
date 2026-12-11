@@ -406,6 +406,20 @@ export interface ScheduleDeliveryReceipt {
   readonly messageId: MessageId
   /** Session that durably accepted the delivered message. */
   readonly targetSessionId: SessionId
+  /**
+   * Earliest occurrence that passed without a delivery before this timed one, for example while the Host was not
+   * running or an earlier delivery was still executing; that occurrence and every later one before `scheduledAt` were
+   * not delivered. Absent when no occurrence was skipped, and on manual, source, and earlier receipts.
+   */
+  readonly missedFrom?: string
+}
+
+/** Tasks of one timed delivery that was not acknowledged. */
+export interface ScheduleDeliveryFailure {
+  /** Each task of the delivery: one task, or the due recurring tasks batched for one target Session. */
+  readonly tasks: readonly { readonly id: ScheduleId; readonly title: string }[]
+  /** The failure's message. */
+  readonly message: string
 }
 
 /** Saved inbox delivery with the task's stored instruction snapshot when recorded by this Host. */
@@ -638,5 +652,12 @@ declare module '@deepseek-ai/cordis' {
      * @mode emit
      */
     'schedule/changed'(): void
+    /**
+     * A timed delivery was not acknowledged. The tasks stay stored and due, without a retry timer, until a later
+     * management change, wake, or restart drives them again.
+     * @mode emit
+     * @param failure - the tasks of the delivery and the failure's message.
+     */
+    'schedule/delivery-failed'(failure: ScheduleDeliveryFailure): void
   }
 }

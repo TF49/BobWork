@@ -37,6 +37,8 @@ Electron 在 `userData/desktop/locale-cache` 缓存最近确认的界面语言�
 
 桌面埋点遵循[产品采集策略](../../packages/client/product-analytics/README.zh.md)及其动态应用配置，不包含 Web 使用情况。安装更新会等待该操作的本地埋点接收请求结束，再锁定 API 准入并停止 Host。接收请求的时限为一秒，失败不会阻止安装，也不等待收集端完成发送。
 
+工作区第一次打开时，共享的更新对话框浮层会说明哪些内容会离开这台电脑：使用统计是否开启（产品埋点已启用，或 `DSH_TELEMETRY_OTLP_URL` 指定了会话遥测收集端）；消息以及任务读取的文件和工具结果会发给 Bob API；联网搜索会把搜索词发给所选搜索引擎（默认百度、必应和搜狗）。确认后在 Electron userData 下写入 `privacy-notice-acknowledged`；关闭、被其他对话框替换或对话框失败时不记录，下次启动再次显示。可用更新提示会等到该说明关闭后再弹出。
+
 桌面应用是完整 dsh Web 应用外的一层 Electron 壳。Electron RunAsNode 子进程启动共享 profile runner，Electron 立即从 `dsh-app://app/` 加载打包内的 Web 入口。共享加载页等待 Host 启动注入，然后在同一文档中启动客户端。Electron 将应用 HTTP 请求转发给已认证的 Web Host，转发时丢弃描述 Node fetch 连接而非资源本身的响应头（`transfer-encoding`、`connection`、`keep-alive`），并把插件 bundle 响应标记为 `no-store`，因为其每次启动都变化的 revision 只会在 Chromium 磁盘缓存中累积；WebSocket 流连接到该 Host，仅为归属的应用窗口附加凭据。Node IPC 承载启动注入、就绪与关闭。Desktop 默认监听系统分配的端口，因此不会与 Web 的 `3080` 或系统保留端口冲突；可通过 `webserver.config.port` patch 覆盖。原生 Host 请求通过 `dsh-desktop-session` Cookie 头显式发送 Desktop 凭据，任何 Electron session 都不保存它；每次启动 Host 时都会移除早期版本遗留在默认 session 中的 `dsh-auth-*` Cookie，因为 Cookie 不区分端口，否则这些 Cookie 会随每个发往 `127.0.0.1` 的请求一并发送。
 
 Electron 为每个自行启动的 Host 进程生成新的随机凭据。收到子进程的 `starting` 消息后，主进程通过私有 `desktop-auth` IPC 消息交付凭据。Host 创建 owner Peer 并注册 Desktop 认证 Provider，然后发送唯一的 `ready` 消息，携带普通 Host URL 和该 Peer 的启动注入。Electron 将凭据保存在主进程内存中，为发往该 Host 的 HTTP 和 WebSocket 请求附加凭据；渲染进程只接收启动数据。Desktop 在就绪后直接继续启动，无需浏览器 Token URL 换 Cookie 的步骤。等待凭据期间收到 shutdown 时，Host 回复 `shutdown-complete` 并以状态0退出；父通道断开时以状态0退出，不启动 profile。非法或重复凭据交付仍作为认证失败处理。
@@ -126,7 +128,7 @@ Desktop/SDK 共享运行时构建器在复制或签名产物前，裁剪 NumPy �
 | 发布身份 | 桌面壳 API、Web 客户端、后端与插件依赖图作为一个组合完成验证；独立版本会产生未经验证的组合，并让更新可用性含糊不清。 | Electron 与 `@deepseek-ai/dsh` 始终使用同一精确版本。即使桌面壳代码不变，升级 dsh 也必须发布新 Desktop 版本。 |
 | 运行时 | 应用必须能够在没有系统 Node.js 或 pnpm 的机器上运行。 | dsh 通过设置 `ELECTRON_RUN_AS_NODE=1` 和 `--expose-internals` 的 Electron 运行，所有包操作都使用内置 pnpm。包管理器配置和 Host 环境遵循用户设置。包脚本通过 `node` shell 启动器转发给 Electron。 |
 | 包来源 | 即使离线，启动时安装核心依赖也会增加开销。 | `app.asar/dsh` 携带完整生产依赖树；profile 只安装外部插件。 |
-| 状态归属 | 共享可执行依赖图会让 CLI（命令行界面）与 Desktop 相互改变 dsh、Cordis、插件或原生模块版本，而两个桌面进程还可能争用同一个 profile。 | Electron 在访问任何 profile 前获取按其 `userData` 目录区分的进程生命周期单实例锁，并负责 `$DSH_HOME/profiles/desktop` 及其包管理器状态。`userData` 不同的应用（例如已安装应用与 `dev:desktop`）可以同时运行在同一个 profile 上；profile 准备和恢复仍会获取 profile 锁。CLI 与 Desktop 共享 `$DSH_HOME` 下受支持的产品数据，但绝不共享可执行包、插件激活、锁文件或 `node_modules`。 |
+| 状态归属 | 共享可执行依赖图会让 CLI（命令行界面）与 Desktop 相互改变 dsh、Cordis、插件或原生模块版本，而两个桌面进程还可能争用同一个 profile。 | Electron 在访问任何 profile 前获取按其 `userData` 目录区分的进程生命周期单实例锁，并负责 `$DSH_HOME/profiles/desktop` 及其包管理器状态。`userData` 不同的应用（例如已安装应用与 `dev:desktop`）可以同时运行在同一个 profile 上；profile 准备和恢复仍会获取 profile 锁。启动方没有设置 `DSH_HOME` 时，Desktop 在任何模块解析 Harness 路径之前把它设为 `~/.bob-work/harness`，因此数据与 npm 安装的 dsh 所用的 `~/.dsh` 分开。在这个目录首次启动 Host 之前，Desktop 从 `~/.dsh` 复制一次会话、工作区列表、附件、桌面 profile 的 `settings.yaml` 与 `cordis.patch.yml`、技能和项目记忆，保留已存在的文件，绝不复制凭据；复制失败会写入日志，并在下次启动时重试。CLI 与 Desktop 使用同一个 `DSH_HOME` 时共享受支持的产品数据，但绝不共享可执行包、插件激活、锁文件或 `node_modules`。 |
 | 传输 | Web 与 Desktop 共享请求准入和基于 Peer 的授权。 | Electron 加载打包的 Web 资源；私有 Desktop Provider 认证原生 Host 请求，Host 提供该 Peer 的启动注入。 |
 | 插件变更 | Desktop 与 Web 需要一致的安装和激活行为。 | 主应用使用共享 Web 插件管理器和内置 pnpm。 |
 | 更新 | 桌面壳与 dsh 独立更新会重新产生版本分裂，而桌面壳未变化的数据块不应强制完整传输。 | Electron 壳、匹配的 dsh 运行时与 pnpm 组成一个已签名更新单元。平台更新产物可以复用未变化的数据块，但运行时版本选择绝不脱离 Desktop 发布。 |
@@ -159,7 +161,7 @@ Electron 拥有 `$DSH_HOME/profiles/desktop`。其 `dependencies` 包含 pnpm �
 
 `dsh-app://shell/` 无需联系 Host 即可提供打包的更新文档、脚本和样式。静态请求保留 GET/HEAD、路径范围和 MIME 处理；每个更新文档继续使用隔离 preload 和所属窗口的 IPC 校验。
 
-产品 UI 保留 Web 操作，包括通过共享认证 HTTP 路由执行的“打开方式…”。Desktop 使用 Web 的自动目录选择机制，并以共享 Web 模板的 bundle 列表初始化新 profile。
+产品 UI 保留 Web 操作，包括通过共享认证 HTTP 路由执行的“打开方式…”。Desktop 使用 Web 的自动目录选择机制，并以共享 Web 模板的 bundle 列表加上“连接器”标签的 bundle 初始化新 profile。每次启动时，尚未加过该 bundle 的已有 profile 会加上它，并记入 `bob-work-defaults.json`，因此关掉它的 profile 之后保持关闭。原生恢复把它和内置 bundle 一起保留。
 
 升级文案完整展示版本号（包括预发布后缀），不额外添加 v 或 V。无可用更新时，弹窗标题显示检查结果，正文显示当前版本。
 
@@ -295,6 +297,18 @@ macOS 在安装准备阶段等待产品主窗口退出全屏，再显示重启�
 
 已确认 Host 退出但任务未成功收尾时，常规与强更弹窗均展示本地化恢复提示。两种语言都根据类型化的准备失败原因选择提示，翻译文案变化不会改变失败分类。“查看技术详情”默认折叠，仅展示退出状态、信号、关闭确认和截止时间事实，不展示插件 stderr。展开详情既不重试，也不授权安装。
 
+### GitHub Releases 更新
+
+Bob Work 的每个 GitHub Release 包含未签名的 Apple 芯片 DMG 和未签名的 Windows x64 安装程序，并附带列出两者的 `SHA256SUMS.txt`。打包时如果没有 electron-updater 更新源（所有未签名构建都是如此），会在打包后的清单里写入 `bobWorkReleaseRepository`：默认是 Bob Work 的 `origin` 远端 `d100000/BobWork`，`BOB_WORK_RELEASE_REPOSITORY` 可指定其他 `owner/name`。应用随后通过与更新源相同的协调器、轮询、状态指示和对话框检查该仓库的 Release；打包了更新源的构建继续使用 electron-updater。
+
+应用在启动时检查一次，之后每六小时检查一次（±20% 抖动），窗口获得焦点或从睡眠唤醒时如已到期也会检查；「检查更新」总是立即检查。失败时除手动检查外不打扰用户，五分钟后重试，之后间隔加倍，最长六小时；`DSH_DESKTOP_UPDATE_CHECK_RETRY_MS` 设置首次重试间隔。未登录的 GitHub API 按 IP 共享每小时 60 次额度，条件请求返回的 `304` 也计数，所以额度靠检查间隔保护，`userData/desktop/github-releases.json` 里的 `ETag` 缓存只节省传输。收到 `403` 或 `429` 限流响应时，同一文件记录恢复时间，在此之前即使重启也不再发请求。
+
+符合条件的 Release 不是草稿，标签为 `v<semver>`，并在自己的下载地址下附带本机对应的安装包：macOS 为 `BobWork-<version>-macos-<arch>.dmg`，Windows x64 为 `BobWork-<version>-windows-x64.exe`。GitHub 预发布只在解锁后的 `nightly` 渠道生效。语义化版本最高的 Release 胜出，比已安装版本新时提示用户。提示显示版本号、发布日期、当前版本和更新说明的纯文本摘要（有「What's Changed」段落时取该段），按钮为「下载安装包」「查看发布页」「跳过这个版本」。新发现的版本在每个进程里、登录窗口或工作区可见时自动提示一次，因此修复登录问题的版本也能提示到未登录的用户；点击状态指示会打开同一提示，不会直接开始下载。跳过的版本保存在 `userData/desktop/update-skip.json`，状态指示不再显示它，只有手动检查或更新的 Release 会再次提示。已是最新版本时，「检查更新」会显示最新 Release 及其发布日期。
+
+下载会把安装包保存到「下载」文件夹，并依次用 GitHub 提供的资源 SHA-256 摘要、Release 中 `SHA256SUMS.txt` 的条目或公布的文件大小校验；不一致时删除未完成的文件，已有的相同下载会直接复用。连接 60 秒没有数据时下载失败。安装沿用任务检查和 Host 停止流程，然后打开安装包并退出应用。macOS 无法原地替换未签名的应用，用户把应用拖进「应用程序」文件夹并选择「替换」；Windows 由安装程序替换已安装的版本，确认对话框会说明如何通过未签名安装程序的 SmartScreen 提示。安装包打不开时 Host 会重新启动，下载的文件保留以便重试。
+
+开发版只在 `BOB_WORK_UPDATE_API_ORIGIN` 指向 HTTPS 或回环 HTTP 测试服务器时检查，该服务器在同一 origin 下提供 `/repos/<owner>/<name>/releases`、发布页和资源文件；`BOB_WORK_UPDATE_REPOSITORY` 指定仓库，`BOB_WORK_UPDATE_DOWNLOAD_DIR` 替代「下载」文件夹。
+
 <a id="local-desktop-settings"></a>
 
 ### 本地桌面设置
@@ -330,7 +344,7 @@ UI 切换期间，选择器显示待应用选项和加载指示；失败时恢�
 
 ### 强制更新策略
 
-打包读取 `.env.windows` 或 `.env.macos`：`DSH_DESKTOP_AUTO_UPDATE_ENV=test`（默认值）选择 `DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN`；`production` 选择 `DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN`。模板将两个源站留空；在 Git 忽略的目标 dotenv 文件中填写所选部署的源站。本地 macOS 未签名构建省略此策略，不读取这两个文件。其他模式在准备产物或签名前必须配置所选源站，包括 Windows 未签名和仅准备构建；未选环境的源站可不填。这些配置不会回退到父进程环境或另一部署环境。打包将选定策略与应用 ID 写入元数据；打包应用忽略运行时覆盖。
+打包读取 `.env.windows` 或 `.env.macos`：`DSH_DESKTOP_AUTO_UPDATE_ENV=test`（默认值）选择 `DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN`；`production` 选择 `DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN`。模板将两个源站留空；在 Git 忽略的目标 dotenv 文件中填写所选部署的源站。两个平台的未签名构建都省略此策略；不选择机器 preset 时也不读取这两个文件。签名构建和仅准备构建在准备产物或签名前必须配置所选源站；未选环境的源站可不填。这些配置不会回退到父进程环境或另一部署环境。打包将选定策略与应用 ID 写入元数据；打包应用忽略运行时覆盖。
 
 `DSH_DESKTOP_MANDATORY_UPDATE_CONFIG` JSON 提供测试登录源站，以及可选的轮询和下载页面选项；打包拒绝其中的 `origin` 和 `authentication`。页面白名单默认只包含所选服务源站；需要其他已批准下载页面源站时应显式配置。测试包选择 `feishu-test`，且必须在 `DSH_DESKTOP_MANDATORY_UPDATE_CONFIG` 中配置 `allowedAuthOrigins`；正式包选择 `anonymous`，并拒绝该字段。每个登录源站必须是没有凭据、路径、查询或片段的 HTTPS origin。登录窗口仅允许文档导航到所选策略源站和这些已配置源站。策略请求拒绝重定向；仅测试鉴权携带网关 Cookie。未打包开发模式则从此变量读取完整策略 JSON，并要求 `DSH_DESKTOP_APP_ID`；缺少 JSON 会禁用开发模式策略查询，仅匿名开发允许 HTTP `127.0.0.1`。用户发起常规检查时会并发触发策略检查，但不会等待或展示策略失败。只有已确认的强更决定可以关闭常规弹窗。测试环境鉴权会等待当前常规弹窗结束，取消或失败不会丢弃 updater 结果。
 
@@ -391,7 +405,7 @@ node apps/desktop/node_modules/pnpm/bin/pnpm.mjs --dir apps/desktop run test:upd
 
 - 发布签名、公证、更新托管和跨上一版本的已安装产物验证需要生产发布环境。
 - 依赖的生命周期脚本遵循 pnpm 的构建权限；Desktop 不提供单独的审批对话框。
-- 桌面壳与 CLI dsh 共享 `$DSH_HOME` 下的会话、设置、凭据、工作区和存储，但可执行包、插件激活和锁文件彼此隔离。
+- 桌面壳默认使用自己的 `~/.bob-work/harness`，因此只有两者使用同一个 `DSH_HOME` 时，CLI dsh 才能看到 Desktop 的会话；此时它们共享会话、设置、凭据、工作区和存储，但可执行包、插件激活和锁文件彼此隔离。
 - 在 Electron win32-arm64 宿主上，未打包启动现在可以成功，但载荷仍为 x64：`packages/skill/tool-workspace-dependencies/src/index.ts` 的架构校验会把载荷记录的架构与宿主 `process.arch` 比较，因此 `load_workspace_dependencies` 工具仍可能拒绝 primary runtime。
 
 仅向应用提供的 `dshOnboarding.hasApiKey()` preload 方法返回欢迎后端当前的 API Key 存在状态布尔值；原生登录与引导共用凭证发现逻辑，且只有受管理的应用主 frame 可以调用。

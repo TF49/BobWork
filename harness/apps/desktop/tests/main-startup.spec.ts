@@ -13,11 +13,23 @@ import { MANDATORY_IPC } from '../src/mandatory-update-ipc.ts'
 import { DesktopHostFatalError, DesktopHostUncleanExitError } from '../src/host-process.ts'
 import { en, zh } from '../src/locale.ts'
 import { DesktopUpdatePreparationError } from '../src/update-error.ts'
+import { RELEASE_PROMPT_CHOICES, type ReleasePromptChoice } from '../src/update-release-prompt.ts'
 import { writeCrashReport } from '../src/crash-report.ts'
 import { runOperationReportJob } from '../src/operation-report-job.ts'
 
 type InvokeEvent = { sender?: unknown; senderFrame: { url: string } }
 type InvokeHandler = (event: InvokeEvent, ...args: unknown[]) => unknown
+
+const bobWorkHome = vi.hoisted(() => ({
+  claimed: undefined as string | undefined,
+  importLegacyHome: vi.fn(async () => ({ status: 'absent' as const, copied: [] as string[] })),
+}))
+vi.mock('../src/bob-work-home-env.ts', () => ({ get claimedBobWorkHome() { return bobWorkHome.claimed } }))
+vi.mock('../src/bob-work-home.ts', () => ({ importLegacyHome: bobWorkHome.importLegacyHome }))
+const credentialKey = vi.hoisted(() => ({
+  load: vi.fn(async () => ({ key: new Uint8Array(32).fill(7), setAside: [] as string[] })),
+}))
+vi.mock('../src/credential-key.ts', () => ({ loadCredentialKey: credentialKey.load }))
 
 const fileDrag = vi.hoisted(() => ({ dispose: vi.fn<() => Promise<void>>(), install: vi.fn() }))
 vi.mock('../src/file-drag.ts', () => ({ installDesktopFileDrag: () => { fileDrag.install(); return fileDrag.dispose } }))
@@ -69,6 +81,8 @@ const harness = await vi.hoisted(async () => {
   let quitCompleted = deferred()
   let policyBlocked = deferred()
   let embeddedPolicy: unknown
+  let releaseRepository: string | undefined
+  const updateDialogOwners: unknown[] = []
   let closeWindowsOnQuit = false
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let platformDisposeDeferred: ReturnType<typeof deferred> | undefined
@@ -278,6 +292,9 @@ const harness = await vi.hoisted(async () => {
     get policyBlocked() { return policyBlocked },
     get embeddedPolicy() { return embeddedPolicy },
     set embeddedPolicy(value: unknown) { embeddedPolicy = value },
+    get releaseRepository() { return releaseRepository },
+    set releaseRepository(value: string | undefined) { releaseRepository = value },
+    updateDialogOwners,
     nextNavigation() { navigated = deferred(); return navigated.promise },
     nextHostStart() { hostStarted = deferred(); return hostStarted.promise },
     deferPlatformDispose() { platformDisposeDeferred = deferred(); return platformDisposeDeferred },
@@ -311,6 +328,8 @@ const harness = await vi.hoisted(async () => {
       navigated = deferred(); dialogShown = deferred(); quitCompleted = deferred()
       policyBlocked = deferred()
       embeddedPolicy = undefined
+      releaseRepository = undefined
+      updateDialogOwners.length = 0
       fileDrag.install.mockReset()
       fileDrag.dispose.mockReset().mockResolvedValue(undefined)
       platformDisposeDeferred = undefined
@@ -335,6 +354,7 @@ vi.mock('electron', () => ({
   dialog: harness.dialog,
   shell: { openExternal: harness.openExternal, showItemInFolder: harness.showItemInFolder },
   nativeTheme: harness.nativeTheme,
+  safeStorage: {},
   ipcMain: {
     on: harness.ipcOn,
     handle: (channel: string, handler: InvokeHandler) => {
@@ -362,7 +382,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:fs/promises')>()
   return { ...original, readFile: vi.fn((path: Parameters<typeof original.readFile>[0], encoding?: 'utf8') => {
     if (path === join('desktop-test-app', 'package.json')) {
-      return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy }))
+      return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy,
+        bobWorkReleaseRepository: harness.releaseRepository }))
     }
     return encoding === undefined ? original.readFile(path) : original.readFile(path, encoding)
   }) }
@@ -387,6 +408,7 @@ vi.mock('../src/update-dialog.ts', () => ({ DesktopUpdateDialog: class {
   get isOpen() { return harness.shellDialog.isOpen }
   input() { return { revision: 0, blocked: false } }
   show(owner: { options: { modal?: boolean } }, options: unknown) {
+    harness.updateDialogOwners.push(owner)
     return (owner.options.modal ? harness.dialog.showMessageBox(owner, options)
       : harness.dialog.showMessageBox(options)) as Promise<Electron.MessageBoxReturnValue>
   }
@@ -434,6 +456,17 @@ vi.mock('../src/update-coordinator.ts', () => ({ DesktopUpdateCoordinator: class
   readonly download = harness.updateDownload
   readonly install = harness.updateInstall
   readonly dispose = vi.fn()
+} }))
+// The coordinator above replaces checks, so the GitHub updater only maps a found version to its release.
+vi.mock('../src/updates/github/updater.ts', () => ({ GitHubReleaseUpdater: class {
+  readonly latestRelease = undefined
+  release(version: string) {
+    return { version, tag: `v${version}`, name: `Bob Work v${version}`, publishedAt: '2026-12-06T12:00:00Z',
+      pageUrl: `https://github.com/owner/app/releases/tag/v${version}`, notes: '## What\'s Changed\n* fix: repair signing in',
+      installer: { name: `BobWork-${version}-macos-arm64.dmg`, size: 1,
+        url: `https://github.com/owner/app/releases/download/v${version}/BobWork-${version}-macos-arm64.dmg` } }
+  }
+  async discard() {}
 } }))
 vi.mock('../src/platform-view.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../src/platform-view.ts')>(),
@@ -496,6 +529,8 @@ beforeEach(() => {
   harness.reset()
   const userData = mkdtempSync(join(tmpdir(), 'dsh-main-user-data-'))
   onTestFinished(() => { rmSync(userData, { recursive: true, force: true }) })
+  // A returning user: only the first-launch test removes the privacy acknowledgement.
+  writeFileSync(join(userData, 'privacy-notice-acknowledged'), '')
   harness.app.getPath.mockImplementation(name => name === 'userData' ? userData : join(userData, `desktop-test-${name}`))
   vi.mocked(writeCrashReport).mockResolvedValue(join(harness.app.getPath('logs'), 'crash-test.log'))
   harness.dialog.showMessageBox.mockImplementation((options: { title?: string }) => {
@@ -1209,6 +1244,42 @@ describe('desktop main startup', () => {
     }
   })
 
+  it('imports the legacy home before preparing the project only when Desktop chose the Bob Work home', async () => {
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    expect(bobWorkHome.importLegacyHome).not.toHaveBeenCalled()
+  })
+
+  it('starts after a failed legacy import, which the next launch retries', async () => {
+    bobWorkHome.claimed = join(tmpdir(), 'bob-work-home')
+    onTestFinished(() => { bobWorkHome.claimed = undefined })
+    bobWorkHome.importLegacyHome.mockRejectedValueOnce(new Error('disk full'))
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    expect(bobWorkHome.importLegacyHome).toHaveBeenCalledWith(expect.any(String), join(tmpdir(), 'bob-work-home'))
+  })
+
+  it('tells a new user what leaves the computer once the workspace opens and records the acknowledgement', async () => {
+    const marker = join(harness.app.getPath('userData'), 'privacy-notice-acknowledged')
+    rmSync(marker)
+    const titles: readonly string[] = [en.privacyNoticeTitle, zh.privacyNoticeTitle]
+    const notice = vi.fn<(options: MessageBoxOptions) => void>()
+    harness.dialog.showMessageBox.mockImplementation((options: MessageBoxOptions) => {
+      if (!titles.includes(options.message)) return Promise.resolve({ response: 1 })
+      notice(options)
+      return Promise.resolve({ response: 0 })
+    })
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    harness.hosts[0]!.ready.resolve()
+    await harness.navigated.promise
+    await vi.advanceTimersByTimeAsync(0)
+    expect(notice).toHaveBeenCalledOnce()
+    expect(existsSync(marker)).toBe(true)
+  })
+
   it.each(['darwin', 'win32', 'linux'] as const)('limits native titlebar styling to macOS on %s', async (platform) => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
     await import('../src/main.ts')
@@ -1556,7 +1627,9 @@ describe('desktop main startup', () => {
       attempt: { id: 'test-sign-in' as NonNullable<AccountView['attempt']>['id'], phase: 'succeeded' },
     }
     harness.publishAccount(signedIn)
-    await vi.waitFor(() => { expect(settingsItem()).toMatchObject({ label: en.settingsMenu, enabled: true, accelerator: expectedAccelerator }) })
+    await vi.waitFor(() => {
+      expect(settingsItem()).toMatchObject({ label: en.settingsMenu, enabled: true, accelerator: expectedAccelerator })
+    })
 
     mainWindow.minimized = true
     mainWindow.visible = false
@@ -2039,6 +2112,104 @@ describe('desktop main startup', () => {
     window.emit('show')
     await opened
     expect(harness.updateInstall).toHaveBeenCalledWith('1.0.1', 0)
+  })
+
+  describe('automatic GitHub release prompt', () => {
+    /** Answers every release prompt with `choice` and any other dialog with its second button. */
+    function answerReleasePrompts(choice: ReleasePromptChoice): void {
+      harness.dialog.showMessageBox.mockImplementation(async (...args: unknown[]) => {
+        const options = args.at(-1) as MessageBoxOptions
+        return { response: options.buttons?.includes(en.updateSkipVersion) === true ? RELEASE_PROMPT_CHOICES.indexOf(choice) : 1 }
+      })
+    }
+    const releasePrompts = (): MessageBoxOptions[] => harness.dialog.showMessageBox.mock.calls
+      .map(call => call.at(-1) as MessageBoxOptions).filter(options => options.buttons?.includes(en.updateSkipVersion) === true)
+    const publishAvailable = (version: string): void => {
+      harness.updateState = { phase: 'available', version }
+      harness.publishUpdate(harness.updateState)
+    }
+
+    it('offers a release found while signed out on the sign-in window, once per version', async () => {
+      harness.releaseRepository = 'owner/app'
+      answerReleasePrompts('later')
+      await import('../src/main.ts')
+      await harness.preparing.promise
+      harness.prepared.resolve()
+      await harness.hostStarted.promise
+      const host = harness.hosts[0]!
+      host.fetch.mockResolvedValueOnce(Response.json({ loggedIn: false, hasApiKey: false, writable: true, localePreference: null, themePreference: 'system' }))
+      host.ready.resolve()
+      await vi.waitFor(() => { expect(harness.windows).toHaveLength(2) })
+      const [mainWindow, welcome] = harness.windows
+      // The sign-in window hides the workspace window; the fake's hide() does not track visibility.
+      expect(mainWindow!.hide).toHaveBeenCalled()
+      mainWindow!.visible = false
+
+      publishAvailable('1.1.0')
+      await vi.waitFor(() => { expect(releasePrompts()).toHaveLength(1) })
+      expect(harness.updateDialogOwners.at(-1)).toBe(welcome)
+      expect(releasePrompts()[0]).toMatchObject({
+        message: 'New version available: 1.1.0',
+        detail: expect.stringContaining('Current version: 1.0.0') as string,
+        buttons: [en.updateDownloadInstaller, en.updateOpenReleasePage, en.updateSkipVersion],
+      })
+
+      publishAvailable('1.1.0')
+      mainWindow!.emit('focus')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(releasePrompts()).toHaveLength(1)
+      expect(harness.updateDownload).not.toHaveBeenCalled()
+      expect(harness.openExternal).not.toHaveBeenCalled()
+    })
+
+    it('waits until the workspace is visible again before offering a release', async () => {
+      harness.releaseRepository = 'owner/app'
+      answerReleasePrompts('later')
+      await readyWorkspace()
+      const window = harness.windows[0]!
+      window.visible = false
+      publishAvailable('1.1.0')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(releasePrompts()).toHaveLength(0)
+
+      window.visible = true
+      window.emit('focus')
+      await vi.waitFor(() => { expect(releasePrompts()).toHaveLength(1) })
+      expect(harness.updateDialogOwners.at(-1)).toBe(window)
+    })
+
+    it('stays silent about the skipped version and records a newly skipped one', async () => {
+      harness.releaseRepository = 'owner/app'
+      const directory = join(harness.app.getPath('userData'), 'desktop')
+      mkdirSync(directory, { recursive: true })
+      const skipFile = join(directory, 'update-skip.json')
+      writeFileSync(skipFile, JSON.stringify({ version: 1, skippedVersion: '1.1.0' }))
+      answerReleasePrompts('skip')
+      await readyWorkspace()
+
+      publishAvailable('1.1.0')
+      harness.windows[0]!.emit('focus')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(releasePrompts()).toHaveLength(0)
+      expect(await invoke(DESKTOP_IPC.updatesStatus, 'app')).toEqual({ phase: 'idle' })
+
+      publishAvailable('1.2.0')
+      await vi.waitFor(() => { expect(releasePrompts()).toHaveLength(1) })
+      await vi.waitFor(() => { expect(JSON.parse(readFileSync(skipFile, 'utf8'))).toEqual({ version: 1, skippedVersion: '1.2.0' }) })
+      expect(await invoke(DESKTOP_IPC.updatesStatus, 'app')).toEqual({ phase: 'idle' })
+      expect(harness.updateDownload).not.toHaveBeenCalled()
+    })
+
+    it('leaves an electron-updater release to the sidebar and the update menu', async () => {
+      answerReleasePrompts('later')
+      await readyWorkspace()
+      publishAvailable('1.1.0')
+      harness.windows[0]!.emit('focus')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(harness.dialog.showMessageBox).not.toHaveBeenCalled()
+      expect(harness.updateDownload).not.toHaveBeenCalled()
+      expect(await invoke(DESKTOP_IPC.updatesStatus, 'app')).toEqual({ phase: 'available', version: '1.1.0' })
+    })
   })
 
   it('waits for Platform view storage cleanup before an ordinary quit completes', async () => {
@@ -3158,6 +3329,8 @@ describe('desktop main startup', () => {
     expect(harness.hosts[0]!.options.environment).not.toBe(process.env)
     expect(harness.hosts[0]!.options.environment?.DSH_CLIENT_VERSION).toBe('1.2.3')
     expect(harness.hosts[0]!.options.environment?.DSH_TEST_LOGIN_SHELL).toBe('login')
+    expect(harness.hosts[0]!.options.credentialSealingKey).toEqual(new Uint8Array(32).fill(7))
+    expect(credentialKey.load).toHaveBeenCalledOnce()
     expect(console.warn).toHaveBeenCalledWith('desktop login shell: /account/shell failed (timeout)')
     expect(harness.analytics).toHaveBeenCalledExactlyOnceWith({ eventName: 'desktop_app_launch', timestamp: Date.now(), attributes: {} })
     expect(harness.hosts[0]!.start).toHaveBeenCalledExactlyOnceWith()

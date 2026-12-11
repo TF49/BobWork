@@ -50,6 +50,7 @@ base bundle 以 `bob-account` 挂载本服务，并读取两个环境变量：
 | `apiKeyEnv` | `BOB_API_KEY` | 模型路由读取 Key 所用的凭证引用。 |
 | `clientName`、`clientVersion` | `BobWork-Desktop`、`0.1.0` | 在站点请求的 `User-Agent` 中上报。 |
 | `captchaProofMaxBits` | `26` | 本客户端愿意计算的拼图工作量证明的最多前导零位数。每多一位，处理器时间翻倍；拼图要求更多时以 `unsupported` 失败。 |
+| `sessionCheckIntervalMs` | `300000` | 后台会话检查的间隔。检查时续期到期的会话，这样没有任务运行时也能发现会话过期。范围 10 秒到 1 小时。 |
 
 客户端通过 `ctx.remote.account` 调用本服务。跨越 Remote 命名空间的每个值都在 `/types` 入口中声明；密码、cookie、登录 token 和模型 Key 不会出现在其中。
 
@@ -73,7 +74,13 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 <a id="session"></a>
 ## 会话
 
-会话保存在 `bob-account/session` 凭证记录中：access token、其过期时间、会话 ID 和站点的 cookie。access token 在过期前 60 秒以及启动时通过 `POST /api/user/auth/refresh` 续期。续期是单飞的；续期 cookie 每次使用都会轮换，因此响应丢失的续期会重试 20 秒，之后会话才算过期。续期接口返回 HTTP 401 时在本地退出账号并发出 `deepseek-account/session-expired`，桌面应用随之回到欢迎窗口。
+会话保存在 `bob-account/session` 凭证记录中：access token、其过期时间、会话 ID 和站点的 cookie。access token 在过期前 60 秒以及启动时通过 `POST /api/user/auth/refresh` 续期。续期是单飞的；续期 cookie 每次使用都会轮换，因此响应丢失的续期会重试 20 秒，之后会话才算过期。续期接口返回 HTTP 401 时在本地退出账号并发出 `deepseek-account/session-expired`，桌面应用随之回到欢迎窗口。使用 Bob 路由的 Agent 不会被取消：它们的下一个模型步骤在 `agent/pre-step` 等待。同一用户重新登录后，被暂停的步骤继续；换了用户登录、退出登录或服务停止时，这些步骤被拒绝；等待期间取消的轮次立即结束。
+
+`getState()` 把用量链接到 `/usage-logs`、把充值链接到 `/wallet`，并设置 `openInBrowser`：站点网页会自行续期另一个会话，这会让本服务持有的会话失效，所以 Desktop 在系统浏览器中打开它们。
+
+`usageContext()` 和 `readUsage(path, query, signal)` 供 [`bob-usage`](../bob-usage/README.zh.md) 使用。前者提供站点 origin、模型 Key 的名称和 ID、币种、每美元的额度单位、人民币汇率和每个模型的单价，或者 `signed-out`、`unavailable`。后者用会话的 access token 向 `/api/log/self`、`/api/log/self/stat`、`/api/log/self/export`、`/api/data/self` 或 `/api/data/self/daily` 发送一个 GET 请求，返回 HTTP 状态、JSON 正文，对 `application/x-ndjson` 应答还返回其 JSON 行，并跳过无法解析的行；没有会话时返回 `signed-out`，站点没有应答时返回 `unavailable`。两者都不返回 token 或 cookie。
+
+`skillRequest(request, signal)` 用会话的 access token 为 [`bob-skills`](../bob-skills/README.zh.md) 发送请求。它读取 `/api/skills/catalog` 的技能库、`/api/skills/submissions/self` 的用户投稿或 `/api/skills/packages/<id>/<version>` 下的技能包，或者向 `/api/skills/submissions` 提交投稿表单。它返回 HTTP 状态和 JSON 正文。技能包按字节读取，最多读到调用方给出的上限；更长的包会被取消并返回 `too-large`。没有会话时返回 `signed-out`，站点没有应答时返回 `unavailable`。不符合上述格式的包路径在发出请求前就会抛错，本方法从不返回 token 或 cookie。
 
 `signOut()` 先通知站点（`POST /api/user/auth/logout`，超时 5 秒），然后无论站点是否应答，都移除本地会话、保存的 Key 和模型路由。它发布 `deepseek-account/signed-out`，并取消正在使用 Bob 路由的 Agent。Key 保留在站点上，本安装下次登录时复用。
 
@@ -95,11 +102,19 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 | `bob-gpt` | Bob API · GPT | OpenAI Responses | `<siteOrigin>/v1` |
 | `bob` | Bob API | OpenAI Chat Completions | `<siteOrigin>/v1` |
 
-`src/models.ts` 中的 `routeOf()` 根据站点的 `supported_endpoint_types` 和模型系列为每个模型选择路由。图片、音频、视频、embedding 和 rerank 模型不列入。上下文窗口取站点为该模型列出的 `context_length`，没有时取已安装的 pi-ai 中同 ID 的模型条目，再没有时取路由默认值：Claude 为 200,000 token，其他为 128,000。Claude 模型请求的回答长度取站点的 `max_output_tokens`，没有时取 pi-ai 条目的值，再没有时按 Claude 的代际取上限；其他路由请求 16,384 token，站点的 `max_output_tokens` 更小时取它。输入模态和推理档位取自 pi-ai 条目（如果存在）。Bob API 服务端从 models.dev 目录取这两个上限，目录中没有的模型不带这两个字段。
+每个路由都标记 `billing: 'account'`，因此 pi-ai 把这些路由上的余额不足报告为 `ACCOUNT_QUOTA`，从而弹出账号的充值提示。`src/models.ts` 中的 `routeOf()` 根据站点的 `supported_endpoint_types` 和模型系列为每个模型选择路由。图片、音频、视频、embedding 和 rerank 模型不列入。上下文窗口取站点为该模型列出的 `context_length`，没有时取已安装的 pi-ai 中同 ID 的模型条目，再没有时取路由默认值：Claude 为 200,000 token，其他为 128,000。Claude 模型请求的回答长度取站点的 `max_output_tokens`，没有时取 pi-ai 条目的值，再没有时按 Claude 的代际取上限；其他路由请求 16,384 token，站点的 `max_output_tokens` 更小时取它。输入模态和推理档位取自 pi-ai 条目（如果存在）。Bob API 服务端从 models.dev 目录取这两个上限，目录中没有的模型不带这两个字段。
 
-保存的默认模型不在列出的模型中时，`preferredModel()` 选择最新的 Claude Sonnet，其后按固定顺序选择其他系列。
+保存的默认模型不在列出的模型中时，`preferredModel()` 选择最新的 Claude Sonnet，其后按固定顺序选择其他系列。这一选择同时取消对已消失模型的固定。
 
-`getModelAccess()` 报告 `signed-out`、`preparing`、`ready`，或带有 `BobModelAccessReason` 原因的 `needs-attention`。就绪时还带有 Key 的 ID 和每个路由的模型 ID（`catalog`）。`retryModelAccess()` 重新执行准备。网络失败在 30 秒后重试，间隔翻倍直到 10 分钟。最近一次的模型列表缓存在 `bob-account/keys` 记录中，下次启动时路由立即可用。
+`setDefaultModel(choice)` 设置新对话开始时使用的模型。路由提供的 `{ provider, model }` 会在 [`agent-default-model`](../../core/agent-default-model/README.zh.md) 中固定为默认模型，此后在对话中选择其他模型不再替换它；模型不变时保留推理等级。传 `null` 取消固定，默认模型重新跟随上次在对话中选的模型。路由不提供的模型，或模型尚未就绪时调用，返回 `rejected`。修改后服务发出 `llm/models-updated`，让模型选择器读取新的默认模型。就绪时 `getModelAccess()` 以 `defaultModel: { provider, model, pinned }` 报告默认模型。
+
+`getModelAccess()` 报告 `signed-out`、`preparing`、`ready`，或带有 `BobModelAccessReason` 原因的 `needs-attention`。就绪时还带有 Key 的 ID 和每个路由的模型 ID（`catalog`）。`retryModelAccess()` 重新执行准备：从站点读取 Key 及其分组，重新列出该分组的模型，并重新读取价格而不使用缓存。网络失败在 30 秒后重试，间隔翻倍直到 10 分钟。最近一次的模型列表缓存在 `bob-account/keys` 记录中，下次启动时路由立即可用。
+
+每个列出的模型带有站点对该 Key 分组的价格：用会话读取，缓存 10 分钟。账号模型列表（`GET /api/user/self/models`）给出每个模型在每个可用分组里的美元价格；`auto` 分组的 Key 按模型的 `auto_group` 计价，没有分组的 Key 按列表的 `user_group` 计价，其他 Key 按自己的分组计价。站点不提供这个列表时改读 `GET /api/pricing`。此时分组取 Key 自己的分组；`auto` 分组的 Key 按站点 `auto_groups` 中第一个可调用该模型的分组计价，没有分组的 Key 按用户自己的分组计价。每百万 token 的输入价为 `model_ratio × 2 × group_ratio` 美元，输出价为输入价乘以 `completion_ratio`（为 0 时按 1 计）；按次计费的模型每次请求为 `model_price × group_ratio`。站点以人民币显示金额时，按站点自己的汇率换算，与余额相同。按表达式计费（`billing_mode: 'tiered_expr'`）的模型不带价格。价格读取失败时不带价格，其他不受影响。
+
+站点可以在 `GET /api/status` 的 `bob_work_api_nodes: [{ id, name, url }]` 中列出模型 API 的其他源。`src/nodes.ts` 的 `parseSiteNodes()` 最多保留 16 个节点，URL 必须是不含路径、查询、片段和用户信息的 HTTPS 源；重复的 id 和站点自己的源不保留。`listApiNodes()` 返回站点本身（id 为 `''`）和这些节点，并标出正在使用的一个。`selectApiNode(id)` 把选择保存到 `bob-account/api-node` 记录，并用该源重新注册路由；站点未列出的 id 会被拒绝。模型请求以及随之发送的 Key 只发往所选的源，登录和账号请求始终发往站点自己的源。站点不再列出所选节点时，模型请求回到站点。
+
+Bob 路由的请求以 `TRANSPORT`、`TIMEOUT` 或 `STREAM_CLOSED` 失败时计为一次连接失败。站点列出其他节点时，10 分钟内失败 3 次会在 `getModelAccess()` 中设置 `connectionTrouble`；选择节点会清零计数。`getModelAccess()` 还在 `providers` 中报告每个路由的提供方 id。
 
 <a id="choosing-another-key"></a>
 ## 选择其他 Key
@@ -119,7 +134,7 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 <a id="testing-against-a-local-site"></a>
 ## 对接本地站点测试
 
-`tests/fixtures/mock-bob-site.mjs` 是站点的本机回环替身：登录设置、带站点轨迹规则和工作量证明的滑块拼图、密码加密、二次验证、带 cookie 轮换的续期、带分组的 Key 管理、每个分组的模型列表（其中三个模型带上下文窗口和回答上限）、三种模型协议的流式响应，以及图片生成与修改。最新一条用户文本要求作图的 chat-completions 请求会得到一段按脚本进行的对话：调用 `generate_images`，然后把保存的文件显示为 Markdown 图片。包含“生图”的文本请求一张图片，包含“批量”或“3张”这类数量的文本请求最多四张的一批，包含“改图”“修改”或“换成”的文本请求修改该消息附上的图片，没有附图时修改对话中最近保存的一张图片。
+`tests/fixtures/mock-bob-site.mjs` 是站点的本机回环替身：登录设置、带站点轨迹规则和工作量证明的滑块拼图、密码加密、二次验证、带 cookie 轮换的续期、带分组的 Key 管理、每个分组的模型列表（其中三个模型带上下文窗口和回答上限）、三种模型协议的流式响应，以及图片生成与修改。每个模型应答都带 `X-Oneapi-Request-Id` 响应头，并按模型倍率和 Key 分组倍率记一条计费日志，请求日志、其合计、其 NDJSON 导出以及按小时和按天的用量接口读取这些日志。它还提供用 `tests/fixtures/mock-skill-key.json` 中的测试密钥签名、含三个技能的技能库，这些技能的技能包，以及保存在内存中的投稿。最新一条用户文本要求作图的 chat-completions 请求会得到一段按脚本进行的对话：调用 `generate_images`，然后把保存的文件显示为 Markdown 图片。包含“生图”的文本请求一张图片，包含“批量”或“3张”这类数量的文本请求最多四张的一批，包含“改图”“修改”或“换成”的文本请求修改该消息附上的图片，没有附图时修改对话中最近保存的一张图片。
 
 ```sh
 node packages/account/bob-account/tests/fixtures/mock-bob-site.mjs 8799
@@ -136,6 +151,14 @@ BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm r
 | `MOCK_SEED_KEYS=1` | 第一个测试账号起始就有若干不同分组的 Key、一个没有分组的 Key 和一个已停用的 Key。 |
 | `MOCK_SEED_AUTO_KEY=1` | 第一个测试账号起始就有一个 `auto` 分组的可用 Key，默认 Key 的选择会采用它。 |
 | `MOCK_IMAGE_FAILS=<n>` | 前 `n` 个图片生成请求返回 HTTP 503。 |
+| `MOCK_SEED_SESSION=<refresh>:<sid>[:<user>]` | 接受之前某次运行签发的会话，站点重启后已保存的桌面端登录仍然可用。用户默认为 `demo`。 |
+| `MOCK_NODE=1` | 在高一位的端口上同时提供模型接口，并在状态里列为节点 `Mock node B`。 |
+| `MOCK_CURRENCY=CNY` | 站点以人民币显示金额，汇率为 1 美元兑 7.3 元。 |
+| `MOCK_SEED_LOGS=<n>` | 第一个测试账号起始就有最近十天内的 `n` 条计费请求，其中一半使用 Bob Work 创建的 Key。 |
+| `MOCK_NO_EXPORT=1` | `GET /api/log/self/export` 返回 403，与管理员关闭导出的站点一致。 |
+| `MOCK_NO_DAILY=1` | `GET /api/data/self/daily` 返回 404，与没有该接口的站点一致。 |
+| `MOCK_NO_SELF_MODELS=1` | `GET /api/user/self/models` 返回 404，与没有账号模型列表的站点一致，价格改从 `GET /api/pricing` 计算。 |
+| `MOCK_SKILLS=off` | `GET /api/skills/catalog` 返回 404，模拟没有技能库的站点。 |
 
 <a id="model-experience"></a>
 ## 模型体验
@@ -150,11 +173,11 @@ BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm r
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- 会话和模型 Key 保存在 Harness 凭证文件（`$DSH_HOME/.credentials.yaml`）中，而不是操作系统的钥匙串。
+- 会话和模型 Key 保存在 Harness 凭证文件（`$DSH_HOME/.credentials.yaml`）中。Bob Work 桌面版用一把由操作系统钥匙串保护的密钥加密这个文件；以其他方式启动的 Harness 会以明文写入。
 - 站点请求不发送 `Accept-Language`，因此 `rejected` 消息以站点的默认语言返回。
-- `getBalance()` 从 `GET /api/user/self` 报告账号额度；尚未读取每日用量和请求日志。
+- `getBalance()` 从 `GET /api/user/self` 报告账号额度；请求日志和每日用量由 [`bob-usage`](../bob-usage/README.zh.md) 读取。
 - `getNotifications()` 始终返回 null；Bob API 不发布账号通知。
-- 本包没有针对服务本身的单元测试；`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过。
+- 本包没有针对服务本身的单元测试；`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明，`tests/expiry-hold.spec.ts` 覆盖会话过期期间暂停的步骤，`tests/pricing.spec.ts` 覆盖每个模型的价格，`tests/nodes.spec.ts` 覆盖站点列出的节点，`tests/http.spec.ts` 覆盖站点应答、NDJSON 行、`Retry-After` 和有字节上限的正文的读取；`bob-skills` 的 `tests/bob-skills.e2e.ts` 对接模拟站点验证技能请求。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过，价格通过桌面应用对接正式站点验证过。
 - `listKeys()` 读到 1000 个 Key 后停止，并报告 `truncated`。
 
 <a id="dev-note"></a>

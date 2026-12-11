@@ -2,13 +2,14 @@
 import { Big } from 'big.js'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Button, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { AccountDetails, AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { AccountDetails, AccountView, AccountWallet, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { PropsRuntime, PropsLocale, InjectFace, HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PlatformPage, PlatformPages } from './platform-pages.ts'
 import { formatBalance } from './formatBalance.ts'
 import { AccountAvatar } from './AccountAvatar.tsx'
 import type { AccountAvatarSnapshot } from './account-avatar.ts'
 import { authorizeUrlWithTheme } from './authorize-url.ts'
+import { BalanceAlertField } from './BalanceAlertField.tsx'
 import css from './AccountSection.module.css'
 
 /** Safe account snapshot shared by the settings page and launcher. */
@@ -17,6 +18,12 @@ export interface AccountSnapshot {
   view: AccountView | undefined
   /** Sanitized profile and balance query outcomes, absent while loading. */
   details: Partial<AccountDetails> | undefined
+  /** Epoch milliseconds of the latest balance read that succeeded; absent until one does. */
+  balanceCheckedAt?: number
+  /** Saved low-balance threshold; null when off, absent until the setting loads. */
+  balanceAlert?: number | null
+  /** Wallet whose balance fell below the threshold, while its one reminder is showing. */
+  lowBalance?: AccountWallet
   /** Shared picture load; absent until a profile supplies a picture or after sign-out. */
   avatar: AccountAvatarSnapshot | undefined
   /** Whether the state stream failed. */
@@ -62,6 +69,14 @@ export interface AccountSectionInjected {
   refreshAccount: () => Promise<void>
   /** Open or dismiss the login dialog. */
   showLogin: (visible: boolean) => void
+  /** Hide the low-balance reminder; the next one comes after the balance recovers and falls again. */
+  dismissLowBalance: () => void
+  /**
+   * Save the low-balance threshold.
+   * @param threshold - amount in the first wallet's currency, or null to turn the reminder off.
+   * @returns after the Host accepted the value; rejects when it did not.
+   */
+  setBalanceAlert: (threshold: number | null) => Promise<void>
   /** Claim dialog ownership for the onboarding step. */
   setOnboarding: (active: boolean) => void
   /** @returns after the login attempt is created. */
@@ -77,8 +92,10 @@ export interface AccountSectionInjected {
 export type AccountSectionProps =
   PropsRuntime<'settings.section'> & PropsLocale<'settings.account'> & InjectFace<AccountSectionInjected>
 /** @param props - localized actions, account subscription, and the shared Platform page channel. @returns account settings UI. */
-export function AccountSection({ t, useAccount, useTheme, start, cancel, openPlatformPage, avatarFailed }: AccountSectionProps) {
-  const { view: state, details, avatar, failed: streamFailed } = useAccount(value => value)
+export function AccountSection({
+  t, useAccount, useTheme, start, cancel, openPlatformPage, avatarFailed, setBalanceAlert,
+}: AccountSectionProps) {
+  const { view: state, details, avatar, failed: streamFailed, balanceAlert } = useAccount(value => value)
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
   // The shared host owns the native view; this page holds only its own request,
   // and only while it is the latest owner.
@@ -157,6 +174,7 @@ export function AccountSection({ t, useAccount, useTheme, start, cancel, openPla
           <div className={css.identityCopy}>
             <span className={css.name}>{signedIn ? profile?.name ?? t('signedIn') : t('signedOut')}</span>
             <span className={css.status} role="status">{status}</span>
+            {signedIn && typeof profile?.group === 'string' && <span className={css.status}>{t('accountGroup', { group: profile.group })}</span>}
           </div>
         </div>
         {signedIn && <a className={css.accountInfo} href={new URL('/', state.links.usageUrl).href} target="_blank" rel="noopener noreferrer">
@@ -207,6 +225,10 @@ export function AccountSection({ t, useAccount, useTheme, start, cancel, openPla
               onClick={(event) => { if (openPlatformPage !== undefined && signedIn) { event.preventDefault(); showPage(openPlatformPage, 'top-up') } }}>{t('topUp')}</a>
           </div>
         </div>
+        {signedIn && balanceAlert !== undefined && <>
+          <div className={css.divider} />
+          <BalanceAlertField value={balanceAlert} symbol={wallets?.[0]?.currency === 'CNY' ? '¥' : '$'} save={setBalanceAlert} t={t} />
+        </>}
       </div>
     </section>
   )

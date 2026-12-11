@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Benachrichtigungen",
+    "description": "Zeigt Systembenachrichtigungen, wenn eine lange Aufgabe endet oder eine geplante Aufgabe fehlschlägt, sendet Ergebnisse geplanter Aufgaben an WeCom-, Feishu- oder DingTalk-Gruppen und stoppt laufende Aufgaben aus DingTalk."
+  }
+}

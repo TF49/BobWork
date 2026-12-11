@@ -120,8 +120,14 @@ export interface BobResponse {
   readonly status: number
   /** Parsed JSON body, or undefined when the body was empty or not JSON. */
   readonly body: unknown
+  /** Each JSON line of a newline-delimited JSON body (`application/x-ndjson`), in order; lines that are not JSON are left out. */
+  readonly lines?: readonly unknown[]
   /** `Retry-After` in seconds, when the site sent a usable one. */
   readonly retryAfterSeconds?: number
+  /** The body's bytes, for a request that set {@link BobRequestOptions.maxBytes} and got at most that many. */
+  readonly bytes?: Uint8Array
+  /** Set when a request with {@link BobRequestOptions.maxBytes} got a longer body; the rest was not read. */
+  readonly tooLarge?: true
 }
 
 /**
@@ -169,6 +175,8 @@ export interface BobRequestOptions {
   readonly signal: AbortSignal
   /** Client name sent as `User-Agent`. */
   readonly userAgent: string
+  /** Read the body as bytes, at most this many, instead of as JSON. */
+  readonly maxBytes?: number
 }
 
 /**
@@ -192,13 +200,19 @@ export async function bobRequest(origin: string, method: 'GET' | 'POST' | 'PATCH
   if (options.body !== undefined && !form) headers['content-type'] = 'application/json'
   let response: Response
   let text: string
+  let bytes: Uint8Array | 'too-large' | undefined
   try {
     response = await fetch(url, {
       method, headers, redirect: 'error', signal: options.signal,
       ...options.body === undefined ? {} : { body: form ? options.body as FormData : JSON.stringify(options.body) },
     })
     options.jar?.store(response.headers.getSetCookie())
-    text = await response.text()
+    if (options.maxBytes !== undefined && response.ok) {
+      bytes = await bounded(response, options.maxBytes)
+      text = ''
+    } else {
+      text = await response.text()
+    }
   } catch (error) {
     throw new BobTransportError(!neverSent(error), { cause: error })
   }
@@ -209,11 +223,54 @@ export async function bobRequest(origin: string, method: 'GET' | 'POST' | 'PATCH
     // A proxy or rate limiter may answer with HTML or plain text; the status then carries the outcome.
     body = undefined
   }
+  const lines = response.headers.get('content-type')?.includes('ndjson') === true ? jsonLines(text) : undefined
   const retryAfter = Number(response.headers.get('retry-after'))
   return {
     status: response.status, body,
+    ...lines === undefined ? {} : { lines },
     ...Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: Math.ceil(retryAfter) } : {},
+    ...bytes === 'too-large' ? { tooLarge: true } : bytes === undefined ? {} : { bytes },
   }
+}
+
+/** Read a body of at most `limit` bytes; a longer one is cancelled after the first byte past the limit. */
+async function bounded(response: Response, limit: number): Promise<Uint8Array | 'too-large'> {
+  const declared = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > limit) {
+    await response.body?.cancel()
+    return 'too-large'
+  }
+  const chunks: Uint8Array[] = []
+  let size = 0
+  const reader = response.body?.getReader()
+  for (let read = await reader?.read(); read !== undefined && !read.done; read = await reader?.read()) {
+    size += read.value.byteLength
+    if (size > limit) {
+      await reader?.cancel()
+      return 'too-large'
+    }
+    chunks.push(read.value)
+  }
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return bytes
+}
+
+function jsonLines(text: string): unknown[] {
+  const lines: unknown[] = []
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') continue
+    try {
+      lines.push(JSON.parse(line))
+    } catch (_notJson) {
+      // A line cut short by a lost connection is not a log; the missing summary line tells the caller.
+    }
+  }
+  return lines
 }
 
 /**

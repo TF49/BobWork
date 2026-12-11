@@ -74,7 +74,8 @@
     "big.js": "^7.0.1",
     "@deepseek-ai/dsh-client-product-analytics": "workspace:*",
     "@deepseek-ai/dsh-client-ui-responsive": "workspace:*",
-    "@deepseek-ai/dsh-bob-account": "workspace:*"
+    "@deepseek-ai/dsh-bob-account": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-model-selection": "workspace:*"
   },
   "files": [
     "locale/*.json",

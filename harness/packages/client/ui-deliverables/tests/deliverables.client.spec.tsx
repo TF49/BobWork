@@ -8,7 +8,6 @@ import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-c
  * SlotRegistry.
  */
 import { renderFileActions } from './file-actions.tsx'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { Context } from '@deepseek-ai/cordis'
 import { cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -30,6 +29,7 @@ import { Deliverables, DeliverablesTail, selectDeliverables, type DeliverablesIn
 import type { ReviewInjected } from '../src/client/ReviewTab.tsx'
 import { ChangesDiffStore } from '../src/client/changes-diff.ts'
 import { ChangesSummaryStore } from '../src/client/changes-summary.ts'
+import { ChangesRestoreController } from '../src/client/changes-restore.ts'
 import { changesSummaryUrl, type ChangesSummary } from '../src/changes.ts'
 import { PresentedOpenController } from '../src/client/present-open.ts'
 import {
@@ -75,7 +75,9 @@ const standardProps: GlobalStandardProps & Omit<SessionStandardProps, 'sessionId
   },
 }
 
-function openProps(controller = new PresentedOpenController(), summaries = new ChangesSummaryStore()) {
+function openProps(
+  controller = new PresentedOpenController(), summaries = new ChangesSummaryStore(), restores = new ChangesRestoreController(),
+) {
   controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
   const diffs = new ChangesDiffStore()
   const sessions: SessionListState = { ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }
@@ -88,7 +90,9 @@ function openProps(controller = new PresentedOpenController(), summaries = new C
     renderSlot: renderFileActions,
     useChangesDiff: <T,>(select: (state: ReturnType<typeof diffs.state.getSnapshot>) => T): T => select(diffs.state.getSnapshot()),
     loadChangesDiff: vi.fn((...args: Parameters<ChangesDiffStore['load']>) => diffs.load(...args)),
-    useShowCodeDiff: <T,>(select: (value: boolean) => T): T => select(true),
+    useChangesRestore: <T,>(select: (state: ReturnType<typeof restores.state.getSnapshot>) => T): T => select(restores.state.getSnapshot()),
+    restoreChanges: vi.fn((...args: Parameters<ChangesRestoreController['restore']>) => restores.restore(...args)),
+    dismissChangesRestore: vi.fn((...args: Parameters<ChangesRestoreController['dismiss']>) => { restores.dismiss(...args) }),
     useSessions: <T,>(select: (state: SessionListState) => T): T => select(sessions),
     reloadPresentedHost: vi.fn(() => controller.loadHost()),
     useChangesSummary: <T,>(select: (state: ReturnType<typeof summaries.state.getSnapshot>) => T): T =>
@@ -640,17 +644,33 @@ describe('ChangedFiles card', () => {
     expect(view.queryByRole('list')).toBeNull()
   })
 
-  it('hides changed files and avoids summary reads when developer tools are off', () => {
-    const props = openProps(new PresentedOpenController(), servedStore())
-    const base = { ...props, matched: { changes, presented: [] }, openFile: vi.fn(), sessionId: brandString<SessionId>('child-session'), t: makeTranslate(en) }
-    const off = { useShowCodeDiff: <T,>(select: (enabled: boolean) => T): T => select(false) }
-    const view = render(<Deliverables {...base} {...off} />)
-    expect(view.container.querySelector('[data-changed-files]')).toBeNull()
-    expect(props.loadChangesSummary).not.toHaveBeenCalled()
-    view.rerender(<Deliverables {...base} />)
-    expect(view.container.querySelector('[data-changed-files]')).not.toBeNull()
-    view.rerender(<Deliverables {...base} {...off} />)
-    expect(view.container.querySelector('[data-changed-files]')).toBeNull()
+  it('restores the turn from its card, asking before it overwrites later changes', async () => {
+    const restores = new ChangesRestoreController()
+    const fetcher = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(Response.json({ status: 'conflict', conflicts: [{ display: 'src/a.ts', reason: 'changed' }] }))
+      .mockResolvedValueOnce(Response.json({ status: 'restored', restored: ['src/a.ts'], removed: [], unavailable: [], omitted: 0 }))
+    vi.stubGlobal('fetch', fetcher)
+    const props = openProps(new PresentedOpenController(), servedStore(), restores)
+    const draw = () => <Deliverables {...props} matched={{ changes, presented: [] }} openFile={() => {}} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(en)} />
+    const view = render(draw())
+    fireEvent.click(view.getByRole('button', { name: en['changes.restore'] }))
+    fireEvent.click(view.getByRole('button', { name: en['changes.restoreRun'] }))
+    await vi.waitFor(() => { expect(restores.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 5)]).toMatchObject({ status: 'conflict' }) })
+    view.rerender(draw())
+    expect(view.getByText('src/a.ts')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: en['changes.restoreForce'] }))
+    expect(props.restoreChanges).toHaveBeenLastCalledWith('child-session', 5, true)
+    await vi.waitFor(() => { expect(restores.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 5)]).toMatchObject({ status: 'restored' }) })
+    view.rerender(draw())
+    expect(view.getByText(makeTranslate(en)('changes.restoreDone', { count: 1 }))).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: en['changes.restoreDismiss'] }))
+    expect(props.dismissChangesRestore).toHaveBeenCalledWith('child-session', 5)
+    view.rerender(draw())
+    expect(view.getByRole('button', { name: en['changes.restore'] })).toBeTruthy()
+    expect(fetcher.mock.calls.map(call => call[0])).toEqual([
+      'api/changes.restore?sessionId=child-session&seq=5&force=0', 'api/changes.restore?sessionId=child-session&seq=5&force=1',
+    ])
+    await restores.dispose()
   })
 
   it('reads the announced summary once and renders nothing while it loads, when it is gone, or when it lists no file', async () => {
@@ -759,7 +779,8 @@ describe('ChangedFiles card', () => {
     expect(props.openChangesReview).toHaveBeenLastCalledWith({ sessionId: 'child-session', seq: 5, turn: 1 }, 4)
     const collapse = within(card).getByRole('button', { name: 'Collapse changed files' })
     expect(collapse.getAttribute('aria-expanded')).toBe('true')
-    expect(card.lastElementChild).toBe(collapse)
+    expect(collapse.nextElementSibling).toBe(card.querySelector('[data-changes-restore]'))
+    expect(card.lastElementChild).toBe(card.querySelector('[data-changes-restore]'))
     fireEvent.click(collapse)
     expect(within(card).getAllByRole('listitem')).toHaveLength(4)
   })
@@ -905,7 +926,8 @@ describe('plugin registration', () => {
       session,
     } as never)
     ctx.provide('remote.session', session as never)
-    ctx.provide('configForms', { developerTools: { enabled: createSnapshotStore(true) }, get: () => stubConfigForm().scope } as never)
+    // The locale plugin reads its settings scope through this.
+    ctx.provide('configForms', { get: () => stubConfigForm().scope } as never)
     await ctx.plugin({ inject: localeInject, apply: applyLocale }).await()
 
     const fiber = ctx.plugin({ inject: [...inject], apply })
@@ -977,6 +999,14 @@ describe('plugin registration', () => {
     expect(face.hooks.presentedOpen.getSnapshot()['api/present.open?sessionId=child-session&seq=2&index=0']).toBeUndefined()
     await face.openChanged(brandString<SessionId>('child-session'), 5, 0)
     expect(face.hooks.presentedOpen.getSnapshot()['api/changes.open?sessionId=child-session&seq=5&index=0']).toBeUndefined()
+    fetcher.mockResolvedValueOnce(Response.json({ status: 'busy' }))
+    await face.restoreChanges(brandString<SessionId>('child-session'), 5, false)
+    expect(fetcher).toHaveBeenLastCalledWith('api/changes.restore?sessionId=child-session&seq=5&force=0', { method: 'POST', signal: expect.any(AbortSignal) as AbortSignal })
+    expect(face.hooks.changesRestore.getSnapshot()['api/changes.summary?sessionId=child-session&seq=5']).toEqual({ status: 'busy' })
+    face.dismissChangesRestore(brandString<SessionId>('child-session'), 5)
+    expect(face.hooks.changesRestore.getSnapshot()['api/changes.summary?sessionId=child-session&seq=5']).toBeUndefined()
+    fetcher.mockResolvedValueOnce(Response.json({ status: 'busy' }))
+    await face.restoreChanges(brandString<SessionId>('child-session'), 5, false)
     face.openChangesReview({ sessionId: brandString<SessionId>('child-session'), seq: 5, turn: 3 }, 1)
     expect(openResource).toHaveBeenCalledWith('dsh-resource://changes-review/session/child-session/5/3', { params: { index: 1 } })
     expect((registered as { title(address: string): string }).title('dsh-resource://changes-review/session/child-session/5/3')).toBe('Review · turn 3')
@@ -1000,6 +1030,7 @@ describe('plugin registration', () => {
     expect(tabFace.hooks.presentedOpen.getSnapshot()['api/changes.open?sessionId=child-session&seq=5&index=1']).toBeUndefined()
     ctx.emit('connection/reset')
     expect(tabFace.hooks.changesDiff.getSnapshot()).toEqual({})
+    expect(face.hooks.changesRestore.getSnapshot()).toEqual({})
     // A turn that produced nothing yields no vocabulary at all.
     expect(service?.forClosing(tailOwner(undefined, 2), brandString<SessionId>('viewed-session'))).toBeUndefined()
 

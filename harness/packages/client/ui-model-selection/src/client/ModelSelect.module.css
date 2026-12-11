@@ -309,6 +309,15 @@
   white-space: nowrap;
 }
 
+.modelDetail {
+  overflow: hidden;
+  color: var(--dsw-alias-label-dimmed);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .badgedName {
   display: inline-flex;
   align-items: center;

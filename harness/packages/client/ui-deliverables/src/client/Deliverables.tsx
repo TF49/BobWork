@@ -8,6 +8,7 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { PresentedOpenController } from './present-open.ts'
 import type { ChangesDiffStore } from './changes-diff.ts'
 import type { ChangesSummaryStore } from './changes-summary.ts'
+import type { ChangesRestoreController } from './changes-restore.ts'
 import { ChangedFiles } from './ChangedFiles.tsx'
 import { changesForClosing, presentedForClosing, type ChangesTurnData, type PresentedPath } from './turn-deliverables.ts'
 import type { NS } from './locales.ts'
@@ -24,7 +25,7 @@ const COLLAPSED_PRESENTED_COUNT = 4
 export interface DeliverablesInjected {
   hooks: {
     changesDiff: ObservableSnapshot<ReturnType<ChangesDiffStore['state']['getSnapshot']>>
-    showCodeDiff: ObservableSnapshot<boolean>
+    changesRestore: ObservableSnapshot<ReturnType<ChangesRestoreController['state']['getSnapshot']>>
     presentedOpen: ObservableSnapshot<ReturnType<PresentedOpenController['state']['getSnapshot']>>
     presentedHost: ObservableSnapshot<ReturnType<PresentedOpenController['host']['getSnapshot']>>
     changesSummary: ObservableSnapshot<ReturnType<ChangesSummaryStore['state']['getSnapshot']>>
@@ -32,6 +33,8 @@ export interface DeliverablesInjected {
   reloadPresentedHost: PresentedOpenController['loadHost']
   loadChangesDiff: ChangesDiffStore['load']
   loadChangesSummary: ChangesSummaryStore['load']
+  restoreChanges: ChangesRestoreController['restore']
+  dismissChangesRestore: ChangesRestoreController['dismiss']
   openPresented: PresentedOpenController['open']
   openChanged: PresentedOpenController['openChanged']
   /** Open one turn's review in the right Sidebar on the file at an index. */
@@ -68,18 +71,19 @@ export function DeliverablesTail(props: PropsRuntime<'conversation.chat.turnTail
  */
 export function Deliverables({
   matched, openFile, useContextMenu, t, sessionId, useSessions, openPresented, openChangesReview, usePresentedOpen, usePresentedHost,
-  useChangesDiff, loadChangesDiff, useChangesSummary, reloadPresentedHost, loadChangesSummary, useShowCodeDiff, renderSlot,
+  useChangesDiff, loadChangesDiff, useChangesSummary, reloadPresentedHost, loadChangesSummary, useChangesRestore, restoreChanges,
+  dismissChangesRestore, renderSlot,
 }: Pick<TurnTailOwnerProps, 'openFile'> & {
   matched: DeliverablesMatch
 } & PropsLocale<typeof NS> & Pick<SessionStandardProps, 'sessionId'> & Pick<GlobalStandardProps, 'useSessions' | 'useContextMenu'> & InjectFace<DeliverablesInjected> & PropsRenderSlots<'deliverables.file.actions'>) {
   const { getTriggerProps } = useContextMenu()
   const [expanded, setExpanded] = useState(false)
-  const showCodeDiff = useShowCodeDiff(value => value)
   const cwd = useSessions(state => selectSessionDirectory(state, sessionId))
   const states = usePresentedOpen(value => value)
   const host = usePresentedHost(value => value)
-  const announced = showCodeDiff ? matched.changes : null
+  const announced = matched.changes
   const summary = useChangesSummary(value => announced === null ? undefined : value[changesSummaryUrl(sessionId, announced.seq)])
+  const restoreState = useChangesRestore(value => announced === null ? undefined : value[changesSummaryUrl(sessionId, announced.seq)])
   useEffect(() => {
     if (announced !== null && summary === undefined) void loadChangesSummary(sessionId, announced.seq)
   }, [announced, summary, sessionId, loadChangesSummary])
@@ -96,7 +100,9 @@ export function Deliverables({
   return <>
     {changes !== null && <ChangedFiles changes={changes} t={t}
       sessionId={sessionId} useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff}
-      openReview={(index) => { openChangesReview({ sessionId, seq: changes.seq, turn: changes.turn }, index) }} />}
+      openReview={(index) => { openChangesReview({ sessionId, seq: changes.seq, turn: changes.turn }, index) }}
+      restoreState={restoreState} restore={(force) => { void restoreChanges(sessionId, changes.seq, force) }}
+      dismissRestore={() => { dismissChangesRestore(sessionId, changes.seq) }} />}
     {matched.presented.length > 0 && <div
       className={css.root}
       data-after-changes={changes !== null || undefined}

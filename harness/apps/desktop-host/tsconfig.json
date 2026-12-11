@@ -11,6 +11,7 @@
     { "path": "../../packages/host/authentication-desktop" },
     { "path": "../../vendor/cordis" },
     { "path": "../../packages/core/agent" },
+    { "path": "../../packages/account/bob-notify/tsconfig.host.json" },
     { "path": "../../packages/api/workspace-files/tsconfig.host.json" },
     { "path": "../../packages/jobs/jobs" },
     { "path": "../../packages/schedule/schedule" },
@@ -53,6 +54,9 @@
     },
     {
       "path": "../../packages/util/brand"
+    },
+    {
+      "path": "../../packages/web/web-search-local"
     }
   ]
 }

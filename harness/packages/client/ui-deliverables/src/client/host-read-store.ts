@@ -1,8 +1,8 @@
 /**
- * Fetch-once cache of Host-served records keyed by their authenticated URL:
- * one read per URL while a state stands, cleared on connection replacement,
- * cancelled on disposal. Each store decides what a response means and which
- * states a later request reads again.
+ * Fetch-once cache of Host-served records keyed by their authenticated URL or
+ * a caller-chosen key: one request per key while a state stands, cleared on
+ * connection replacement, cancelled on disposal. Each store decides what a
+ * response means and which states a later request replaces.
  */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 
@@ -38,15 +38,17 @@ export class HostReadStore<T> {
   constructor(private readonly policy: HostReadPolicy<T>) {}
 
   /**
-   * Read one URL unless a state the policy keeps already stands for it.
+   * Request one URL unless a state the policy keeps already stands for its key.
    * @param url - the record's authenticated URL.
+   * @param options - `key` publishes the state under another key than the URL; `method` defaults to GET.
    * @returns after the state is published.
    */
-  protected async loadUrl(url: string): Promise<void> {
-    const current = this.state.getSnapshot()[url]
+  protected async loadUrl(url: string, options: { key?: string; method?: 'POST' } = {}): Promise<void> {
+    const { key = url, method } = options
+    const current = this.state.getSnapshot()[key]
     if (this.lifetime.signal.aborted || (current !== undefined && !this.policy.retryable(current))) return
-    this.state.update((state) => { state[url] = this.policy.loading })
-    const task = this.read(url, AbortSignal.any([this.lifetime.signal, this.generation.signal]))
+    this.state.update((state) => { state[key] = this.policy.loading })
+    const task = this.read(url, key, method, AbortSignal.any([this.lifetime.signal, this.generation.signal]))
     this.pending.add(task)
     try {
       await task
@@ -68,14 +70,14 @@ export class HostReadStore<T> {
     await Promise.all(this.pending)
   }
 
-  private async read(url: string, signal: AbortSignal): Promise<void> {
+  private async read(url: string, key: string, method: 'POST' | undefined, signal: AbortSignal): Promise<void> {
     let next: T
     try {
-      next = await this.policy.decode(await fetch(url, { signal }))
+      next = await this.policy.decode(await fetch(url, method === undefined ? { signal } : { method, signal }))
     } catch {
-      // A transport failure publishes the policy's failed state until the connection is replaced and the store reset.
+      // A transport failure publishes the policy's failed state, which stands until the policy retries it or the store is reset.
       next = this.policy.failed
     }
-    if (!signal.aborted) this.state.update((state) => { state[url] = next })
+    if (!signal.aborted) this.state.update((state) => { state[key] = next })
   }
 }

@@ -1,0 +1,46 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/account/bob-skills/README.md
+/:
+  en: 32556f70f3e4b598
+  zh: 152554538e8a66f0
+/deepseek-ai-dsh-bob-skills:
+  en: aada980668f29b11
+  zh: 4b1f3bfb59e323bd
+/deepseek-ai-dsh-bob-skills/summary:
+  en: f9e316ff9cdcdb82
+  zh: b9c89d059156153f
+/deepseek-ai-dsh-bob-skills/table-of-contents:
+  en: 86c8e81e473b1dab
+  zh: 94f2b591fdbf4c55
+/deepseek-ai-dsh-bob-skills/use-this-package:
+  en: d4161adad894a116
+  zh: e7633d62af8de239
+/deepseek-ai-dsh-bob-skills/the-catalog:
+  en: fbdc86783df40b03
+  zh: a860c2b0ee764c85
+/deepseek-ai-dsh-bob-skills/installs-updates-and-removal:
+  en: 5de1a4f9120ee35a
+  zh: 8dd1e751c2c43ea6
+/deepseek-ai-dsh-bob-skills/saving-a-task-as-a-skill:
+  en: 21d49e46e1011939
+  zh: dfe90e82f69d337a
+/deepseek-ai-dsh-bob-skills/submissions:
+  en: 4f86730fa829015d
+  zh: 0a01025ca70aa3c7
+/deepseek-ai-dsh-bob-skills/the-skills-panel:
+  en: b07c9ec86d14e589
+  zh: 2dfbb38dc3e3685b
+/deepseek-ai-dsh-bob-skills/model-experience:
+  en: 9aaa2c95ab6f834f
+  zh: 3af66fac23d09094
+/deepseek-ai-dsh-bob-skills/model-experience/kv-cache-effect:
+  en: 3f83c994b3ccd4eb
+  zh: 2a63788d7f159415
+/deepseek-ai-dsh-bob-skills/known-limitations-and-deferred-work:
+  en: a24d9c437c271e35
+  zh: 7887fada1153811b
+/deepseek-ai-dsh-bob-skills/known-limitations-and-deferred-work/dev-note:
+  en: 9c7846da8c781b72
+  zh: a371fb27388eda8f

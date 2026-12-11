@@ -4,7 +4,7 @@ import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app } from 'electron'
 import { recordUpdateCleanupFailure } from '../../update-cleanup-log.ts'
-import type { AppUpdater } from 'electron-updater'
+import type { DesktopUpdater } from '../updater.ts'
 
 /**
  * Revoke the library's pending target and await macOS's local feed server closure.
@@ -13,7 +13,7 @@ import type { AppUpdater } from 'electron-updater'
  * @param updater - Settled updater owned by the Desktop coordinator.
  * @returns After old in-memory targets and the local feed server are retired; residual files only produce durable warnings.
  */
-export async function discardDesktopUpdate(updater: AppUpdater): Promise<void> {
+export async function discardDesktopUpdate(updater: DesktopUpdater): Promise<void> {
   // The dependency omits these private fields from its public integration declarations.
   const internal = updater as object as {
     updateInfoAndProvider: unknown

@@ -8,8 +8,13 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@deepseek-ai/dsh-bob-acceptance` | yes | Delivery acceptance for Bob Work: after a turn delivers files, a separate model checks them against the request and the conversation shows its findings |
 | `@deepseek-ai/dsh-bob-account` | yes | Sign in to Bob API with a password, keep the session, and prepare the model key and model routes |
 | `@deepseek-ai/dsh-bob-image` | yes | Image generation through the Bob API model key: the image-generation skill and the generate_image tool |
+| `@deepseek-ai/dsh-bob-memory` | yes | Long-term memory for each project: memory files on this computer, memory tools, the memory index in each request, and a Memory section in the Session panel |
+| `@deepseek-ai/dsh-bob-notify` | yes | Bob Work notifications: system notifications for long tasks and failed scheduled tasks, WeCom, Feishu, and DingTalk group robot messages, and stopping tasks from a DingTalk robot |
+| `@deepseek-ai/dsh-bob-skills` | yes | Bob Work skills: the catalog of bundled and signed online skills with install, update and removal, saving a task as a skill, and submitting a skill to the Bob API catalog |
+| `@deepseek-ai/dsh-bob-usage` | yes | Bob API usage: the account's request log, daily usage and CSV export, the cost of each task, and spending caps checked before each model step |
 | `@deepseek-ai/dsh-deepseek-account` | yes | Sign in to DeepSeek and manage account credentials and notifications |
 | `@deepseek-ai/dsh-deepseek-auth` | no | DeepSeek request authentication (ctx.deepseekAuth): choose between the API key and the account sign-in for one DeepSeek API request and release its headers |
 
@@ -128,7 +133,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-settings-session-log` | no | General settings control for Session-log upload with DeepSeek API requests |
 | `@deepseek-ai/dsh-client-ui-settings-shell` | no | Settings page of the shell executor on the dsh web client's Plugins page: the command timeout and the per-stream output cap of the shell namespace |
 | `@deepseek-ai/dsh-client-ui-settings-subagent` | no | Settings page of Subagent delegation on the dsh web client's Plugins page: recursion depth, parallel capacity, the default Subagent model, and the models agents may choose for subagents |
-| `@deepseek-ai/dsh-client-ui-settings-web-search` | no | Settings page for web search and fetch on the dsh web client's Plugins page: the Search and Fetch provider menus, the DeepSeek Search API result count, DeepSeek Search and Fetch API billing, and legacy Messages search settings |
+| `@deepseek-ai/dsh-client-ui-settings-web-search` | no | Settings page for web search and fetch on the dsh web client's Plugins page: the web search switch, the Search and Fetch provider menus, local search engines, the DeepSeek Search API result count, DeepSeek Search and Fetch API billing, and legacy Messages search settings |
 | `@deepseek-ai/dsh-client-ui-shortcuts` | no | Keyboard shortcut reference, recording, and local preference editing |
 | `@deepseek-ai/dsh-client-ui-sidebar` | no | Sidebar plugin: session multi-level tree, search, grouping, state dots |
 | `@deepseek-ai/dsh-client-ui-sidebar-browser` | no | Sandboxed Web browser tabs for the right Sidebar |
@@ -590,6 +595,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-web-deepseek-api` | yes | DeepSeek Search and Fetch API providers for the DeepSeek Harness web capability seam (ctx.web) |
 | `@deepseek-ai/dsh-web-fetch-http` | yes | Anonymous HTTP(S) fetch provider for the DeepSeek Harness web capability seam (ctx.web) |
 | `@deepseek-ai/dsh-web-search-deepseek` | yes | DeepSeek-backed search provider (native web_search via the Anthropic-compatible API) for the DeepSeek Harness web capability seam (ctx.web) |
+| `@deepseek-ai/dsh-web-search-local` | yes | Search provider for the DeepSeek Harness web capability seam (ctx.web) that reads search engines' result pages from this computer |
 
 ## workflow
 

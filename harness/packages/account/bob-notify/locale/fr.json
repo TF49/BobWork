@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Notifications",
+    "description": "Affiche des notifications système quand une longue tâche se termine ou qu'une tâche planifiée échoue, envoie les résultats des tâches planifiées à des groupes WeCom, Feishu ou DingTalk et arrête les tâches en cours depuis DingTalk."
+  }
+}

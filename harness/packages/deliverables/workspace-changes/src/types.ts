@@ -21,7 +21,7 @@ export interface WorkspaceChangedFile {
   oversized?: true
 }
 
-/** Files changed during one top-level turn, kept on the Host until its Session is disposed. */
+/** Files changed during one top-level turn, kept on the Host while its Session lives or, with a `storeRoot`, until pruned. */
 export interface WorkspaceChangesSummary {
   /** The turn whose file changes this summary describes. */
   turn: number
@@ -75,25 +75,70 @@ export type WorkspaceFileDiff =
   /** A side larger than the plugin's `maxFileBytes`; no lines are served. */
   | { kind: 'oversized'; path: string; display: string }
 
-/** Serves the summaries and file comparisons the recorder keeps for live Sessions. */
+/** Why one listed file stands in the way of a restoration that was not forced. */
+export interface WorkspaceRestoreConflict {
+  /** The file's `display` path. */
+  display: string
+  /**
+   * `changed` when the file no longer holds what the last restored turn left there, so restoring would discard a
+   * later change; `unverifiable` when that turn's content was not stored, so the current content cannot be checked.
+   */
+  reason: 'changed' | 'unverifiable'
+}
+
+/** The outcome of restoring the files one turn and every later turn changed to their content before that turn. */
+export type WorkspaceRestoreResult =
+  /** Every restorable file now holds its content from before the turn. */
+  | {
+    status: 'restored'
+    /** Display paths written back with their earlier content. */
+    restored: string[]
+    /** Display paths that did not exist before the turn and were removed. */
+    removed: string[]
+    /** Display paths whose earlier content was too large to store, left as they are. */
+    unavailable: string[]
+    /** Changed files the summaries omitted beyond their file cap, which cannot be restored. */
+    omitted: number
+  }
+  /** Nothing was written: these files changed after the turns or cannot be checked; repeat with `force` to restore anyway. */
+  | { status: 'conflict'; conflicts: WorkspaceRestoreConflict[] }
+  /** Nothing was written: the Session is running a turn. */
+  | { status: 'busy' }
+
+/**
+ * Serves the summaries and file comparisons the recorder keeps, and restores the files they list. Without a
+ * `storeRoot` they live while their Session does; with one they are read back from it after disposal and restarts.
+ */
 export interface WorkspaceChanges {
   /**
    * The summary announced by one `workspace/changes` event.
    * @param sessionId - the Session that appended the event.
    * @param seq - the event's sequence number.
-   * @returns the summary, or undefined once its Session was disposed or when this Host never recorded it.
+   * @returns the summary, or undefined when it is no longer kept or this Host never recorded it.
    */
-  summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined
+  summary(sessionId: SessionId, seq: number): Promise<WorkspaceChangesSummary | undefined>
   /**
    * Compare one listed file's contents at turn start and turn end.
    * @param sessionId - the Session that appended the event.
    * @param seq - the event's sequence number.
    * @param index - the file's index in the summary's `files`.
    * @param signal - cancels the reads.
-   * @returns the comparison, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
-   * @throws when a snapshot read fails for a live Session.
+   * @returns the comparison, or undefined when the summary is no longer kept, this Host never recorded it, or no file has that index.
+   * @throws when a snapshot read fails.
    */
   diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
+  /**
+   * Restore every file the announced turn and the Session's later turns changed to its content from before that
+   * turn. A file the turns created is removed, through the system trash when the Host provides one. Unless `force`
+   * is set, nothing is written while any file differs from what the last of those turns left there.
+   * @param sessionId - the Session that appended the event.
+   * @param seq - the announcing event's sequence number.
+   * @param options - `force` restores over files that changed afterwards.
+   * @param signal - cancels the reads before anything is written.
+   * @returns the outcome, or undefined when the summary is no longer kept or this Host never recorded it.
+   * @throws when reading a stored side or writing a file fails; files written before the failure stay restored.
+   */
+  restore(sessionId: SessionId, seq: number, options: { force: boolean }, signal: AbortSignal): Promise<WorkspaceRestoreResult | undefined>
 }
 
 declare module '@deepseek-ai/dsh-session/types' {
@@ -101,7 +146,7 @@ declare module '@deepseek-ai/dsh-session/types' {
     /**
      * A completed top-level turn's changed files were summarized; the summary itself stays on the
      * Host and is served by `workspaceChanges.summary` for the event's sequence while the Session
-     * lives. The latest event for one turn replaces earlier ones.
+     * lives or, with a `storeRoot`, until pruned. The latest event for one turn replaces earlier ones.
      */
     'workspace/changes': { turn: number }
   }

@@ -34,7 +34,7 @@ async function setup(diffBasisMaxBytes = 1024) {
     if (!info) throw new Error('Expected file')
     return info.version
   }
-  return { fs, root, file, bytes, version }
+  return { ctx, fs, root, file, bytes, version }
 }
 
 describe('patchText', () => {
@@ -105,6 +105,21 @@ describe('deleteFile', () => {
     fs.internals.removeFile = async () => { throw Object.assign(new Error('injected removal failure'), { code }) }
     await expect(fs.deleteFile(target)).rejects.toMatchObject({ code: code === 'EIO' ? 'FS_IO_ERROR' : 'FS_PERMISSION_DENIED' })
     expect(await bytes('a')).toBe('old')
+  })
+
+  it('moves the file into the platform trash when the Host provides one, and maps a refused move', async () => {
+    const { ctx, fs, file, bytes, root } = await setup()
+    const trashed: string[] = []
+    const trash = vi.fn(async (path: string) => { trashed.push(path); await rm(path) })
+    ctx.provide('fsTrash', { trash })
+    const target = await file('a', 'old')
+    expect(await fs.deleteFile(target)).toEqual({ before: 'old' })
+    expect(trashed).toEqual([target.targetKey])
+    await expect(bytes('a')).rejects.toMatchObject({ code: 'ENOENT' })
+    trash.mockRejectedValueOnce(Object.assign(new Error('trash refused'), { code: 'EPERM' }))
+    const kept = await file('b', 'kept')
+    await expect(fs.deleteFile(kept)).rejects.toMatchObject({ code: 'FS_PERMISSION_DENIED' })
+    expect(await readFile(join(root, 'b'), 'utf8')).toBe('kept')
   })
 })
 

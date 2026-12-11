@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Utilisation",
+    "description": "Affiche le journal des requêtes et l’utilisation quotidienne du compte Bob API et les exporte en CSV, indique le coût de chaque tâche et demande s’il faut continuer quand la limite par tâche ou quotidienne est atteinte."
+  }
+}

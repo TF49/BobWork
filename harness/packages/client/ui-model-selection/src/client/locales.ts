@@ -33,6 +33,10 @@ export const zh = {
   'search.empty': '没有匹配的模型。',
   'empty.models': '暂无可用模型',
   'empty.efforts': '当前模型未提供推理等级。',
+  'detail.priceTokens': '输入 {input} · 输出 {output} / 百万 tokens',
+  'detail.priceRequest': '{price} / 次',
+  'detail.context': '{tokens} 上下文',
+  'detail.images': '支持图片',
 } satisfies Record<string, string>
 
 /** The model namespace key union. */
@@ -63,6 +67,10 @@ export const en = {
   'search.empty': 'No matching models.',
   'empty.models': 'No models available.',
   'empty.efforts': 'This model provides no reasoning effort levels.',
+  'detail.priceTokens': 'In {input} · Out {output} per 1M tokens',
+  'detail.priceRequest': '{price} per request',
+  'detail.context': '{tokens} context',
+  'detail.images': 'Images',
 } satisfies Record<ModelKey, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -90,6 +98,10 @@ export const ja = {
   'search.empty': '一致するモデルがありません。',
   'empty.models': '利用可能なモデルがありません。',
   'empty.efforts': 'このモデルには推論強度の設定がありません。',
+  'detail.priceTokens': '入力 {input} · 出力 {output} / 100万トークン',
+  'detail.priceRequest': '{price} / 回',
+  'detail.context': 'コンテキスト {tokens}',
+  'detail.images': '画像対応',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -117,6 +129,10 @@ export const es = {
   'search.empty': 'No hay modelos coincidentes.',
   'empty.models': 'No hay modelos disponibles.',
   'empty.efforts': 'Este modelo no proporciona niveles de esfuerzo de razonamiento.',
+  'detail.priceTokens': 'Entrada {input} · Salida {output} por 1M tokens',
+  'detail.priceRequest': '{price} por solicitud',
+  'detail.context': 'Contexto de {tokens}',
+  'detail.images': 'Imágenes',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -144,6 +160,10 @@ export const fr = {
   'search.empty': 'Aucun modèle correspondant.',
   'empty.models': 'Aucun modèle disponible.',
   'empty.efforts': 'Ce modèle ne fournit aucun niveau d’effort de raisonnement.',
+  'detail.priceTokens': 'Entrée {input} · Sortie {output} par 1M de tokens',
+  'detail.priceRequest': '{price} par requête',
+  'detail.context': 'Contexte de {tokens}',
+  'detail.images': 'Images',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -171,6 +191,10 @@ export const de = {
   'search.empty': 'Keine passenden Modelle.',
   'empty.models': 'Keine Modelle verfügbar.',
   'empty.efforts': 'Dieses Modell liefert keine Argumentationsaufwandsstufen.',
+  'detail.priceTokens': 'Eingabe {input} · Ausgabe {output} pro 1 Mio. Tokens',
+  'detail.priceRequest': '{price} pro Anfrage',
+  'detail.context': '{tokens} Kontext',
+  'detail.images': 'Bilder',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -198,6 +222,10 @@ export const ru = {
   'search.empty': 'Нет подходящих моделей.',
   'empty.models': 'Нет доступных моделей.',
   'empty.efforts': 'Эта модель не обеспечивает обоснования уровней усилий.',
+  'detail.priceTokens': 'Ввод {input} · Вывод {output} за 1 млн токенов',
+  'detail.priceRequest': '{price} за запрос',
+  'detail.context': 'Контекст {tokens}',
+  'detail.images': 'Изображения',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -225,4 +253,8 @@ export const pt = {
   'search.empty': 'Não há modelos correspondentes.',
   'empty.models': 'Nenhum modelo disponível.',
   'empty.efforts': 'Este modelo não fornece níveis de esforço de raciocínio.',
+  'detail.priceTokens': 'Entrada {input} · Saída {output} por 1M de tokens',
+  'detail.priceRequest': '{price} por solicitação',
+  'detail.context': 'Contexto de {tokens}',
+  'detail.images': 'Imagens',
 } satisfies Record<keyof typeof en, string>

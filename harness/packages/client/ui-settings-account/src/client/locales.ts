@@ -1,13 +1,15 @@
 /** Account settings copy, owned by the account feature. */
 import { onboardingZh, onboardingEn, onboardingJa, onboardingEs, onboardingFr, onboardingDe, onboardingRu, onboardingPt } from './locales/onboarding.ts'
 import { modelKeysZh, modelKeysEn, modelKeysJa, modelKeysEs, modelKeysFr, modelKeysDe, modelKeysRu, modelKeysPt } from './locales/model-keys.ts'
+import { balanceZh, balanceEn, balanceJa, balanceEs, balanceFr, balanceDe, balanceRu, balancePt } from './locales/balance.ts'
 
 /** English account dictionary. */
 export const en = {
   modelSignInRequired: 'Model unavailable. Please sign in and try again.',
-  sessionExpired: 'You have signed out of your account, please log in again.',
+  sessionExpired: 'Your sign-in has expired. Running tasks are paused and continue after you sign in again with the same account.',
   ...onboardingEn,
   ...modelKeysEn,
+  ...balanceEn,
   close: 'Close', addApiKey: 'Add API Key', retry: 'Sign in again',
   loginTitle: 'Get started', loginDescription: 'Sign in to your Bob API account or add an API Key to get started. Your projects and files are stored locally.',
   browserTitle: 'Waiting for sign in', browserPrompt: 'Page did not open automatically? ', copyLink: 'Copy sign-in link', copiedLink: 'Link copied', copyFailed: 'Copy failed',
@@ -41,9 +43,10 @@ export type AccountKey = keyof typeof en
 /** Chinese account settings copy. */
 export const zh: Record<AccountKey, string> = {
   modelSignInRequired: '当前模型暂不可用，请登录后再试',
-  sessionExpired: '登录信息已失效，请重新登录',
+  sessionExpired: '登录已过期。正在运行的任务已暂停，用同一账号重新登录后会继续。',
   ...onboardingZh,
   ...modelKeysZh,
+  ...balanceZh,
   close: '关闭', addApiKey: '添加 API Key', retry: '重新登录',
   loginTitle: '开始使用', loginDescription: '登录 Bob API 账号，或添加 API Key，即可开始使用。你的项目和文件保存在本地。',
   browserTitle: '等待登录', browserPrompt: '没有自动打开新页面？', copyLink: '复制登录链接', copiedLink: '链接已复制', copyFailed: '复制失败',
@@ -77,8 +80,9 @@ export const zh: Record<AccountKey, string> = {
 export const ja = {
   ...onboardingJa,
   ...modelKeysJa,
+  ...balanceJa,
   'modelSignInRequired': 'モデルを利用できません。ログインしてから再試行してください。',
-  'sessionExpired': 'アカウントからログアウトしました。もう一度ログインしてください。',
+  'sessionExpired': 'ログインの有効期限が切れました。実行中のタスクは一時停止し、同じアカウントで再度ログインすると再開します。',
   'close': '閉じる',
   'addApiKey': 'API Key を追加',
   'retry': '再ログイン',
@@ -135,9 +139,10 @@ export const ja = {
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
   modelSignInRequired: 'Modelo no disponible. Por favor inicia sesión y vuelve a intentarlo.',
-  sessionExpired: 'Has cerrado sesión en tu cuenta, inicia sesión nuevamente.',
+  sessionExpired: 'Tu sesión ha caducado. Las tareas en curso están en pausa y continúan cuando vuelvas a iniciar sesión con la misma cuenta.',
   ...onboardingEs,
   ...modelKeysEs,
+  ...balanceEs,
   close: 'Cerrar', addApiKey: 'Agregar clave API', retry: 'Iniciar sesión nuevamente',
   loginTitle: 'empezar', loginDescription: 'Inicie sesión en su cuenta Bob API o agregue una clave API para comenzar. Sus proyectos y archivos se almacenan localmente.',
   browserTitle: 'Esperando iniciar sesión', browserPrompt: '¿La página no se abrió automáticamente? ', copyLink: 'Copiar enlace de inicio de sesión', copiedLink: 'Enlace copiado', copyFailed: 'Copia fallida',
@@ -170,9 +175,10 @@ export const es = {
 /** French dictionary, checked against the English keys. */
 export const fr = {
   modelSignInRequired: 'Modèle indisponible. Veuillez vous connecter et réessayer.',
-  sessionExpired: 'Vous vous êtes déconnecté de votre compte, veuillez vous reconnecter.',
+  sessionExpired: 'Votre session a expiré. Les tâches en cours sont en pause et reprennent lorsque vous vous reconnectez avec le même compte.',
   ...onboardingFr,
   ...modelKeysFr,
+  ...balanceFr,
   close: 'Fermer', addApiKey: 'Ajouter une clé API', retry: 'Connectez-vous à nouveau',
   loginTitle: 'Commencez', loginDescription: 'Connectez-vous à votre compte Bob API ou ajoutez une clé API pour commencer. Vos projets et fichiers sont stockés localement.',
   browserTitle: 'En attente de connexion', browserPrompt: "La page ne s'est pas ouverte automatiquement ? ", copyLink: 'Copier le lien de connexion', copiedLink: 'Lien copié', copyFailed: 'Échec de la copie',
@@ -205,9 +211,10 @@ export const fr = {
 /** German dictionary, checked against the English keys. */
 export const de = {
   modelSignInRequired: 'Modell nicht verfügbar. Bitte melden Sie sich an und versuchen Sie es erneut.',
-  sessionExpired: 'Sie haben sich von Ihrem Konto abgemeldet. Bitte melden Sie sich erneut an.',
+  sessionExpired: 'Ihre Anmeldung ist abgelaufen. Laufende Aufgaben sind pausiert und werden fortgesetzt, sobald Sie sich mit demselben Konto erneut anmelden.',
   ...onboardingDe,
   ...modelKeysDe,
+  ...balanceDe,
   close: 'Schließen', addApiKey: 'Fügen Sie den API-Schlüssel hinzu', retry: 'Melden Sie sich erneut an',
   loginTitle: 'Fangen Sie an', loginDescription: 'Melden Sie sich bei Ihrem Bob API-Konto an oder fügen Sie einen API-Schlüssel hinzu, um loszulegen. Ihre Projekte und Dateien werden lokal gespeichert.',
   browserTitle: 'Warten auf die Anmeldung', browserPrompt: 'Seite wurde nicht automatisch geöffnet? ', copyLink: 'Anmeldelink kopieren', copiedLink: 'Link kopiert', copyFailed: 'Das Kopieren ist fehlgeschlagen',
@@ -240,9 +247,10 @@ export const de = {
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   modelSignInRequired: 'Модель недоступна. Пожалуйста, войдите в систему и повторите попытку.',
-  sessionExpired: 'Вы вышли из своей учетной записи, пожалуйста, войдите снова.',
+  sessionExpired: 'Срок входа истёк. Выполняемые задачи приостановлены и продолжатся, когда вы снова войдёте с той же учётной записью.',
   ...onboardingRu,
   ...modelKeysRu,
+  ...balanceRu,
   close: 'Закрыть', addApiKey: 'Добавить ключ API', retry: 'Войдите снова',
   loginTitle: 'Начать', loginDescription: 'Войдите в свою учетную запись Bob API или добавьте ключ API, чтобы начать. Ваши проекты и файлы хранятся локально.',
   browserTitle: 'Ожидание входа в систему', browserPrompt: 'Страница не открылась автоматически? ', copyLink: 'Скопировать ссылку для входа', copiedLink: 'Ссылка скопирована', copyFailed: 'Не удалось скопировать',
@@ -275,9 +283,10 @@ export const ru = {
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
   modelSignInRequired: 'Modelo indisponível. Faça login e tente novamente.',
-  sessionExpired: 'Você saiu da sua conta, faça login novamente.',
+  sessionExpired: 'Seu login expirou. As tarefas em andamento estão pausadas e continuam quando você entrar novamente com a mesma conta.',
   ...onboardingPt,
   ...modelKeysPt,
+  ...balancePt,
   close: 'Fechar', addApiKey: 'Adicionar chave API', retry: 'Faça login novamente',
   loginTitle: 'Comece', loginDescription: 'Faça login em sua conta Bob API ou adicione uma chave API para começar. Seus projetos e arquivos são armazenados localmente.',
   browserTitle: 'Aguardando login', browserPrompt: 'A página não abriu automaticamente? ', copyLink: 'Copiar link de login', copiedLink: 'Link copiado', copyFailed: 'Falha na cópia',

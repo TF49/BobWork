@@ -2,7 +2,10 @@
  * A local stand-in for the Bob API site, for developing and testing the account plugin without a real account.
  * It implements the desktop sign-in contract (status, slider puzzle, encrypted password login, second step,
  * session renewal and sign-out), key management, the model listing, three model protocols that answer with
- * a fixed sentence, and image generation with a scripted conversation that calls it.
+ * a fixed sentence, and image generation with a scripted conversation that calls it. Each model answer carries an
+ * `X-Oneapi-Request-Id` header and adds a billed log, which the usage endpoints (request log, its sum and NDJSON
+ * export, hourly and daily usage) read. The skill catalog lists three skills signed with the test key in
+ * `mock-skill-key.json`, serves their packages, and takes submissions, which stay pending.
  *
  * Usage: node mock-bob-site.mjs [port]            (default 8799, loopback only)
  * Point a development build at it with
@@ -12,12 +15,15 @@
  *   demo / bob-work-test          signs in directly
  *   demo2fa / bob-work-test       asks for the second step; the code is 246810
  */
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { constants, createHash, generateKeyPairSync, privateDecrypt, randomBytes, randomInt } from 'node:crypto'
+import { constants, createHash, createPrivateKey, generateKeyPairSync, privateDecrypt, randomBytes, randomInt, sign } from 'node:crypto'
 import { crc32, deflateSync } from 'node:zlib'
 
 const port = Number(process.argv[2] ?? 8799)
 const origin = `http://127.0.0.1:${port}`
+/** MOCK_NODE=1 also serves the model API one port up, listed in the status as a node. */
+const nodePort = process.env.MOCK_NODE === '1' ? port + 1 : undefined
 const PASSWORD = 'bob-work-test'
 const SECOND_STEP_CODE = '246810'
 const USERS = { demo: { id: 101, twoFactor: false }, demo2fa: { id: 102, twoFactor: true } }
@@ -34,6 +40,15 @@ const MODELS = [
 ]
 /** Generation requests still to fail with HTTP 503; MOCK_IMAGE_FAILS sets how many of the first ones do. */
 let imageFailures = Number(process.env.MOCK_IMAGE_FAILS ?? 0)
+/** Model-square ratios: $2 per million input tokens per model ratio, output at the completion ratio. */
+const PRICING = [
+  { model_name: 'claude-sonnet-4-5', quota_type: 0, model_ratio: 1.5, completion_ratio: 5 },
+  { model_name: 'claude-opus-4-1', quota_type: 0, model_ratio: 7.5, completion_ratio: 5 },
+  { model_name: 'gpt-5', quota_type: 0, model_ratio: 0.625, completion_ratio: 8 },
+  { model_name: 'deepseek-chat', quota_type: 0, model_ratio: 0.135, completion_ratio: 4 },
+  { model_name: 'glm-4.6', quota_type: 0, model_ratio: 0.3, completion_ratio: 4 },
+  { model_name: 'gpt-image-1', quota_type: 1, model_price: 0.04 },
+]
 const MASTER = { width: 300, height: 180 }
 const TILE = { width: 50, height: 50 }
 /** Zero bits required of a dragged answer's proof of work; a keyboard answer needs four more. MOCK_POW_BITS overrides it. */
@@ -57,6 +72,11 @@ const GROUP_MODELS = {
   domestic: ['deepseek-chat', 'glm-4.6'],
 }
 const GROUPS = Object.keys(GROUP_MODELS)
+const GROUP_RATIO = { default: 1, claude: 1.2, gpt: 1, domestic: 0.5 }
+const QUOTA_PER_UNIT = 500_000
+/** Billed requests, newest last: { id, user, created_at, type, token_name, model_name, quota, prompt_tokens, completion_tokens, use_time, request_id }. */
+const logs = []
+let nextLogId = 1
 let nextKeyId = 1
 // MOCK_SEED_KEYS=1 gives the first account keys it made on the site itself, each in another group.
 if (process.env.MOCK_SEED_KEYS === '1') {
@@ -69,9 +89,88 @@ if (process.env.MOCK_SEED_KEYS === '1') {
 if (process.env.MOCK_SEED_AUTO_KEY === '1') {
   apiKeys.push({ id: nextKeyId++, user: 'demo', name: '我的默认 Key', key: randomBytes(24).toString('hex'), status: 1, expired_time: -1, unlimited_quota: true, remain_quota: 0, group: 'auto' })
 }
+// MOCK_SEED_SESSION=<refresh cookie>:<session id>[:<username>] accepts a session an earlier run issued, so a desktop
+// sign-in stored against that run keeps working after this site restarts.
+if (process.env.MOCK_SEED_SESSION !== undefined && process.env.MOCK_SEED_SESSION !== '') {
+  const [refresh, sid, username = 'demo'] = process.env.MOCK_SEED_SESSION.split(':')
+  if (refresh === undefined || sid === undefined || !(username in USERS)) throw new Error('MOCK_SEED_SESSION must be <refresh>:<sid>[:<username>]')
+  sessions.set(refresh, { sid, username })
+}
 
 const random = (bytes = 24) => randomBytes(bytes).toString('hex')
 const now = () => Math.floor(Date.now() / 1000)
+
+// MOCK_SEED_LOGS=<n> adds n billed requests of demo over the last ten days, half of them with the key Bob Work creates.
+for (let index = 0; index < Number(process.env.MOCK_SEED_LOGS ?? 0); index++) {
+  const name = index % 2 === 0 ? 'Bob Work' : '我的默认 Key'
+  const model = ['deepseek-chat', 'glm-4.6', 'claude-sonnet-4-5', 'gpt-5'][index % 4]
+  bill({ user: 'demo', name, group: 'default' }, model, 1_000 + index * 37, 200 + index * 11, now() - Math.floor((index * 86_400 * 10) / Math.max(1, Number(process.env.MOCK_SEED_LOGS))))
+}
+logs.sort((left, right) => left.created_at - right.created_at)
+
+// Skills: each package is a zip of stored entries; the catalog is the manifest text and its Ed25519 signature.
+const SKILL_KEY = JSON.parse(readFileSync(new URL('./mock-skill-key.json', import.meta.url), 'utf8'))
+const skillSigner = createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(SKILL_KEY.seed, 'base64')]), format: 'der', type: 'pkcs8' })
+
+function zip(files) {
+  const locals = []
+  const centrals = []
+  let offset = 0
+  for (const [name, content] of Object.entries(files)) {
+    const data = Buffer.from(content)
+    const path = Buffer.from(name)
+    const sum = crc32(data)
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x0800, 6)
+    local.writeUInt32LE(sum, 14); local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(path.length, 26)
+    const central = Buffer.alloc(46)
+    central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(0x0800, 8)
+    central.writeUInt32LE(sum, 16); central.writeUInt32LE(data.length, 20); central.writeUInt32LE(data.length, 24); central.writeUInt16LE(path.length, 28)
+    central.writeUInt32LE(offset, 42)
+    locals.push(local, path, data)
+    centrals.push(central, path)
+    offset += 30 + path.length + data.length
+  }
+  const directory = Buffer.concat(centrals)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(Object.keys(files).length, 8); end.writeUInt16LE(Object.keys(files).length, 10)
+  end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16)
+  return Buffer.concat([...locals, directory, end])
+}
+
+const SKILL_RELEASES = [
+  {
+    id: 'bob-data-cleaner', title: '表格数据清洗', summary: '找出表格里的重复、缺失和格式不一致，给出清洗后的版本。', category: '数据', tags: ['表格', 'Excel', '数据清洗'], version: '1.1.0',
+    files: {
+      'SKILL.md': '---\nname: bob-data-cleaner\ndescription: 清洗表格数据：去重、补缺、统一格式。当用户给出 CSV 或 Excel 并说「清洗一下」「去重」「整理这个表」时使用。\n---\n\n# 表格数据清洗\n\n1. 先运行 `scripts/clean.py <文件>` 统计重复行和空值。\n2. 列出问题，说明每类问题的处理方式。\n3. 输出清洗后的文件，并附上改动摘要。\n',
+      'scripts/clean.py': '#!/usr/bin/env python3\nimport csv, sys\nrows = list(csv.reader(open(sys.argv[1], encoding="utf-8")))\nprint(f"rows={len(rows)} duplicates={len(rows) - len(set(map(tuple, rows)))}")\n',
+    },
+  },
+  {
+    id: 'bob-ppt-outline', title: 'PPT 大纲', summary: '把一个主题或一份材料整理成可以直接做幻灯片的大纲。', category: '办公', tags: ['PPT', '汇报', '大纲'], version: '1.0.0',
+    files: {
+      'SKILL.md': '---\nname: bob-ppt-outline\ndescription: 把主题或材料整理成幻灯片大纲。当用户说「做个 PPT」「列一下汇报大纲」「这份材料怎么讲」时使用。\n---\n\n# PPT 大纲\n\n按 `references/structure.md` 的结构，每页给出标题、三到五个要点和建议的配图。\n',
+      'references/structure.md': '# 结构\n\n封面、背景、问题、方案、计划、总结。\n',
+    },
+  },
+  {
+    id: 'bob-weekly-report', title: '周报 / 日报整理', summary: '把零散的工作记录整理成一份条理清楚的周报或日报。', category: '办公', tags: ['周报', '日报', '工作汇报'], version: '1.1.0',
+    files: {
+      'SKILL.md': '---\nname: bob-weekly-report\ndescription: 把零散的工作记录整理成一份周报或日报。当用户说「写周报」「写日报」「整理本周工作」时使用。\n---\n\n# 周报 / 日报整理\n\n按「本周完成、进行中、下周计划、需要支持」四部分整理，每条一句话，带上数字。\n',
+    },
+  },
+].map((release) => {
+  const data = zip(release.files)
+  return { ...release, data, sha256: createHash('sha256').update(data).digest('hex') }
+})
+const skillManifest = JSON.stringify({
+  version: 1, issued_at: Math.floor(Date.now() / 1000),
+  skills: SKILL_RELEASES.map(({ id, title, summary, category, tags, version, sha256, data }) => ({
+    id, title, summary, category, tags, version, sha256, size: data.length, url: `/api/skills/packages/${id}/${version}`,
+  })),
+})
+const skillSignature = sign(null, Buffer.from(skillManifest), skillSigner).toString('base64')
+const skillSubmissions = [] // { id, user, ...view }
 
 function cookies(request) {
   const jar = {}
@@ -134,6 +233,49 @@ function modelKey(request) {
   const header = request.headers.authorization ?? request.headers['x-api-key'] ?? ''
   const value = header.startsWith('Bearer ') ? header.slice(7) : header
   return apiKeys.find(key => `sk-${key.key}` === value && key.status === 1)
+}
+
+/**
+ * Bill one model request the way the site does and log it: tokens at the model's ratio and the key group's ratio, or
+ * a fixed price per request.
+ * @returns the response header that carries the log's request id.
+ */
+function bill(key, model, promptTokens, completionTokens, at = now()) {
+  const price = PRICING.find(entry => entry.model_name === model)
+  const group = GROUP_RATIO[key.group] ?? 1
+  const quota = price === undefined ? 0 : price.quota_type === 1
+    ? Math.round(price.model_price * QUOTA_PER_UNIT * group)
+    : Math.round((promptTokens + completionTokens * price.completion_ratio) * price.model_ratio * group)
+  const requestId = `${new Date(at * 1000).toISOString().replace(/\D/gu, '').slice(0, 14)}${random(4)}`
+  logs.push({
+    id: nextLogId++, user: key.user, created_at: at, type: 2, token_name: key.name, model_name: model, quota,
+    prompt_tokens: promptTokens, completion_tokens: completionTokens, use_time: 1, request_id: requestId,
+  })
+  return { 'x-oneapi-request-id': requestId }
+}
+
+/** The logs of a user that a usage query selects, newest first. */
+function selectLogs(username, query) {
+  const number = name => (query.get(name) === null || query.get(name) === '' ? undefined : Number(query.get(name)))
+  const type = number('type')
+  const start = number('start_timestamp')
+  const end = number('end_timestamp')
+  const model = query.get('model_name') ?? ''
+  const token = query.get('token_name') ?? ''
+  return logs.filter(log => log.user === username
+    && (type === undefined || type === 0 || log.type === type)
+    && (start === undefined || log.created_at >= start) && (end === undefined || log.created_at <= end)
+    && (model === '' || log.model_name === model) && (token === '' || log.token_name === token)).reverse()
+}
+
+function sumUsage(entries) {
+  const total = { count: 0, quota: 0, token_used: 0 }
+  for (const log of entries) {
+    total.count++
+    total.quota += log.quota
+    total.token_used += log.prompt_tokens + log.completion_tokens
+  }
+  return total
 }
 
 /** The server's trace rules for the stricter slider policy. */
@@ -266,8 +408,8 @@ function replyText(model, prompt) {
   return `Mock Bob API reply from ${model}. You said: ${String(prompt).slice(0, 80)}`
 }
 
-function sse(response) {
-  response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
+function sse(response, headers = {}) {
+  response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', ...headers })
   return (event, data) => { response.write(`${event === undefined ? '' : `event: ${event}\n`}data: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`) }
 }
 
@@ -283,8 +425,17 @@ const server = createServer(async (request, response) => {
         data: {
           system_name: 'Mock Bob API', password_login_enabled: true, password_login_encryption_enabled: true,
           captcha_enabled: true, captcha_type: 'slide', slide_captcha_check: true, turnstile_check: false,
-          quota_per_unit: 500000, quota_display_type: 'USD', usd_exchange_rate: 7.3,
+          quota_per_unit: QUOTA_PER_UNIT, quota_display_type: process.env.MOCK_CURRENCY === 'CNY' ? 'CNY' : 'USD', usd_exchange_rate: 7.3,
+          bob_work_api_nodes: nodePort === undefined ? [] : [{ id: 'node-b', name: 'Mock node B', url: `http://127.0.0.1:${nodePort}` }],
         },
+      })
+    }
+    if (request.method === 'GET' && path === '/api/pricing') {
+      return send(response, 200, {
+        success: true,
+        data: PRICING.map(entry => ({ ...entry, enable_groups: GROUPS.filter(group => GROUP_MODELS[group].includes(entry.model_name)) })),
+        group_ratio: GROUP_RATIO,
+        auto_groups: ['default'],
       })
     }
     if (request.method === 'GET' && path === '/api/captcha/generate') {
@@ -363,12 +514,119 @@ const server = createServer(async (request, response) => {
       sessions.delete(jar.new_api_refresh)
       return send(response, 200, { success: true, message: '' }, { 'set-cookie': 'new_api_refresh=; Path=/api/user/auth; Max-Age=0' })
     }
-    if (path.startsWith('/api/user/') || path.startsWith('/api/token/')) {
+    if (path.startsWith('/api/skills/')) {
+      const username = bearerUser(request)
+      if (username === undefined) return send(response, 401, { success: false, message: 'unauthorized' })
+      if (request.method === 'GET' && path === '/api/skills/catalog') {
+        if (process.env.MOCK_SKILLS === 'off') return send(response, 404, { success: false, message: 'not found' })
+        return send(response, 200, { success: true, message: '', data: { manifest: skillManifest, signature: skillSignature, key_id: SKILL_KEY.keyId } })
+      }
+      const download = /^\/api\/skills\/packages\/([^/]+)\/([^/]+)$/.exec(path)
+      if (request.method === 'GET' && download !== null) {
+        const release = SKILL_RELEASES.find(item => item.id === download[1] && item.version === download[2])
+        if (release === undefined) return send(response, 404, { success: false, message: 'not found' })
+        response.writeHead(200, { 'content-type': 'application/zip', 'content-length': String(release.data.length) })
+        return response.end(release.data)
+      }
+      if (request.method === 'POST' && path === '/api/skills/submissions') {
+        const chunks = []
+        for await (const chunk of request) chunks.push(chunk)
+        const form = await new Response(Buffer.concat(chunks), { headers: { 'content-type': String(request.headers['content-type'] ?? '') } }).formData()
+        const file = form.get('file')
+        const title = String(form.get('title') ?? '').trim()
+        if (typeof file === 'string' || file === null || title === '') return send(response, 200, { success: false, message: '请选择技能包并填写标题' })
+        const data = Buffer.from(await file.arrayBuffer())
+        const view = {
+          id: skillSubmissions.length + 1, user_id: USERS[username].id, username, title, summary: String(form.get('summary') ?? ''),
+          category: String(form.get('category') ?? ''), tags: form.getAll('tags').flatMap(value => String(value).split(',')).filter(Boolean),
+          skill_id: String(form.get('skill_id') ?? ''), version: String(form.get('version') || '1.0.0'), skill_name: String(form.get('skill_id') ?? ''),
+          skill_description: '', sha256: createHash('sha256').update(data).digest('hex'), size: data.length, file_count: 1, has_scripts: false,
+          status: 'pending', reject_reason: '', reviewed_at: 0, created_at: now(),
+        }
+        skillSubmissions.push(view)
+        console.log(`[mock-bob-site] skill submission ${String(view.id)} "${title}" (${String(data.length)} bytes)`)
+        return send(response, 200, { success: true, message: '', data: view })
+      }
+      if (request.method === 'GET' && path === '/api/skills/submissions/self') {
+        const items = skillSubmissions.filter(item => item.username === username).reverse()
+        return send(response, 200, { success: true, message: '', data: { page: 1, page_size: 100, total: items.length, items } })
+      }
+      return send(response, 404, { success: false, message: 'not found' })
+    }
+    if (path.startsWith('/api/user/') || path.startsWith('/api/token/') || path.startsWith('/api/log/') || path.startsWith('/api/data/')) {
       const username = bearerUser(request)
       if (username === undefined) return send(response, 401, { success: false, message: 'unauthorized' })
       const user = USERS[username]
       if (request.method === 'GET' && path === '/api/user/self') {
         return send(response, 200, { success: true, message: '', data: { id: user.id, username, display_name: username === 'demo' ? 'Demo User' : 'Demo 2FA', email: '', quota: 6_250_000, used_quota: 1_250_000, group: 'default' } })
+      }
+      if (request.method === 'GET' && path === '/api/user/self/models') {
+        // MOCK_NO_SELF_MODELS=1 mimics a site without this listing, so the client prices models from /api/pricing.
+        if (process.env.MOCK_NO_SELF_MODELS === '1') return send(response, 404, { success: false, message: 'not found' })
+        const usd = (entry, group) => {
+          const ratio = GROUP_RATIO[group] ?? 1
+          if (entry.quota_type === 1) return { unit: 'request', request: entry.model_price * ratio }
+          const input = entry.model_ratio * 2 * ratio
+          return { unit: 'million-tokens', input, output: input * (entry.completion_ratio || 1) }
+        }
+        const models = PRICING.map((entry) => {
+          const groups = GROUPS.filter(group => GROUP_MODELS[group].includes(entry.model_name))
+          const auto = groups.includes('default') ? 'default' : undefined
+          return {
+            id: entry.model_name, groups, endpoints: ['openai'],
+            ...auto === undefined ? {} : { auto_group: auto, price_group: auto, price: usd(entry, auto) },
+            group_prices: Object.fromEntries(groups.map(group => [group, usd(entry, group)])),
+          }
+        }).filter(model => model.groups.length > 0)
+        return send(response, 200, { success: true, message: '', data: { currency: 'USD', user_group: 'default', auto_groups: ['default'], models } })
+      }
+      if (request.method === 'GET' && path === '/api/log/self') {
+        const page = Math.max(1, Number(url.searchParams.get('p') ?? 1))
+        const size = Math.min(100, Math.max(1, Number(url.searchParams.get('page_size') ?? 10)))
+        const selected = selectLogs(username, url.searchParams)
+        const items = selected.slice((page - 1) * size, page * size).map(({ user: _owner, ...log }) => ({ ...log, username }))
+        return send(response, 200, { success: true, message: '', data: { items, total: selected.length, page, page_size: size } })
+      }
+      if (request.method === 'GET' && path === '/api/log/self/stat') {
+        return send(response, 200, { success: true, message: '', data: { quota: sumUsage(selectLogs(username, url.searchParams)).quota, rpm: 0, tpm: 0 } })
+      }
+      if (request.method === 'GET' && path === '/api/log/self/export') {
+        // MOCK_NO_EXPORT=1 mimics a site where the administrator turned export off.
+        if (process.env.MOCK_NO_EXPORT === '1') return send(response, 403, { success: false, message: '导出已关闭' })
+        const selected = selectLogs(username, url.searchParams)
+        response.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8' })
+        for (const { user: _owner, ...log } of selected) response.write(`${JSON.stringify({ ...log, username })}\n`)
+        return response.end(`${JSON.stringify({ success: true, message: '', data: { count: selected.length } })}\n`)
+      }
+      if (request.method === 'GET' && path === '/api/data/self') {
+        const hours = new Map()
+        for (const log of selectLogs(username, url.searchParams).reverse()) {
+          const at = log.created_at - (log.created_at % 3600)
+          const key = `${String(at)}/${log.model_name}`
+          hours.set(key, [...hours.get(key) ?? [], log])
+        }
+        const data = [...hours.values()].map(entries => ({ model_name: entries[0].model_name, created_at: entries[0].created_at - (entries[0].created_at % 3600), user_id: user.id, username, ...sumUsage(entries) }))
+        return send(response, 200, { success: true, message: '', data })
+      }
+      if (request.method === 'GET' && path === '/api/data/self/daily') {
+        // MOCK_NO_DAILY=1 mimics a site without the daily endpoint, so the client sums the hourly usage.
+        if (process.env.MOCK_NO_DAILY === '1') return send(response, 404, { success: false, message: 'not found' })
+        const days = Number(url.searchParams.get('days'))
+        const offset = Number(url.searchParams.get('tz_offset') ?? 0)
+        if (!Number.isInteger(days) || days < 1 || days > 30) return send(response, 200, { success: false, message: 'days 须在 1 到 30 之间' })
+        const dateOf = seconds => new Date((seconds + offset * 60) * 1000).toISOString().slice(0, 10)
+        const today = dateOf(now())
+        const first = dateOf(Date.parse(`${today}T00:00:00Z`) / 1000 - offset * 60 - (days - 1) * 86_400 + 43_200)
+        const groups = new Map()
+        const query = new URLSearchParams({ type: '2', token_name: url.searchParams.get('token_name') ?? '' })
+        for (const log of selectLogs(username, query)) {
+          const date = dateOf(log.created_at)
+          if (date < first) continue
+          const key = `${date}/${log.model_name}`
+          groups.set(key, [...groups.get(key) ?? [], log])
+        }
+        const data = [...groups.values()].map(entries => ({ date: dateOf(entries[0].created_at), model_name: entries[0].model_name, ...sumUsage(entries) }))
+        return send(response, 200, { success: true, message: '', data })
       }
       if (request.method === 'GET' && path === '/api/token/search') {
         const keyword = url.searchParams.get('keyword') ?? ''
@@ -445,9 +703,10 @@ const server = createServer(async (request, response) => {
         }
         const [width, height] = /^(\d+)x(\d+)$/u.exec(String(body.size))?.slice(1).map(Number) ?? [512, 512]
         console.log(`[mock-bob-site] ${what} for ${String(body.model)} -> HTTP 200`)
-        return send(response, 200, { created: now(), data: [{ b64_json: gradientPng(Math.min(width, 1536) / 4, Math.min(height, 1536) / 4, edit).toString('base64') }] })
+        return send(response, 200, { created: now(), data: [{ b64_json: gradientPng(Math.min(width, 1536) / 4, Math.min(height, 1536) / 4, edit).toString('base64') }] }, bill(used, body.model, 0, 0))
       }
       if (request.method === 'POST' && path === '/v1/chat/completions') {
+        const billed = bill(used, body.model, 12, 9)
         const step = imageStep(body)
         const text = step?.text ?? replyText(body.model, lastUserText(body.messages))
         if (step?.call !== undefined) {
@@ -457,9 +716,9 @@ const server = createServer(async (request, response) => {
               id: 'chatcmpl-mock', object: 'chat.completion', created: now(), model: body.model,
               choices: [{ index: 0, message: { role: 'assistant', content: null, tool_calls: [call] }, finish_reason: 'tool_calls' }],
               usage: { prompt_tokens: 12, completion_tokens: 9, total_tokens: 21 },
-            })
+            }, billed)
           }
-          const emit = sse(response)
+          const emit = sse(response, billed)
           const chunk = (delta, finish = null) => ({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', created: now(), model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })
           emit(undefined, chunk({ role: 'assistant', content: null, tool_calls: [{ index: 0, ...call }] }))
           emit(undefined, chunk({}, 'tool_calls'))
@@ -472,9 +731,9 @@ const server = createServer(async (request, response) => {
             id: 'chatcmpl-mock', object: 'chat.completion', created: now(), model: body.model,
             choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }],
             usage: { prompt_tokens: 12, completion_tokens: 9, total_tokens: 21 },
-          })
+          }, billed)
         }
-        const emit = sse(response)
+        const emit = sse(response, billed)
         const chunk = (delta, finish = null) => ({ id: 'chatcmpl-mock', object: 'chat.completion.chunk', created: now(), model: body.model, choices: [{ index: 0, delta, finish_reason: finish }] })
         emit(undefined, chunk({ role: 'assistant', content: '' }))
         for (const word of text.split(' ')) emit(undefined, chunk({ content: `${word} ` }))
@@ -484,12 +743,13 @@ const server = createServer(async (request, response) => {
         return response.end()
       }
       if (request.method === 'POST' && path === '/v1/messages') {
+        const billed = bill(used, body.model, 12, 9)
         const text = replyText(body.model, lastUserText(body.messages))
         const message = { id: 'msg_mock', type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 12, output_tokens: 1 } }
         if (body.stream !== true) {
-          return send(response, 200, { ...message, content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { input_tokens: 12, output_tokens: 9 } })
+          return send(response, 200, { ...message, content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { input_tokens: 12, output_tokens: 9 } }, billed)
         }
-        const emit = sse(response)
+        const emit = sse(response, billed)
         emit('message_start', { type: 'message_start', message })
         emit('content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
         for (const word of text.split(' ')) emit('content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: `${word} ` } })
@@ -499,13 +759,14 @@ const server = createServer(async (request, response) => {
         return response.end()
       }
       if (request.method === 'POST' && path === '/v1/responses') {
+        const billed = bill(used, body.model, 12, 9)
         const input = Array.isArray(body.input) ? body.input : [{ role: 'user', content: body.input }]
         const text = replyText(body.model, lastUserText(input.map(item => ({ role: item.role, content: Array.isArray(item.content) ? item.content : item.content }))))
         const item = { id: 'msg_mock', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] }
         const base = { id: 'resp_mock', object: 'response', created_at: now(), model: body.model, status: 'in_progress', output: [] }
         const done = { ...base, status: 'completed', output: [item], usage: { input_tokens: 12, output_tokens: 9, total_tokens: 21, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 } } }
-        if (body.stream !== true) return send(response, 200, done)
-        const emit = sse(response)
+        if (body.stream !== true) return send(response, 200, done, billed)
+        const emit = sse(response, billed)
         let sequence = 0
         const event = (type, data) => { emit(type, { type, sequence_number: sequence++, ...data }) }
         event('response.created', { response: base })
@@ -528,3 +789,7 @@ const server = createServer(async (request, response) => {
 })
 
 server.listen(port, '127.0.0.1', () => { console.log(`mock Bob API site listening on ${origin}`) })
+if (nodePort !== undefined) {
+  createServer((request, response) => { server.emit('request', request, response) })
+    .listen(nodePort, '127.0.0.1', () => { console.log(`mock model API node listening on http://127.0.0.1:${String(nodePort)}`) })
+}

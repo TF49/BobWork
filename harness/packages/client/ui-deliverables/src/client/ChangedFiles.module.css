@@ -53,3 +53,13 @@ button.header:disabled { cursor: progress; }
 
 .previewPath { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code); font-size: 12px; line-height: 20px; white-space: nowrap; }
 .preview [data-diff-note='metadata'], .preview [data-diff-hunk-header] { display: none; }
+
+.restore { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px 14px; border-top: 0.5px solid var(--dsw-alias-border-l2); color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.restore[data-changes-restore='idle'] { flex-direction: row; justify-content: flex-start; padding: 4px 6px; }
+.restoreText { margin: 0; }
+.restoreText[data-error] { color: var(--dsw-alias-state-error-primary); }
+.restoreList { max-height: 120px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.restoreList li { display: flex; justify-content: space-between; gap: 10px; min-width: 0; }
+.restorePath { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-primary); }
+.restoreReason { flex: none; color: var(--dsw-alias-label-tertiary); }
+.restoreActions { display: flex; justify-content: flex-end; gap: 8px; }

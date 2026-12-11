@@ -22,13 +22,21 @@ import {
 import type { DesktopPaths } from './paths.ts'
 import type { DesktopRelease } from './release.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
-import { initProfile, removeLinkProjections, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
+import {
+  initProfile, readProfileManifest, removeLinkProjections, sanitizeProfile, writeProfileManifest, type ProfileManifest,
+} from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
 
 const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
 const DSH_PACKAGE = '@deepseek-ai/dsh'
 const CORE_BUILD_PACKAGE = '@deepseek-ai/dsh-subprocess-local'
 const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
+/** Optional bundles Desktop switches on in its profile: the Connectors tab of the Plugins page. */
+const DESKTOP_DEFAULT_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-client-ui-connectors']
+/** Bundle layers of a new or recovered Desktop profile. */
+const DESKTOP_BUNDLES: readonly string[] = [...WEB_PROFILE.bundles, ...DESKTOP_DEFAULT_BUNDLES]
+/** Profile file naming the default bundles Desktop has already switched on, so one the person switches off stays off. */
+const DEFAULTS_FILE = 'bob-work-defaults.json'
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
 function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, undefined, 2)}\n`, { mode: 0o600 })
@@ -45,6 +53,45 @@ function workspaceFile(overrides: Readonly<Record<string, string>> = {}): string
     ? CORE_BUILD_PACKAGE
     : `${CORE_BUILD_PACKAGE}@${coreBuildSpec.replace('file:./', 'file:')}`
   return `packages:\n  - .\n\n${overrideSection}${WORKSPACE_SETTINGS}allowBuilds:\n  node-pty: true\n  koffi: true\n  fs-ext: true\n  ${JSON.stringify(coreBuildKey)}: true\n  '@google/genai': false\n  protobufjs: false\n  node-addon-require-builtin: false\n`
+}
+
+/**
+ * Add each Desktop default bundle that this profile has not received yet to the end of its bundle list, then record it.
+ * A profile whose manifest cannot be read or has no bundle list is left for the Host to report.
+ */
+function enableDefaultBundles(projectDir: string): void {
+  const path = join(projectDir, DEFAULTS_FILE)
+  const applied = appliedDefaults(path)
+  const pending = DESKTOP_DEFAULT_BUNDLES.filter(name => !applied.includes(name))
+  if (pending.length === 0) return
+  let manifest: ProfileManifest
+  try {
+    manifest = readProfileManifest('dsh', projectDir)
+  } catch (_unreadable) {
+    // The Host reports an unreadable profile manifest when it loads the profile.
+    return
+  }
+  const bundles = manifest.dsh?.profile?.bundles
+  if (!Array.isArray(bundles)) return
+  const added = pending.filter(name => !bundles.includes(name))
+  if (added.length > 0) {
+    const profile = { ...manifest.dsh?.profile, bundles: [...bundles, ...added] }
+    writeProfileManifest(projectDir, { ...manifest, dsh: { ...manifest.dsh, profile } })
+  }
+  writeJson(path, { enabled: [...applied, ...pending] })
+}
+
+/** Default bundles recorded in the profile's defaults file; a missing or unreadable file records none. */
+function appliedDefaults(path: string): string[] {
+  let value: unknown
+  try {
+    value = JSON.parse(readFileSync(path, 'utf8'))
+  } catch (_absent) {
+    // Without a readable record every default is applied again; the person can switch it off afterwards.
+    return []
+  }
+  const enabled = typeof value === 'object' && value !== null && 'enabled' in value ? value.enabled : undefined
+  return Array.isArray(enabled) ? enabled.filter((name): name is string => typeof name === 'string') : []
 }
 
 function migrateProfileSettings(projectDir: string): void {
@@ -73,11 +120,12 @@ export class DesktopProjectManager {
    * @returns Backup path after the locked profile write, or undefined if the patch was absent.
    */
   async disableAllPlugins(): Promise<string | undefined> {
-    return this.withLock(() => sanitizeProfile('dsh', this.paths.profile, WEB_PROFILE.bundles))
+    return this.withLock(() => sanitizeProfile('dsh', this.paths.profile, DESKTOP_BUNDLES))
   }
 
   /**
-   * Load application metadata and prepare the external plugin profile without installing packages.
+   * Load application metadata and prepare the external plugin profile without installing packages, switching on each
+   * Desktop default bundle the profile has not received before.
    */
   async applyRelease(): Promise<void> {
     await this.withLock(() => {
@@ -85,6 +133,7 @@ export class DesktopProjectManager {
       readDesktopRuntime(this.runtime.dsh)
       migrateProfileSettings(this.paths.profile)
       createPluginProfile(this.paths.profile)
+      enableDefaultBundles(this.paths.profile)
       removeLinkProjections(this.paths.profile)
     })
   }
@@ -171,5 +220,5 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
 
 /** Create the first external plugin profile without running a package manager. */
 export function createPluginProfile(projectDir: string): void {
-  initProfile(projectDir, WEB_PROFILE.bundles)
+  initProfile(projectDir, DESKTOP_BUNDLES)
 }

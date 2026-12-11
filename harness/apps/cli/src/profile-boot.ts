@@ -33,7 +33,12 @@ import {
 import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { installProxyFromEnvironment } from '@deepseek-ai/dsh-http-proxy'
-import { DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
+import {
+  DSH_CREDENTIAL_SEALING_KEY,
+  DSH_LAUNCH_ENVIRONMENT_KEY,
+  type CredentialSealing,
+  type LaunchEnvironmentSnapshot,
+} from '@deepseek-ai/dsh-launch-environment'
 import { provideCmdline, type AppReady } from '@deepseek-ai/dsh-cmdline'
 import { createProcessShutdown, type ProcessShutdown } from './process-shutdown.ts'
 
@@ -258,6 +263,8 @@ export interface RunProfileOptions {
   args: readonly string[]
   /** Application-owned package runtime, scoped to plugin package operations. */
   packageManager?: ProfileContext['packageManager']
+  /** Key the credentials store seals its document with; provided before any entry mounts. */
+  credentialSealing?: CredentialSealing | undefined
 }
 
 /**
@@ -338,6 +345,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       // Before any config-tree entry mounts, so plugins resolve all launch-time
       // environment values from the same immutable launch snapshot.
       hostCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, options.environment)
+      if (options.credentialSealing !== undefined) hostCtx.provide(DSH_CREDENTIAL_SEALING_KEY, options.credentialSealing)
       await hostCtx.plugin(PluginPackages, {
         resolution: composed.resolution,
       })

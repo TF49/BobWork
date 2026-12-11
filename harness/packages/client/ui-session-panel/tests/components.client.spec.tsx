@@ -309,6 +309,23 @@ describe('SessionPanel', () => {
     }
   })
 
+  it('stays open for presses in a modal opened over the overlay', () => {
+    const { props, closeOverlay } = panelProps(false, { pinned: true, overlay: SID })
+    render(<SessionPanel {...props} />)
+    function Modal() {
+      const dialog = useRef<HTMLDivElement>(null)
+      useModalLayer(dialog, true, () => {})
+      return <div ref={dialog} role="dialog" aria-modal="true"><input aria-label="field" /></div>
+    }
+    const modal = render(<Modal />)
+    fireEvent.pointerDown(screen.getByLabelText('field'))
+    fireEvent.pointerDown(document.body)
+    expect(closeOverlay).not.toHaveBeenCalled()
+    modal.unmount()
+    fireEvent.pointerDown(document.body)
+    expect(closeOverlay).toHaveBeenCalledWith(SID)
+  })
+
   it('leaves Escape to other handlers while docked, after another handler took it, or behind a modal', () => {
     const docked = panelProps(true, DOCKED)
     render(<SessionPanel {...docked.props} />)

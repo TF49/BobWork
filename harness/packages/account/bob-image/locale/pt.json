@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Geração de imagens",
+    "description": "Cria imagens a partir de texto ou edita imagens de referência com a chave de modelo da conta Bob API e as salva no diretório de trabalho da conversa."
+  }
+}

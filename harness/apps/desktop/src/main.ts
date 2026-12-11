@@ -1,5 +1,9 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
+// First import: claims DSH_HOME before any module below resolves a Harness path.
+import { claimedBobWorkHome } from './bob-work-home-env.ts'
+import { importLegacyHome } from './bob-work-home.ts'
+import { loadCredentialKey } from './credential-key.ts'
 import { installFileActions } from './file-actions.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
@@ -8,6 +12,7 @@ import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -19,7 +24,9 @@ import {
   powerMonitor,
   nativeImage,
   nativeTheme,
+  net,
   protocol,
+  safeStorage,
   session,
   shell,
   type IpcMainEvent,
@@ -29,6 +36,10 @@ import {
 import { resolveDesktopPaths } from './paths.ts'
 import { DesktopProjectManager } from './project-manager.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
+import { createWebSearchChannel } from './web-search/channel.ts'
+import { createDesktopShellChannel } from './desktop-shell/channel.ts'
+import { showDesktopNotification } from './desktop-shell/notifier.ts'
+import { DesktopSearchWindows } from './web-search/windows.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopFileDrag } from './file-drag.ts'
@@ -49,14 +60,19 @@ import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashRep
 import { OperationJournal } from './operation-journal.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
-import { dshPath } from '@deepseek-ai/dsh-home-paths'
+import { dshPath, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { LocalLogFile } from '@deepseek-ai/dsh-local-log/file'
 import type { LocalLogLevel } from '@deepseek-ai/dsh-local-log/file'
 import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
 import { connectDesktopWelcome, type DesktopWelcomeBackend } from './welcome-backend.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
-import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
+import { DesktopUpdateSchedule, GITHUB_UPDATE_SCHEDULE_DEFAULTS, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
+import { DesktopUpdateSkip } from './update-skip.ts'
+import { applicationBundleName, displayFolder, installerReadyConfirmation, releaseAvailablePrompt, releasePromptChoice, upToDateDetail } from './update-release-prompt.ts'
+import { GitHubReleaseFeed } from './updates/github/feed.ts'
+import { GitHubReleaseUpdater } from './updates/github/updater.ts'
+import { gitHubReleasesUrl, resolveGitHubReleaseSource } from './updates/github/source.ts'
 import { desktopUpdateErrorSummary, presentDesktopUpdate } from './update-presentation.ts'
 import { desktopErrorState } from './startup-error.ts'
 import { readDesktopLoginShellEnvironment, resolveDesktopLoginShellConfig } from './login-shell-environment.ts'
@@ -74,6 +90,7 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+import { DesktopPrivacyNotice } from './privacy-notice.ts'
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -404,6 +421,15 @@ async function main(): Promise<void> {
   const paths = resolveDesktopPaths()
   const development = !app.isPackaged
   record('info', `start: ${app.name} ${app.getVersion()} (${development ? 'development' : 'packaged'}), Electron ${process.versions.electron}, ${process.platform} ${process.arch}`)
+  if (claimedBobWorkHome !== undefined) {
+    // The Host has not started yet, so nothing writes the Bob Work home while the legacy content is copied in.
+    try {
+      const imported = await importLegacyHome(homedir(), claimedBobWorkHome)
+      if (imported.status === 'imported') record('info', `legacy home imported: ${imported.copied.join(', ')}`)
+    } catch (error) {
+      record('warn', `legacy home import failed, retried at next launch: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
   const primaryRuntime = development
     ? developmentPrimaryRuntime()
     : join(process.resourcesPath, 'runtime', 'primary-runtime')
@@ -420,7 +446,19 @@ async function main(): Promise<void> {
     return result.environment
   })
   let hostEnvironment: NodeJS.ProcessEnv = process.env
-  const prepareHostEnvironment = async (): Promise<void> => { hostEnvironment = await loginShell }
+  // Read once per application process; a failure is retried by the next Host start.
+  let credentialKey: Promise<Uint8Array> | undefined
+  let credentialSealingKey: Uint8Array | undefined
+  const prepareHostEnvironment = async (): Promise<void> => {
+    credentialKey ??= loadCredentialKey(resolveDshHome(), safeStorage).then(({ key, setAside }) => {
+      if (setAside.length > 0) record('warn', `credential key unreadable; set aside ${setAside.join(', ')}; the user signs in again`)
+      return key
+    }, (error: unknown) => {
+      credentialKey = undefined
+      throw error
+    })
+    ;[hostEnvironment, credentialSealingKey] = await Promise.all([loginShell, credentialKey])
+  }
   let quitting = false
   let startup: Promise<void> | undefined
   let workspaceRecovery: Promise<void> | undefined
@@ -454,8 +492,13 @@ async function main(): Promise<void> {
   let updateStopFailure: DesktopHostUncleanExitError | undefined
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let channelState: DesktopChannelState | undefined
-  const updatePresentation = (state: DesktopUpdateState) => ({ ...presentDesktopUpdate(state),
+  const updateSkip = new DesktopUpdateSkip(join(app.getPath('userData'), 'desktop', 'update-skip.json'))
+  // A skipped release stays the coordinator's target but is presented as no update until the user checks manually.
+  const updatePresentation = (state: DesktopUpdateState) => ({
+    ...presentDesktopUpdate(state.phase === 'available' && state.version === updateSkip.version ? { phase: 'idle' } : state),
     ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
+  // Assigned once the prompt flow exists; offers a newly found GitHub release once per version and process.
+  let announceUpdate = (): void => {}
   const systemLanguages = app.getPreferredSystemLanguages()
   let locale = windowsLanguage === undefined
     ? resolveDesktopStartupLocale(null, systemLanguages) : resolveDesktopLocale(windowsLanguage)
@@ -532,6 +575,21 @@ async function main(): Promise<void> {
     return mainWindow
   }
   const textures = createDesktopSharedTextures(app.getAppPath(), () => mainWindow)
+  const searchWindows = new DesktopSearchWindows({
+    confirmVerification: async (host) => {
+      const { response } = await ordinaryMessageBox({ type: 'info', title: locale.messages.webSearchVerifyTitle,
+        message: formatDesktopMessage(locale.messages.webSearchVerifyMessage, { host }), detail: locale.messages.webSearchVerifyDetail,
+        buttons: [locale.messages.webSearchVerifyOpen, locale.messages.webSearchVerifyLater], defaultId: 0, cancelId: 1 })
+      return response === 0
+    },
+    verificationTitle: () => locale.messages.webSearchVerifyTitle,
+  })
+  const webSearchChannel = createWebSearchChannel(request => searchWindows.handle(request))
+  const desktopShellChannel = createDesktopShellChannel({
+    trash: path => shell.trashItem(path),
+    notify: notification => Promise.resolve(showDesktopNotification(notification,
+      () => BrowserWindow.getFocusedWindow() !== null, () => { focusPrimaryWindow() })),
+  })
   app.on('child-process-gone', (_event, details) => {
     // A new GPU process can composite on another adapter.
     if (details.type === 'GPU') void textures.reset({ gpuProcessGone: true }).catch((error: unknown) => {
@@ -563,7 +621,8 @@ async function main(): Promise<void> {
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
-      channels: [textures.channel],
+      channels: [textures.channel, webSearchChannel, desktopShellChannel],
+      ...(credentialSealingKey === undefined ? {} : { credentialSealingKey }),
       onFailure(error) {
         void textures.dispose().catch((closeError: unknown) => { console.error('Shared texture cleanup failed', closeError) })
         onFailure(error)
@@ -679,6 +738,7 @@ async function main(): Promise<void> {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send(DESKTOP_IPC.updatesPresentation, updatePresentation(state))
     }
+    if (state.phase === 'available') setTimeout(() => { announceUpdate() }, 0)
     if (state.phase === 'error' && state.failedOperation !== 'check' && state.failedOperation !== 'configuration') {
       if (state.failedOperation === 'install' && fileDragStopped && !quitting) {
         fileDragCleanups.add(installFileDrag())
@@ -754,6 +814,26 @@ async function main(): Promise<void> {
   let cachedBundledDshVersion: string | undefined
   const readBundledDshVersion = (): string =>
     cachedBundledDshVersion ??= app.isPackaged ? readDesktopRuntime(resources.dsh).release.version : app.getVersion()
+  // Bob Work releases are unsigned installers on GitHub; builds packaged with an electron-updater feed keep that feed.
+  const githubSource = resolveGitHubReleaseSource(process.env, app.isPackaged,
+    typeof manifest === 'object' && manifest !== null && 'bobWorkReleaseRepository' in manifest ? manifest.bobWorkReleaseRepository : undefined)
+  const githubFetch = (url: string, init: RequestInit): Promise<Response> => net.fetch(url, init)
+  const githubUpdater = githubSource === undefined ? undefined : new GitHubReleaseUpdater({
+    source: githubSource,
+    feed: new GitHubReleaseFeed({
+      url: gitHubReleasesUrl(githubSource),
+      statePath: join(app.getPath('userData'), 'desktop', 'github-releases.json'),
+      fetch: githubFetch,
+      userAgent: `BobWork-Desktop/${app.getVersion()}`,
+      timeoutMs: 30_000,
+    }),
+    fetch: githubFetch,
+    currentVersion: () => app.getVersion(),
+    downloadDirectory: () => githubSource.downloadDirectory ?? app.getPath('downloads'),
+    openPath: path => shell.openPath(path),
+    quit: () => { app.quit() },
+  })
+  await updateSkip.load()
   const updates = new DesktopUpdateCoordinator(
     publishUpdate,
     async () => {
@@ -765,12 +845,19 @@ async function main(): Promise<void> {
       const active = await host.updateTasks('inspect')
       const parent = currentDialogWindow()
       if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
-      const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
+      const version = updates.state.version ?? ''
+      const ready = githubSource === undefined
+        ? desktopUpdateReadyConfirmation(locale.messages, version, process.platform)
+        : installerReadyConfirmation(locale, version, displayFolder(githubSource.downloadDirectory ?? app.getPath('downloads'), homedir()),
+          applicationBundleName(process.execPath, app.getName()), process.platform)
       const confirmation: Electron.MessageBoxOptions = {
         type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
         message: active ? locale.messages.updateActiveTasks : ready.message,
-        detail: active ? locale.messages.updateActiveTasksDetail : ready.detail,
-        buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater] : [locale.messages.installAndRestart],
+        detail: active
+          ? githubSource === undefined ? locale.messages.updateActiveTasksDetail : locale.messages.updateInstallerActiveTasksDetail
+          : ready.detail,
+        buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater]
+          : [githubSource === undefined ? locale.messages.installAndRestart : locale.messages.updateOpenInstallerAndQuit],
         defaultId: 1, cancelId: 1,
       }
       if (isMandatory()) {
@@ -809,10 +896,10 @@ async function main(): Promise<void> {
       }
       return true
     },
-    undefined, undefined, undefined,
+    githubUpdater, githubUpdater === undefined ? undefined : () => true, undefined,
     (success, reason) => { void track('desktop_upgrade_download_result', { is_success: success, ...reason === undefined ? {} : { error_reason: reason } }) },
     updateChannel,
-    undefined,
+    githubUpdater === undefined ? undefined : () => githubUpdater.discard(),
     () => ({ configVersion, unlocked: channelState?.unlocked ?? false, bundledDshVersion: readBundledDshVersion() }),
   )
 
@@ -826,7 +913,13 @@ async function main(): Promise<void> {
     return state
   }
 
-  const updateSchedule = new DesktopUpdateSchedule(updates, resolveDesktopUpdateScheduleConfig(process.env))
+  const updateSchedule = new DesktopUpdateSchedule(updates,
+    resolveDesktopUpdateScheduleConfig(process.env, githubUpdater === undefined ? undefined : GITHUB_UPDATE_SCHEDULE_DEFAULTS))
+  const refreshUpdatePresentation = (): void => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send(DESKTOP_IPC.updatesPresentation, updatePresentation(updates.state))
+    }
+  }
 
   const downloadUpdate = async (version: string, revision = updates.revision): Promise<DesktopUpdateState> => {
     void track('desktop_upgrade_click', {})
@@ -1146,7 +1239,7 @@ async function main(): Promise<void> {
         if (state.phase === 'idle') {
           await ordinaryMessageBox({ type: 'info', title: locale.messages.updateCheckTitle,
             message: locale.messages.updateCurrent,
-            detail: formatDesktopMessage(locale.messages.updateCurrentDetail, { version: app.getVersion() }) })
+            detail: upToDateDetail(locale, app.getVersion(), githubUpdater?.latestRelease) })
           return
         }
         if (state.phase === 'ready' || (state.phase === 'error' && state.failedOperation === 'install')) {
@@ -1157,7 +1250,27 @@ async function main(): Promise<void> {
           return
         }
         if (state.phase !== 'available' && !(state.phase === 'error' && state.failedOperation === 'download')) return
-        if (manual) {
+        const release = state.version === undefined ? undefined : githubUpdater?.release(state.version)
+        if (release !== undefined) {
+          const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
+            ...releaseAvailablePrompt(locale, release, app.getVersion()) })
+          if (revision !== updates.revision) return
+          const choice = releasePromptChoice(result.response)
+          if (choice === 'page') {
+            await shell.openExternal(release.pageUrl).catch((error: unknown) => { console.error('desktop update: could not open release page', error) })
+            return
+          }
+          if (choice === 'skip') {
+            await updateSkip.skip(release.version)
+            refreshUpdatePresentation()
+            return
+          }
+          if (choice === 'later') return
+          if (updateSkip.version === release.version) {
+            await updateSkip.skip(undefined)
+            refreshUpdatePresentation()
+          }
+        } else if (manual) {
           const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
             message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version ?? '' }),
             detail: locale.messages.updateDetail,
@@ -1178,6 +1291,19 @@ async function main(): Promise<void> {
       message: desktopErrorState(error).message }))
       .finally(() => { promptOperation = undefined; flushQueuedPolicyAuthentication() })
     return promptOperation
+  }
+
+  let announcedVersion: string | undefined
+  // The sign-in window also receives the prompt, so a release that repairs signing in reaches signed-out users.
+  announceUpdate = () => {
+    const state = updates.state
+    const window = currentDialogWindow()
+    if (githubUpdater === undefined || state.phase !== 'available' || state.version === undefined
+      || state.version === announcedVersion || state.version === updateSkip.version || quitting || isMandatory()
+      || window === undefined || window.isDestroyed() || !window.isVisible()
+      || updateDialog.isOpen || promptOperation !== undefined) return
+    announcedVersion = state.version
+    void openUpdatePrompt().catch((error: unknown) => { console.error(error) })
   }
 
   let authenticationOperation: Promise<DesktopPolicyState | undefined> | undefined
@@ -1234,6 +1360,7 @@ async function main(): Promise<void> {
   const automaticCheck = (): void => {
     if (!quitting) void mandatoryPolicy?.check('foreground-or-resume').catch((error: unknown) => { console.error(error) })
     if (!quitting) void updateSchedule.check().catch((error: unknown) => { console.error(error) })
+    announceUpdate()
   }
   powerMonitor.on('resume', automaticCheck)
   app.on('will-quit', () => {
@@ -1344,6 +1471,10 @@ async function main(): Promise<void> {
     ? new DesktopBackgroundNotice({ markerPath: join(app.getPath('userData'), 'background-close-confirmed'),
       locale: () => locale, show: ordinaryMessageBox, focus: () => { updateDialog.focus() } })
     : undefined
+  const privacyNotice = new DesktopPrivacyNotice({ markerPath: join(app.getPath('userData'), 'privacy-notice-acknowledged'),
+    locale: () => locale, show: ordinaryMessageBox,
+    // The Host inherits this environment; Session telemetry runs only when it names a collector.
+    telemetry: () => analyticsEnabled || (hostEnvironment.DSH_TELEMETRY_OTLP_URL ?? '') !== '' })
   const quitConfirmation = new DesktopQuitConfirmation({
     locale: () => locale,
     inspect: () => backend.host?.inspectQuit(),
@@ -1441,6 +1572,8 @@ async function main(): Promise<void> {
     window.on('closed', () => {
       if (mainWindow !== window) return
       mainWindow = undefined
+      // Search windows would otherwise keep the application open after its last visible window closes.
+      searchWindows.closeWindows()
       void textures.reset().catch((error: unknown) => { console.error('Shared texture cleanup failed', error) })
     })
     window.webContents.on('console-message', (details) => {
@@ -1482,6 +1615,8 @@ async function main(): Promise<void> {
     if (!wasInWorkspace) {
       refreshApplicationMenu()
       record('info', `workspace opened${welcomeWindow === undefined ? '' : ' after sign-in'}`)
+      // An update prompt would replace the notice, so it waits until the notice closes.
+      setTimeout(() => { void privacyNotice.present().then(() => { announceUpdate() }) }, 0)
     }
     if (welcomeWindow !== undefined) {
       welcomeWindow.close()
@@ -1546,7 +1681,10 @@ async function main(): Promise<void> {
         else app.quit()
       })
       if (isQuitting() || recovery.active || enteredWorkspace) window.close()
-      else mainWindow?.hide()
+      else {
+        mainWindow?.hide()
+        setTimeout(() => { announceUpdate() }, 0)
+      }
     })().finally(() => { openingWelcome = undefined })
     return openingWelcome
   }
@@ -1602,10 +1740,12 @@ async function main(): Promise<void> {
     updateJournal?.action('quit-requested')
     quitConfirmation.dispose()
     backgroundNotice?.dispose()
+    privacyNotice.dispose()
     tray?.dispose()
     stopAccount?.()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
     if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.hide()
+    searchWindows.closeWindows()
     updateSchedule.dispose()
     updateDialog.dispose()
     mandatoryUI?.dispose()
@@ -1625,6 +1765,7 @@ async function main(): Promise<void> {
       shuttingDown = true
       quitConfirmation.dispose()
       backgroundNotice?.dispose()
+      privacyNotice.dispose()
       updateJournal?.action('quit-requested')
       tray?.dispose()
       updateDialog.dispose()

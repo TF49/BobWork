@@ -210,6 +210,34 @@ describe('ModelSelect catalog badges', () => {
   })
 })
 
+describe('ModelSelect model details', () => {
+  it('lists price, context window and image support under each model name', () => {
+    render(<ModelSelect {...responsiveHooks()} renderSlot={renderLabel} locked={false} available
+      directory={createSnapshotStore(state({
+        current: { provider: 'bob-claude', model: 'claude-sonnet-4-5' },
+        groups: [{
+          id: 'bob-claude',
+          name: 'Bob API · Claude',
+          models: [
+            { id: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5', price: { currency: 'CNY', unit: 'million-tokens', input: 21.9, output: 109.5 }, contextWindow: 200_000, images: true },
+            { id: 'image-model', name: 'Image Model', price: { currency: 'USD', unit: 'request', request: 0.0412 }, contextWindow: 1_048_576, images: false },
+            { id: 'odd-currency', name: 'Odd Currency', price: { currency: 'EUR', unit: 'request', request: 2 } },
+            { id: 'plain', name: 'Plain' },
+          ],
+        }],
+      }))}
+      load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: '选择模型，当前 Claude Sonnet 4.5' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^模型/ }))
+    expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual([
+      'Claude Sonnet 4.5输入 ¥21.9 · 输出 ¥109.5 / 百万 tokens · 200K 上下文 · 支持图片',
+      'Image Model$0.0412 / 次 · 1M 上下文',
+      'Odd CurrencyEUR 2 / 次',
+      'Plain',
+    ])
+  })
+})
+
 describe('ModelSelect reasoning effort', () => {
   it('renders effort names without descriptions and submits the effort as part of the session selection', async () => {
     const directory = createSnapshotStore<ModelDirectoryState>(state())

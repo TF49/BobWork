@@ -21,6 +21,8 @@ import { AccountMenu } from './AccountMenu.tsx'
 import { AccountNotices } from './AccountNotices.tsx'
 import { createPlatformPages, type PlatformPages } from './platform-pages.ts'
 import { AccountSection, type AccountSnapshot, type AccountSectionInjected } from './AccountSection.tsx'
+import { EXECUTION_MODEL_NAMESPACE, type ModelRoute } from './ModelRolesCard.tsx'
+import { ModelAccessOption } from './ModelAccessOption.tsx'
 import { ModelKeysSection, type ModelKeysInjected } from './ModelKeysSection.tsx'
 import { accountClientMetadata } from './client-metadata.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type AccountKey } from './locales.ts'
@@ -31,6 +33,7 @@ import { DesktopOnboardingEntry, type DesktopOnboardingInjected } from './Deskto
 import { readOnboardingApiKeyPresence } from './onboarding-credentials.ts'
 import { refreshAfterReturn } from './account-refresh.ts'
 import { AccountAvatarLoader } from './account-avatar.ts'
+import { belowBalanceAlert } from './low-balance.ts'
 export type { AccountSectionInjected, AccountSectionProps } from './AccountSection.tsx'
 export type { AccountMenuProps } from './AccountMenu.tsx'
 export type { AccountSnapshot } from './AccountSection.tsx'
@@ -86,7 +89,12 @@ export function apply(ctx: Context): void {
       try { value = await query() }
       catch { value = { status: 'failed' } }
       if (value?.status === 'failed') console.error('[deepseek-account] account read failed', { field })
-      if (generation === revision && value !== null) publish({ ...snapshot, details: { ...snapshot.details, [field]: value } })
+      if (generation !== revision || value === null) return
+      publish({
+        ...snapshot, details: { ...snapshot.details, [field]: value },
+        ...field === 'balance' && value.status === 'ready' ? { balanceCheckedAt: Date.now() } : {},
+      })
+      if (field === 'balance') checkLowBalance()
     }
     const request = Promise.all([
       read('profile', async () => {
@@ -106,6 +114,29 @@ export function apply(ctx: Context): void {
     return request
   }
   ctx.effect(() => () => { revision++ }, 'account: details request lifetime')
+  // One reminder per fall below the threshold: it is armed again once the balance is back at or above it.
+  let lowBalanceReminded = false
+  const checkLowBalance = (): void => {
+    const below = belowBalanceAlert(snapshot.details?.balance, snapshot.balanceAlert)
+    if (below === undefined) return
+    if (below === false) { lowBalanceReminded = false; return }
+    if (lowBalanceReminded) return
+    lowBalanceReminded = true
+    publish({ ...snapshot, lowBalance: below })
+  }
+  const settingsForm = ctx.configForms.get<{ lowBalanceAlert?: number | null }>(DESKTOP_ONBOARDING_NAMESPACE)
+  ctx.effect(() => {
+    const read = (): void => {
+      const form = settingsForm.getSnapshot()
+      if (form.status !== 'ready') return
+      const threshold = form.value?.lowBalanceAlert ?? null
+      if (threshold === snapshot.balanceAlert) return
+      publish({ ...snapshot, balanceAlert: threshold })
+      checkLowBalance()
+    }
+    read()
+    return settingsForm.subscribe(read)
+  }, 'account: low-balance threshold')
   // The account stream, and the reads it starts, follow access to this host's account state.
   ctx.remoteAccess.whenAccess('account/watch', function* () {
     const stream = ctx.remote.$stream<AccountUpdate>({
@@ -174,10 +205,20 @@ export function apply(ctx: Context): void {
    * @returns the opener that surface injects.
    */
   const platformPageOpener = (reRead: () => Promise<void>): PlatformPages['open'] =>
-    (page, onClose) => platformPages.open(page, (reason) => {
-      onClose(reason)
-      if (reason === 'returned' && page === 'top-up') void refreshAfterReturn(refreshing, reRead)
-    })
+    (page, onClose) => {
+      const links = snapshot.view?.links
+      if (links?.openInBrowser === true) {
+        // The system browser shows the page; the request ends at once, after the caller holds its release.
+        window.open(page === 'usage' ? links.usageUrl : links.topUpUrl, '_blank', 'noopener,noreferrer')
+        let released = false
+        queueMicrotask(() => { if (!released) onClose('returned') })
+        return () => { released = true }
+      }
+      return platformPages.open(page, (reason) => {
+        onClose(reason)
+        if (reason === 'returned' && page === 'top-up') void refreshAfterReturn(refreshing, reRead)
+      })
+    }
   const operations: AccountSectionInjected = {
     avatarFailed: (value) => { avatar.failed(value) },
     subscribeSessionExpired: listener => ctx.remote.$on('deepseek-account/session-expired', listener),
@@ -185,6 +226,10 @@ export function apply(ctx: Context): void {
     ...nativePlatform === undefined ? {} : { openPlatformPage: platformPageOpener(refreshAccount) },
     refreshAccount,
     showLogin(visible) { publish({ ...snapshot, loginVisible: visible }) },
+    dismissLowBalance() { if (snapshot.lowBalance !== undefined) { const { lowBalance: _shown, ...rest } = snapshot; publish(rest) } },
+    async setBalanceAlert(threshold) {
+      if (!await settingsForm.set('lowBalanceAlert', threshold)) throw new Error('balance alert was not saved')
+    },
     setOnboarding(active) { publish({ ...snapshot, onboarding: active }) },
     hooks: {
       account: {
@@ -277,6 +322,10 @@ export function apply(ctx: Context): void {
       }),
     }, AccountPlatformHost))
   }
+  // A finished turn has spent from the balance, so the balance is read again.
+  ctx.remoteAccess.whenAccess('account/watch', () => ctx.remote.$on('api-session/status', (_sessionId, running) => {
+    if (!running) void refresh()
+  }))
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.launcher', () => ctx.slots.register({
     name: 'settings.launcher', locale: 'settings.account', inject: () => operations,
   }, AccountMenu)))
@@ -321,7 +370,16 @@ export function apply(ctx: Context): void {
     selectKey: id => answered(ctx.remote.account.selectKey(id)),
     getModelAccess: () => answered(ctx.remote.account.getModelAccess()),
     retryModelAccess: () => answered(ctx.remote.account.retryModelAccess(false)),
+    setDefaultModel: choice => answered(ctx.remote.account.setDefaultModel(choice)),
+    listApiNodes: () => answered(ctx.remote.account.listApiNodes()),
+    selectApiNode: id => answered(ctx.remote.account.selectApiNode(id)),
+    executionModel: ctx.configForms.get<{ defaultModel?: ModelRoute }>(EXECUTION_MODEL_NAMESPACE),
   }
+  // The model menu refreshes the account's models and prices, and says why they are missing.
+  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
+    name: 'conversation.input.model.options', id: 'bob-model-access', order: 100,
+    locale: 'settings.account', inject: () => modelKeys,
+  }, ModelAccessOption)))
   // The Models page lists the account's keys; the key the person chooses there serves every model request.
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section', id: 'models', order: 10, label: () => t('keysNav'),

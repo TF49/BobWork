@@ -52,7 +52,11 @@ vi.mock('../src/crash-report.ts', async importOriginal => ({
   writeCrashReport: vi.fn(async () => undefined),
   pruneCrashReports: vi.fn(async () => {}),
 }))
+// The Bob Work home choice, its one-time import, and the credential key stay out of this window-order test.
+vi.mock('../src/bob-work-home-env.ts', () => ({ claimedBobWorkHome: undefined }))
+vi.mock('../src/credential-key.ts', () => ({ loadCredentialKey: async () => ({ key: new Uint8Array(32), setAside: [] }) }))
 vi.mock('electron', () => ({
+  safeStorage: {},
   shell: { openExternal: state.openExternal },
   app: {
     isPackaged: false,

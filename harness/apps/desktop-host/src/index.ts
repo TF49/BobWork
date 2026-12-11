@@ -12,6 +12,8 @@ import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-deepseek-account'
 import { localDragResource } from './file-drag.ts'
 import * as sharedTexture from './shared-texture.ts'
+import * as webSearch from './web-search.ts'
+import * as desktopShell from './desktop-shell.ts'
 
 import { installDesktopUpdateTaskControl } from './update-tasks.ts'
 import { installDesktopQuitInspection } from './quit-inspection.ts'
@@ -31,8 +33,9 @@ async function main(): Promise<void> {
     process.send(message, (error) => { if (error === null) resolve(); else reject(error) })
   })
   let secret: string
+  let sealingKey: Uint8Array | undefined
   try {
-    secret = await authentication.secret
+    ({ secret, sealingKey } = await authentication.credential)
     authentication.signal.throwIfAborted()
   } catch (error) {
     if (!(error instanceof DesktopAuthenticationEnd)) throw error
@@ -60,6 +63,7 @@ async function main(): Promise<void> {
     resolvedProfile: { profile, installAnchor },
     patchFiles: [],
     args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
+    ...(sealingKey === undefined ? {} : { credentialSealing: { key: sealingKey } }),
     ...(pnpm === undefined ? {} : {
       packageManager: {
         command: process.execPath,
@@ -164,6 +168,8 @@ async function main(): Promise<void> {
   control.quitInspection = installDesktopQuitInspection(ctx)
   if (receiverPath !== undefined) ctx.provide('desktopFrameReceiver', { path: receiverPath })
   await ctx.plugin(sharedTexture)
+  await ctx.plugin(webSearch)
+  await ctx.plugin(desktopShell)
   installPlatformSessionPublisher(ctx, (session) => {
     if (process.connected) process.send?.({ type: 'platform-session', session })
   })

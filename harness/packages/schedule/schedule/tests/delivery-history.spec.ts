@@ -154,6 +154,8 @@ it.each(['every', 'daily'] as const)('retains real %s receipts and immutable pro
   const secondReceipt = { targetSessionId: sessionId,
     scheduledAt: '2026-09-19T00:05:00.000Z', deliveredAt: '2026-09-19T00:06:00.000Z',
     messageId: deliveries.mock.calls[0]![0].id, prompt: 'Next prompt',
+    // The occurrences between the two deliveries passed while the Host was stopped.
+    missedFrom: kind === 'every' ? '2026-09-16T00:10:00.000Z' : '2026-09-17T00:05:00.000Z',
   }
   expect(secondReceipt.messageId).not.toBe(firstReceipt.messageId)
   expect(JSON.stringify(deliveries.mock.calls[0]![0].content)).toContain(secondReceipt.prompt)

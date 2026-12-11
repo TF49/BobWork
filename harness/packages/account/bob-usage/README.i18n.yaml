@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/account/bob-usage/README.md
+/:
+  en: 59b82997b9d45efe
+  zh: 7a6b9cd2a9e0d4b0
+/deepseek-ai-dsh-bob-usage:
+  en: f9e24608d22780c4
+  zh: 0b21bd2fe8d46859
+/deepseek-ai-dsh-bob-usage/summary:
+  en: fa1e6527cbef7b81
+  zh: aa4548c977b44d42
+/deepseek-ai-dsh-bob-usage/table-of-contents:
+  en: 2ce72d9e93fa34a9
+  zh: daea48e9a7428312
+/deepseek-ai-dsh-bob-usage/use-this-package:
+  en: 49117b5a7760c65b
+  zh: d1feda0369a5eec3
+/deepseek-ai-dsh-bob-usage/site-reads:
+  en: a9f8ae3b29fbea6e
+  zh: 2e22652d98553aad
+/deepseek-ai-dsh-bob-usage/the-usage-panel:
+  en: 63fb30c6c4477c23
+  zh: bc311dadcd1bcd2b
+/deepseek-ai-dsh-bob-usage/task-costs:
+  en: 4b322ee03c766d00
+  zh: d267375bba5b4a6a
+/deepseek-ai-dsh-bob-usage/spending-caps:
+  en: 7cae523d5921cd24
+  zh: 442260148d0d34d5
+/deepseek-ai-dsh-bob-usage/model-experience:
+  en: 9dd5afb95a3570d2
+  zh: 729dab30a41c756d
+/deepseek-ai-dsh-bob-usage/model-experience/kv-cache-effect:
+  en: ca3015e252db0114
+  zh: 4bc2f564df7095eb
+/deepseek-ai-dsh-bob-usage/known-limitations-and-deferred-work:
+  en: f4e1bc4601ea02df
+  zh: 3a696a46d9197781
+/deepseek-ai-dsh-bob-usage/known-limitations-and-deferred-work/dev-note:
+  en: e0ace6fed174b205
+  zh: da7948866d18c29d

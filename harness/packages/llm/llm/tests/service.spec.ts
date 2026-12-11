@@ -140,6 +140,9 @@ describe('LlmRuntime', () => {
       'usage-limit-exceeded',
       'out of credits',
       'OpenAI API error (429): You exceeded your current quota, please check your plan and billing details.',
+      '403 Insufficient user quota, remaining quota: $0.10',
+      '403 用户额度不足, 剩余额度: ¥0.70',
+      '余额不足',
     ]) expect(isQuotaExceededError(detail)).toBe(true)
     expect(isQuotaExceededError('HTTP 429: rate limit reached')).toBe(false)
     expect(isQuotaExceededError('quota resets in one minute')).toBe(false)
@@ -732,6 +735,18 @@ describe('LlmRuntime', () => {
     expect(first?.badge).not.toBe(translated)
     expect(first?.badge?.text).not.toBe(translated.text)
     expect(second?.badge).toEqual(literal)
+  })
+
+  it('detaches advertised model prices', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    const price = { currency: 'USD', unit: 'million-tokens' as const, input: 3, output: 15 }
+    ctx.llm.registerAdapter(['catalog'], new CatalogAdapter({ id: 'catalog', name: 'Catalog' }, [
+      { provider: 'catalog', id: 'priced', name: 'Priced', price },
+    ]))
+    const [model] = await ctx.llm.listModels('catalog')
+    expect(model?.price).toEqual(price)
+    expect(model?.price).not.toBe(price)
   })
 
   it('defaults adapters to their route name and an empty advisory model list', async () => {

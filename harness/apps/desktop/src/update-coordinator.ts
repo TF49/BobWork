@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import electronUpdater, { type AppUpdater, type ProgressInfo, type UpdateInfo, type UpdateCheckResult } from 'electron-updater'
+import electronUpdater, { type AppUpdater } from 'electron-updater'
 import { gt, valid } from 'semver'
 import type { DesktopUpdateState } from './ipc.ts'
 import { DesktopUpdateHttpExecutor } from './updates/electron-updater/http-executor.ts'
@@ -13,6 +13,7 @@ import type { DesktopUpdateChannel } from './update-channel.ts'
 import type { DesktopUpdateConfigVersion } from './update-settings.ts'
 import { selectUpdateChannel } from './updates/electron-updater/channel.ts'
 import { discardDesktopUpdate } from './updates/electron-updater/discard.ts'
+import type { DesktopUpdateCancellation, DesktopUpdater } from './updates/updater.ts'
 
 const { autoUpdater } = electronUpdater
 
@@ -25,19 +26,19 @@ export class DesktopUpdateCoordinator {
   private switching = 0
   private downloadGeneration = 0
   private switchTail: Promise<void> = Promise.resolve()
-  private cancellation: UpdateCheckResult['cancellationToken']
+  private cancellation: DesktopUpdateCancellation | undefined
   private configurationError: 'startup' | 'cleanup' | undefined
   private checkOperation: Promise<DesktopUpdateState> | undefined
   private downloadOperation: Promise<DesktopUpdateState> | undefined
   private installOperation: Promise<DesktopUpdateState> | undefined
 
-  private readonly onProgress = (progress: ProgressInfo): void => {
+  private readonly onProgress = (progress: { readonly percent: number }): void => {
     if (this.downloadGeneration !== this.generation || this.downloadOperation === undefined || this.downloaded) return
     const percent = Math.min(100, Math.max(0, progress.percent))
     this.setState({ phase: percent >= 100 ? 'verifying' : 'downloading', ...this.target(), percent })
   }
 
-  private readonly onDownloaded = (info: UpdateInfo): void => {
+  private readonly onDownloaded = (info: { readonly version: string }): void => {
     if (this.downloadGeneration !== this.generation || this.downloadOperation === undefined || info.version !== this.candidate) return
     this.release = { kind: 'downloaded', version: info.version }
   }
@@ -52,8 +53,8 @@ export class DesktopUpdateCoordinator {
   /**
    * @param publish - Receives observable states for every Desktop window.
    * @param beforeRestart - Completes task authorization, admission locking, and owned-process shutdown.
-   * @param updater - Process-owned Electron updater, replaceable at the network/platform test boundary.
-   * @param enabled - Whether this process has a packaged update source.
+   * @param updater - Process-owned update source: electron-updater's AppUpdater or the GitHub Releases updater.
+   * @param enabled - Whether this process has an update source.
    * @param currentVersion - Actual installed application version.
    * @param downloadResult - Once per completed download attempt, including platform preparation failures.
    * @param channel - Initial runtime channel; omitted test/local callers retain nightly.
@@ -63,12 +64,12 @@ export class DesktopUpdateCoordinator {
   constructor(
     private readonly publish: (state: DesktopUpdateState) => DesktopUpdateState,
     private readonly beforeRestart: () => Promise<boolean>,
-    private readonly updater: AppUpdater = autoUpdater,
+    private readonly updater: DesktopUpdater = autoUpdater,
     private readonly enabled: () => boolean = () => app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')),
     private readonly currentVersion: () => string = () => app.getVersion(),
     private readonly downloadResult?: (success: boolean, reason?: string) => void,
     private channel: DesktopUpdateChannel = 'nightly',
-    private readonly discard: (updater: AppUpdater) => Promise<void> = discardDesktopUpdate,
+    private readonly discard: (updater: DesktopUpdater) => Promise<void> = discardDesktopUpdate,
     private readonly feedState?: () => {
       readonly configVersion: DesktopUpdateConfigVersion
       readonly unlocked: boolean
@@ -78,12 +79,12 @@ export class DesktopUpdateCoordinator {
     if (updater === autoUpdater) {
       // electron-updater omits this internal transport property from its public declarations.
       // Real-Electron qualification exercises the pinned dependency integration.
-      const transportOwner = updater as AppUpdater & { httpExecutor: DesktopUpdateHttpExecutor }
+      const transportOwner = autoUpdater as AppUpdater & { httpExecutor: DesktopUpdateHttpExecutor }
       transportOwner.httpExecutor = new DesktopUpdateHttpExecutor(
         Number(process.env.DSH_DESKTOP_UPDATE_HTTP_IDLE_TIMEOUT_MS ?? 60_000),
-        (authInfo, callback) => { updater.emit('login', authInfo, callback) },
+        (authInfo, callback) => { autoUpdater.emit('login', authInfo, callback) },
       )
-      installDesktopUpdateProvider(updater, () => {
+      installDesktopUpdateProvider(autoUpdater, () => {
         const state = this.feedState?.()
         const clientVersion = this.currentVersion()
         return {
