@@ -7,12 +7,12 @@
 <p><strong>一个连接 Bob API、能在本地项目里读代码、写文件与编排图像的桌面智能体。</strong></p>
 
 <p>
-  <a href="./harness/apps/desktop/package.json"><img src="https://img.shields.io/badge/desktop-v0.0.2-2563eb?style=flat-square" alt="Desktop v0.0.2"></a>
+  <a href="./harness/apps/desktop/package.json"><img src="https://img.shields.io/badge/desktop-v0.0.3-2563eb?style=flat-square" alt="Desktop v0.0.3"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-3d8154?style=flat-square" alt="MIT license"></a>
 </p>
 
 <p>
-  当前版本：<strong><!--ver-->v0.0.2<!--/ver--></strong>（<!--date-->2026-12-11<!--/date-->） ·
+  当前版本：<strong><!--ver-->v0.0.3<!--/ver--></strong>（<!--date-->2026-12-11<!--/date-->） ·
   <a href="./docs/releases/">更新日志</a> ·
   <a href="https://github.com/TF49/BobWork/releases">GitHub Releases</a>
 </p>

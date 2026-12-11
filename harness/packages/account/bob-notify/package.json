@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-bob-notify",
   "description": "Bob Work notifications: system notifications for long tasks and failed scheduled tasks, WeCom, Feishu, and DingTalk group robot messages, and stopping tasks from a DingTalk robot",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "publishConfig": {
     "access": "public"
   },

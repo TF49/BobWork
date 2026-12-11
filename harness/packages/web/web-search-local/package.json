@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-web-search-local",
   "description": "Search provider for the DeepSeek Harness web capability seam (ctx.web) that reads search engines' result pages from this computer",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "publishConfig": {
     "access": "public"
   },

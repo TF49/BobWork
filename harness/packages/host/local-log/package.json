@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-local-log",
   "description": "Write the Host's log records to a size-limited local file",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "publishConfig": {
     "access": "public"
   },
