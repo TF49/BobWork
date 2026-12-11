@@ -84,7 +84,7 @@ interface PreparedClientInvocation {
 }
 
 interface RemoteNamespaceHandle {
-  readonly service: RemoteNamespaceService
+  readonly methods: RemoteNamespaceMethods
   readonly dispose: TypertDisposer
 }
 
@@ -294,7 +294,7 @@ class ClientRemoteService extends Service implements ClientRemote {
       }
       methods.add(descriptor.method)
       table.set(descriptor.namespace, methods)
-      const namespace = this.namespaces.get(descriptor.namespace)?.service
+      const namespace = this.namespaces.get(descriptor.namespace)?.methods
       if (namespace?.has(kind, descriptor.method) === true) {
         throw new Error(`client api: ${kind} method ${endpointOf(descriptor)} is already mounted`)
       }
@@ -306,8 +306,8 @@ class ClientRemoteService extends Service implements ClientRemote {
     }
     const namespaces = new Set([...direct.keys(), ...scoped.keys()])
     for (const namespace of namespaces) {
-      const service = this.namespaces.get(namespace)?.service
-      if (service === undefined) {
+      const mounted = this.namespaces.get(namespace)?.methods
+      if (mounted === undefined) {
         if (namespace in this) {
           throw new Error(`client api: namespace ${JSON.stringify(namespace)} conflicts with the Remote service`)
         }
@@ -318,8 +318,8 @@ class ClientRemoteService extends Service implements ClientRemote {
         }
       }
       for (const method of new Set([...(direct.get(namespace) ?? []), ...(scoped.get(namespace) ?? [])])) {
-        if (service === undefined) RemoteNamespaceService.assertMethodAvailable(namespace, method)
-        else service.assertMethodAvailable(method)
+        if (mounted === undefined) RemoteNamespaceMethods.assertAvailable(namespace, method)
+        else mounted.assertAvailable(method)
       }
     }
   }
@@ -343,7 +343,7 @@ class ClientRemoteService extends Service implements ClientRemote {
     if (namespace === undefined) {
       ({ namespace, installed } = await this.createNamespace(name, descriptors))
     } else {
-      installed = installMethods(namespace.service, descriptors)
+      installed = installMethods(namespace.methods, descriptors)
     }
     const handle = namespace
     return async () => {
@@ -352,8 +352,8 @@ class ClientRemoteService extends Service implements ClientRemote {
         if (!method.token.active) continue
         method.token.active = false
         method.token.abort.abort()
-        if (method.scoped) handle.service.remove('scoped', method.descriptor.method, method.token)
-        if (method.direct) handle.service.remove('direct', method.descriptor.method, method.token)
+        if (method.scoped) handle.methods.remove('scoped', method.descriptor.method, method.token)
+        if (method.direct) handle.methods.remove('direct', method.descriptor.method, method.token)
       }
       await this.disposeNamespace(name, handle)
     }
@@ -363,19 +363,19 @@ class ClientRemoteService extends Service implements ClientRemote {
     name: string,
     descriptors: readonly InvocationDescriptor[],
   ): Promise<{ namespace: RemoteNamespaceHandle; installed: InstalledMethod[] }> {
-    let service: RemoteNamespaceService | undefined
+    let methods: RemoteNamespaceMethods | undefined
     let installed: InstalledMethod[] | undefined
     const fiber = this.ownerCtx.plugin({
       name: remoteServiceKey(name),
       apply: (ctx: Context) => {
-        service = new RemoteNamespaceService(
-          ctx,
+        methods = new RemoteNamespaceMethods(
+          new RemoteNamespaceService(ctx, remoteServiceKey(name)),
           name,
           (direct, scoped, caller, args) => this.invokeMethod(direct, scoped, caller, args),
         )
         // Same synchronous window as the service registration: a dependent the
         // new service unparks runs only after the methods exist.
-        installed = installMethods(service, descriptors)
+        installed = installMethods(methods, descriptors)
       },
     })
     try {
@@ -385,16 +385,16 @@ class ClientRemoteService extends Service implements ClientRemote {
       throw error
     }
     /* v8 ignore next 3 -- a settled namespace fiber synchronously constructs its Service and installs the group. */
-    if (service === undefined || installed === undefined) {
+    if (methods === undefined || installed === undefined) {
       throw new Error(`client api: namespace ${JSON.stringify(name)} did not start`)
     }
-    const namespace = { service, dispose: fiber.dispose }
+    const namespace = { methods, dispose: fiber.dispose }
     this.namespaces.set(name, namespace)
     return { namespace, installed }
   }
 
   private async disposeNamespace(name: string, namespace: RemoteNamespaceHandle): Promise<void> {
-    if (!namespace.service.empty || this.namespaces.get(name) !== namespace) return
+    if (!namespace.methods.empty || this.namespaces.get(name) !== namespace) return
     this.namespaces.delete(name)
     await namespace.dispose()
   }
@@ -636,38 +636,55 @@ type InvokeRemote = (
   args: readonly unknown[],
 ) => Promise<RemoteResult<unknown>> | RemoteStreamHandle<unknown, unknown>
 
+/**
+ * Cordis Service registered as `remote.<namespace>`. Its only string-keyed
+ * members are the Cordis `ctx` and `name` fields, the members inherited from
+ * `Object.prototype`, and the method accessors {@link RemoteNamespaceMethods}
+ * defines; mounting state stays off this object so a Remote method may take
+ * any other name.
+ */
 class RemoteNamespaceService extends Service {
-  private readonly methods = new Map<string, RemoteMethodRecord>()
-  private readonly namespace: string
+  /** Context of the caller that read this namespace; Cordis tracing binds it on each access. */
+  declare ctx: Context
+}
 
-  static assertMethodAvailable(namespace: string, method: string): void {
-    if (REMOTE_NAMESPACE_FIELDS.has(method) || method in RemoteNamespaceService.prototype) {
-      throw new Error(`client api: method ${JSON.stringify(`${namespace}/${method}`)} conflicts with its namespace service`)
+/** Mounted method records of one namespace and the accessors they define on its Service. */
+class RemoteNamespaceMethods {
+  private readonly records = new Map<string, RemoteMethodRecord>()
+
+  /**
+   * Reject a method name a new namespace Service would already use.
+   * @param namespace - Remote namespace that has no Service yet.
+   * @param method - Remote method name.
+   */
+  static assertAvailable(namespace: string, method: string): void {
+    if (CORDIS_SERVICE_FIELDS.has(method) || method in RemoteNamespaceService.prototype) {
+      throw namespaceMethodConflict(namespace, method)
     }
   }
 
   constructor(
-    ctx: Context,
-    name: string,
+    private readonly service: RemoteNamespaceService,
+    private readonly namespace: string,
     private readonly invokeRemote: InvokeRemote,
-  ) {
-    super(ctx, remoteServiceKey(name))
-    this.namespace = name
-  }
+  ) {}
 
-  assertMethodAvailable(method: string): void {
-    RemoteNamespaceService.assertMethodAvailable(this.namespace, method)
-    if (method in this && !this.methods.has(method)) {
-      throw new Error(`client api: method ${JSON.stringify(`${this.namespace}/${method}`)} conflicts with its namespace service`)
+  /**
+   * Reject a method name the live Service uses for anything but a mounted method.
+   * @param method - Remote method name.
+   */
+  assertAvailable(method: string): void {
+    if (method in this.service && !this.records.has(method)) {
+      throw namespaceMethodConflict(this.namespace, method)
     }
   }
 
   get empty(): boolean {
-    return this.methods.size === 0
+    return this.records.size === 0
   }
 
   has(kind: 'direct' | 'scoped', method: string): boolean {
-    return this.methods.get(method)?.[kind] !== undefined
+    return this.records.get(method)?.[kind] !== undefined
   }
 
   installDirect(descriptor: InvocationDescriptor, token: MountToken): void {
@@ -681,52 +698,57 @@ class RemoteNamespaceService extends Service {
   private install(method: string, kind: 'direct', value: DirectMethod): void
   private install(method: string, kind: 'scoped', value: ScopedMethod): void
   private install(method: string, kind: 'direct' | 'scoped', value: DirectMethod | ScopedMethod): void {
-    this.assertMethodAvailable(method)
-    let record = this.methods.get(method)
+    this.assertAvailable(method)
+    let record = this.records.get(method)
     const fresh = record === undefined
     record ??= {}
     if (fresh) {
-      Object.defineProperty(this, method, {
+      const { records, invokeRemote } = this
+      Object.defineProperty(this.service, method, {
         configurable: true,
         enumerable: true,
         get: function (this: RemoteNamespaceService): (...args: unknown[]) => unknown {
           const callerCtx = this.ctx
-          const current = this.methods.get(method)
+          const current = records.get(method)
           const direct = current?.direct
           const scoped = current?.scoped
           return (...args: unknown[]) => {
-            return this.invokeRemote(direct, scoped, callerCtx, args)
+            return invokeRemote(direct, scoped, callerCtx, args)
           }
         },
       })
-      this.methods.set(method, record)
+      this.records.set(method, record)
     }
     if (kind === 'direct') record.direct = value
     else record.scoped = value as ScopedMethod
   }
 
   remove(kind: 'direct' | 'scoped', method: string, token: MountToken): void {
-    const record = this.methods.get(method)
+    const record = this.records.get(method)
     const current = record?.[kind]
     /* v8 ignore next -- duplicate live variants are rejected before installation, so no newer token can replace this one. */
     if (record === undefined || current?.token !== token) return
     if (kind === 'direct') delete record.direct
     else delete record.scoped
     if (record.direct !== undefined || record.scoped !== undefined) return
-    this.methods.delete(method)
-    Reflect.deleteProperty(this, method)
+    this.records.delete(method)
+    Reflect.deleteProperty(this.service, method)
   }
 }
 
+function namespaceMethodConflict(namespace: string, method: string): Error {
+  return new Error(`client api: method ${JSON.stringify(`${namespace}/${method}`)} conflicts with its namespace service`)
+}
+
 /**
- * Install one descriptor group on a namespace service, unwinding the partial
- * group when a descriptor is refused.
- * @param service - Namespace service taking the methods.
+ * Install one descriptor group on a namespace, unwinding the partial group
+ * when a descriptor is refused.
+ * @param methods - Method records of the namespace taking the group.
  * @param descriptors - Descriptor group of one contribution.
  * @returns per-descriptor records for the group disposer.
  */
 function installMethods(
-  service: RemoteNamespaceService,
+  methods: RemoteNamespaceMethods,
   descriptors: readonly InvocationDescriptor[],
 ): InstalledMethod[] {
   const installed: InstalledMethod[] = []
@@ -740,12 +762,12 @@ function installMethods(
       }
       installed.push(method)
       if (descriptor.invocation.kind === 'direct') {
-        service.installDirect(descriptor, method.token)
+        methods.installDirect(descriptor, method.token)
         method.direct = true
       }
       const projection = scopedProjection(descriptor)
       if (projection !== undefined) {
-        service.installScoped(descriptor, projection, method.token)
+        methods.installScoped(descriptor, projection, method.token)
         method.scoped = true
       }
     }
@@ -753,15 +775,16 @@ function installMethods(
     for (const method of [...installed].reverse()) {
       method.token.active = false
       method.token.abort.abort()
-      if (method.scoped) service.remove('scoped', method.descriptor.method, method.token)
-      if (method.direct) service.remove('direct', method.descriptor.method, method.token)
+      if (method.scoped) methods.remove('scoped', method.descriptor.method, method.token)
+      if (method.direct) methods.remove('direct', method.descriptor.method, method.token)
     }
     throw error
   }
   return installed
 }
 
-const REMOTE_NAMESPACE_FIELDS = new Set(['ctx', 'empty', 'invokeRemote', 'methods', 'name', 'namespace'])
+/** Instance fields the Cordis Service constructor assigns on every namespace Service. */
+const CORDIS_SERVICE_FIELDS = new Set(['ctx', 'name'])
 
 function remoteServiceKey(namespace: string): string {
   return `remote.${namespace}`
