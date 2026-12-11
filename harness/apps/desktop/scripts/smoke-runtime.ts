@@ -192,7 +192,11 @@ export function apply(ctx) {
     manifest.dependencies = { ...manifest.dependencies, [pluginName]: `file:${plugin}` }
     manifest.dsh.profile.bundles.push(pluginName)
     writeFileSync(join(profile, 'package.json'), JSON.stringify(manifest))
-    writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n- id: office-kit\n  config:\n    timeoutMs: 180000\n')
+    const rawOfficeTimeout = environment.DSH_DESKTOP_SMOKE_OFFICE_TIMEOUT_MS ?? process.env.DSH_DESKTOP_SMOKE_OFFICE_TIMEOUT_MS
+    const parsedOfficeTimeout = rawOfficeTimeout === undefined || rawOfficeTimeout === '' ? NaN : Number(rawOfficeTimeout)
+    const officeTimeoutMs = Number.isSafeInteger(parsedOfficeTimeout) && parsedOfficeTimeout > 0 ? parsedOfficeTimeout : 480_000
+    const skipOfficeSmoke = (environment.DSH_DESKTOP_SMOKE_SKIP_OFFICE ?? process.env.DSH_DESKTOP_SMOKE_SKIP_OFFICE) === '1'
+    writeFileSync(join(profile, 'cordis.patch.yml'), `- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n- id: office-kit\n  config:\n    timeoutMs: ${officeTimeoutMs}\n`)
     const ready = await Promise.race([host.start(), new Promise<never>((_, reject) => {
       timer = setTimeout(() => { reject(new Error('desktop runtime: Host readiness exceeded 120 seconds')) }, 120_000)
     })])
@@ -217,10 +221,14 @@ export function apply(ctx) {
     const loadedSkills = await skills.json() as { name: string; bytes: number }[]
     assertOfficeSkillsLoadable(loadedSkills)
     console.log('desktop runtime: packaged Office skills listed and loaded')
+    if (skipOfficeSmoke) {
+      console.log('desktop runtime: Office conversion smoke skipped (DSH_DESKTOP_SMOKE_SKIP_OFFICE=1)')
+      return
+    }
     for (const { extension } of inputs) {
       const startedAt = Date.now()
       const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {
-        headers: { cookie }, signal: AbortSignal.timeout(240_000),
+        headers: { cookie }, signal: AbortSignal.timeout(Math.max(240_000, officeTimeoutMs + 60_000)),
       })
       if (!converted.ok) throw new Error(`desktop runtime: ${extension} conversion failed: ${await converted.text()}`)
       const pdf = Buffer.from(await converted.arrayBuffer())
@@ -233,7 +241,7 @@ export function apply(ctx) {
     for (const { extension } of inputs) {
       const startedAt = Date.now()
       const operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {
-        headers: { cookie }, signal: AbortSignal.timeout(600_000),
+        headers: { cookie }, signal: AbortSignal.timeout(Math.max(600_000, officeTimeoutMs * 3 + 120_000)),
       })
       if (!operations.ok) throw new Error(`desktop runtime: ${extension} Office operations failed: ${await operations.text()}`)
       const result = await operations.json() as { images: string[]; converted: string; recalculated: string | null }

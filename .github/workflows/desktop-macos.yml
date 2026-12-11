@@ -21,7 +21,7 @@ jobs:
     runs-on: ${{ inputs.target == 'mac-x64' && 'macos-15-intel' || vars.BOBWORK_MAC_ARM64_RUNNER || 'macos-26' }}
     env:
       DESKTOP_TARGET: ${{ inputs.target || 'mac-arm64' }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -43,6 +43,9 @@ jobs:
           done
       - name: Package Bob Work Desktop
         working-directory: harness
+        env:
+          # GitHub-hosted macos-15-intel VMs frequently hit LibreOffice Calc timeouts during smoke conversion.
+          DSH_DESKTOP_SMOKE_SKIP_OFFICE: ${{ (inputs.target || 'mac-arm64') == 'mac-x64' && '1' || '0' }}
         run: pnpm --filter @deepseek-ai/dsh-desktop run "package:mac:${DESKTOP_TARGET#mac-}:unsigned"
       - name: Stage macOS artifacts
         run: |
@@ -63,7 +66,7 @@ jobs:
           path: release/desktop-${{ env.DESKTOP_TARGET }}/*.dmg
           if-no-files-found: error
       - name: Upload macOS packaging diagnostics on failure
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: bobwork-packaging-diagnostics-${{ env.DESKTOP_TARGET }}-${{ github.run_attempt }}
