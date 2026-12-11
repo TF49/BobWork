@@ -24,8 +24,11 @@
   en: bb35a022c37955c9
   zh: ab2ef22d398d83a0
 /deepseek-harness-desktop/key-technical-decisions:
-  en: 19642526da04f108
-  zh: 506ea427d46bb38f
+  en: cc39fcb01a4c13a2
+  zh: 88c80fbb7b0c7de3
+/deepseek-harness-desktop/key-technical-decisions/host-browser-services:
+  en: 84d39e56a67013f0
+  zh: 73c9221e9201e50e
 /deepseek-harness-desktop/key-technical-decisions/bundled-workspace-dependencies:
   en: a79800437805c8bf
   zh: bff367f20f1871b4

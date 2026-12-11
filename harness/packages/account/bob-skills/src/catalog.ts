@@ -1,4 +1,4 @@
-/** The site's signed skill catalog: key checks, signature and manifest verification, and version order. */
+/** The signed skill library catalog: key checks, signature and manifest verification, and version order. */
 import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto'
 import { z } from 'zod'
 
@@ -80,6 +80,29 @@ export function publicKeys(keys: Readonly<Record<string, string>>): ReadonlyMap<
   return result
 }
 
+/** Package names a component may install or switch on: only DSH packages. */
+const DSH_PACKAGE = /^@deepseek-ai\/dsh-[a-z0-9][a-z0-9-]{0,127}$/
+/** Platforms as `process.platform-process.arch`, for example `darwin-arm64`. */
+const PLATFORM = /^[a-z0-9]+-[a-z0-9]+$/
+const SHA256 = /^[0-9a-f]{64}$/
+
+const platformsSchema = z.array(z.string().regex(PLATFORM)).min(1).max(16).optional()
+const downloadFields = { url: z.string().min(1).max(2048), sha256: z.string().regex(SHA256), size: z.number().int().positive() }
+
+const componentSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('official-bundle'), name: z.string().regex(DSH_PACKAGE), platforms: platformsSchema }),
+  z.object({
+    kind: z.literal('plugin-tgz'), name: z.string().regex(DSH_PACKAGE), version: z.string().refine(isVersion), platforms: platformsSchema,
+    ...downloadFields,
+  }),
+  z.object({
+    kind: z.literal('helper-zip'), id: z.string().regex(SKILL_ID), version: z.string().refine(isVersion), platforms: platformsSchema,
+    ...downloadFields,
+  }),
+  z.object({ kind: z.literal('model'), provider: z.string().regex(SKILL_ID), platforms: platformsSchema }),
+  z.object({ kind: z.literal('enable-bundle'), name: z.string().regex(DSH_PACKAGE), platforms: platformsSchema }),
+])
+
 const entrySchema = z.object({
   id: z.string().regex(SKILL_ID),
   title: z.string().min(1).max(128),
@@ -87,10 +110,37 @@ const entrySchema = z.object({
   category: z.string().max(64),
   tags: z.array(z.string().max(32)).max(16),
   version: z.string().refine(isVersion),
-  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  sha256: z.string().regex(SHA256),
   size: z.number().int().nonnegative(),
   url: z.string(),
+  /** Platforms the skill installs on; absent, every platform. */
+  platforms: platformsSchema,
+  /** Lowest Bob Work version the skill installs on. */
+  min_app_version: z.string().refine(isVersion).optional(),
+  /** What installing the skill sets up besides its files, in order; absent or empty, a skill of files only. */
+  components: z.array(componentSchema).max(32).optional(),
 })
+
+/** One component of a catalog skill. */
+export type Component = z.infer<typeof componentSchema>
+
+/**
+ * The running platform as catalog entries name it.
+ * @returns `process.platform-process.arch`.
+ */
+export function currentPlatform(): string {
+  return `${process.platform}-${process.arch}`
+}
+
+/**
+ * Whether a platform list admits a platform.
+ * @param platforms - a catalog list; absent admits every platform.
+ * @param platform - the platform.
+ * @returns whether it is admitted.
+ */
+export function onPlatform(platforms: readonly string[] | undefined, platform: string): boolean {
+  return platforms === undefined || platforms.includes(platform)
+}
 
 const manifestSchema = z.object({
   version: z.number().int().positive(),
@@ -107,21 +157,21 @@ export type OnlineEntry = z.infer<typeof entrySchema>
 export interface OnlineCatalog {
   /** The catalog's version; a later catalog never has a lower one. */
   readonly version: number
-  /** Unix seconds the site signed it. */
+  /** Unix seconds the catalog was signed. */
   readonly issuedAt: number
   readonly skills: readonly OnlineEntry[]
 }
 
 /**
- * Verify the `data` of the site's catalog answer: a key of `keys` signed the manifest text, and the manifest lists
- * well-formed skills with unique ids.
- * @param data - the answer's `data`.
+ * Verify a catalog file: a key of `keys` signed the manifest text, and the manifest lists well-formed skills with
+ * unique ids.
+ * @param data - the parsed catalog file: `{ manifest, signature, key_id }`.
  * @param keys - trusted keys by id.
  * @returns the catalog, or why it is not trusted.
  */
 export function verifyCatalog(data: unknown, keys: ReadonlyMap<string, KeyObject>): OnlineCatalog | { readonly reason: string } {
   const answer = answerSchema.safeParse(data)
-  if (!answer.success) return { reason: 'the catalog answer has no manifest and signature' }
+  if (!answer.success) return { reason: 'the catalog file has no manifest and signature' }
   const key = keys.get(answer.data.key_id)
   if (key === undefined) return { reason: `the catalog is signed with key ${answer.data.key_id}, which is not trusted` }
   const signature = Buffer.from(answer.data.signature, 'base64')

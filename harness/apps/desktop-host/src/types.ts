@@ -3,10 +3,14 @@
  * messages are the first: they are the only traffic the child-process channel carries for textures, because frames,
  * their delivery replies, and their settlements travel on the hop addon's native connection. Neither side trusts the
  * other: each validates every message it receives at runtime, so this module only keeps one declaration of a message
- * set. It is not a plugin API: plugins use `ctx.sharedTexture` from `@deepseek-ai/dsh-shared-texture` and
- * `ctx.webSearchBrowser` from `@deepseek-ai/dsh-web-search-local`.
+ * set. It is not a plugin API: plugins use `ctx.sharedTexture` from `@deepseek-ai/dsh-shared-texture`,
+ * `ctx.webSearchBrowser` from `@deepseek-ai/dsh-web-search-local`, and `ctx.siteBrowser` from
+ * `@deepseek-ai/dsh-site-browser`.
  */
 import type { SharedTextureCapabilities } from '@deepseek-ai/dsh-shared-texture'
+import type {
+  SiteCaptureRequest, SiteClearRequest, SiteCookiesRequest, SiteLoadRequest, SitePageTarget,
+} from '@deepseek-ai/dsh-site-browser'
 
 /** Host control request; Main validates every field before Electron or native work. */
 export type SharedTextureHostRequest =
@@ -113,6 +117,32 @@ export interface DesktopShellHostMessage {
  */
 export interface DesktopShellMainReply {
   type: 'desktop-shell'
+  requestId: number
+  value?: unknown
+  error?: string
+}
+
+/** Host request of the site browser: one `SiteBrowser` call. Main validates every field before it acts. */
+export type SiteBrowserHostRequest =
+  | ({ op: 'load' } & SiteLoadRequest)
+  | ({ op: 'capture' } & SiteCaptureRequest)
+  | ({ op: 'cookies' } & SiteCookiesRequest)
+  | ({ op: 'show' } & SitePageTarget)
+  | ({ op: 'clear' } & SiteClearRequest)
+
+/** Host → Main site browser message; `requestId` is a positive safe integer unique per Host. */
+export interface SiteBrowserHostMessage {
+  type: 'site-browser'
+  requestId: number
+  request: SiteBrowserHostRequest
+}
+
+/**
+ * Main → Host reply correlated by `requestId`; exactly one of `value` and `error` is present. The value is the
+ * `SiteBrowser` method's result; a clear's value is absent.
+ */
+export interface SiteBrowserMainReply {
+  type: 'site-browser'
   requestId: number
   value?: unknown
   error?: string

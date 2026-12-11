@@ -16,6 +16,7 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type BobAccount from '@deepseek-ai/dsh-bob-account'
 import * as BobImage from '@deepseek-ai/dsh-bob-image'
+import BobDouyin from '@deepseek-ai/dsh-bob-douyin'
 import BobMemory from '@deepseek-ai/dsh-bob-memory'
 import type OfficeKit from '@deepseek-ai/dsh-office-kit'
 import { createScope } from '@deepseek-ai/dsh-scope'
@@ -223,6 +224,19 @@ export interface ToolPackage {
  * guard proves it is exhaustive against the on-disk glob.
  */
 const TOOL_PACKAGES: ToolPackage[] = [
+  {
+    pkg: '@deepseek-ai/dsh-bob-douyin',
+    dir: 'bob-douyin',
+    source: 'packages/account/bob-douyin/src/tools.ts',
+    requires: ['ctx.tools', 'ctx.llm', 'ctx.speechToText (transcripts)', 'ctx.siteBrowser (monitoring)'],
+    writes: ['tool/call', 'works, transcripts, and analyses in the Douyin library under the configured root', 'tool/result'],
+    async mount(ctx) {
+      // Schema harvest analyzes nothing; the library opens empty in a scratch directory.
+      await ctx.plugin(LlmRuntime)
+      await ctx.plugin(BobDouyin, { root: resolve(tmpdir(), 'dsh-tool-catalog-bob-douyin') })
+    },
+    note: 'Installed with the Douyin monitor or Douyin video fetch skill from the Bob Work skill library. The user approves each `douyin_monitor_add` and each `douyin_fetch` that reads a creator page; analysis runs outside the Session, which receives only the tool result.',
+  },
   {
     pkg: '@deepseek-ai/dsh-bob-image',
     dir: 'bob-image',

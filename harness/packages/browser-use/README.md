@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Browser-use providers let models inspect and operate web pages. This group owns exclusive provider registration. Experimental providers supply browser tools and manage each Session's browser resources.
+Browser-use providers let models inspect and operate web pages. This group owns exclusive provider registration. Experimental providers supply browser tools and manage each Session's browser resources. The group also defines the site browser, which plugins use to read websites with the user's own sign-ins in Bob Work desktop.
 
 ## Table of Contents
 
@@ -22,11 +22,12 @@ Browser-use providers let models inspect and operate web pages. This group owns 
 <a id="packages"></a>
 ## Packages
 
-Choose one provider and mount the shared registration service.
+Choose one provider and mount the shared registration service. A plugin that reads websites with the user's sign-ins imports the site browser's types.
 
 | Package | Role | ctx key |
 |---|---|---|
 | [`browser-use`](browser-use/README.md) | Exclusive named provider registration | `ctx.browserUse` |
+| [`site-browser`](site-browser/README.md) | Service Definition of a browser that reads websites with the user's own sign-ins; Bob Work desktop provides it | `ctx.siteBrowser` |
 
 <a id="related-documentation"></a>
 ## Related documentation

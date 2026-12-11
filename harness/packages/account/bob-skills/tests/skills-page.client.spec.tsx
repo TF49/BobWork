@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-/** The Skills panel: the catalog with search, categories, install, update and removal, and the user's skills with submissions. */
+/**
+ * The Skills panel: the catalog with search, categories, install with component steps, update, removal and checks,
+ * and the user's skills with export.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -7,8 +10,8 @@ import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh } from '../src/client/locales.ts'
 import { failureText, SkillsPage, type SkillsPageInjected, type SkillsPageProps, type SkillsResult } from '../src/client/SkillsPage.tsx'
 import type {
-  BobSkillCatalog, BobSkillEntry, BobSkillInstalled, BobSkillPreview, BobSkillRemoved, BobSkillSubmissions, BobSkillSubmitted,
-  BobUserSkills,
+  BobSkillCatalog, BobSkillChecks, BobSkillComponent, BobSkillEntry, BobSkillExported, BobSkillInstalled, BobSkillInstallStep,
+  BobSkillPreview, BobSkillRemoved, BobUserSkills,
 } from '../src/types.ts'
 
 beforeEach(() => {
@@ -36,7 +39,7 @@ function deferred<T>() {
 }
 
 function skill(id: string, over: Partial<BobSkillEntry> = {}): BobSkillEntry {
-  return { id, title: id, summary: `${id} summary`, category: '办公', tags: [], version: '1.0.0', source: 'bundled', state: 'not-installed', ...over }
+  return { id, title: id, summary: `${id} summary`, category: '办公', tags: [], version: '1.0.0', source: 'bundled', state: 'not-installed', components: [], ...over }
 }
 
 const WEEKLY = skill('weekly', { title: '周报', tags: ['汇报'] })
@@ -45,23 +48,35 @@ const REVIEW = skill('review', { title: '代码审查', category: '编程', stat
 const MINUTES = skill('minutes', { title: '会议纪要', state: 'modified', installedVersion: '1.0.0' })
 const MINE = skill('mine', { title: '同名', category: '编程', state: 'conflict' })
 
+const COMPONENTS: readonly BobSkillComponent[] = [
+  { kind: 'official-bundle', name: 'voice' }, { kind: 'plugin-tgz', name: 'wechat' }, { kind: 'helper-zip', name: 'helper' },
+  { kind: 'model', name: 'sensevoice' }, { kind: 'enable-bundle', name: 'shortcut' },
+]
+const WECHAT = skill('wechat', { title: '微信助手', category: '沟通', source: 'online', state: 'installed', installedVersion: '1.0.0', components: COMPONENTS })
+const NOTES = skill('notes', { title: '语音笔记', category: '沟通', source: 'online', state: 'installed', installedVersion: '1.0.0', components: COMPONENTS.slice(0, 1) })
+const FRESH = skill('fresh', { title: '新技能', category: '沟通', source: 'online', components: COMPONENTS.slice(0, 2) })
+
 function listed(skills: readonly BobSkillEntry[], online: BobSkillCatalog['online'] = { status: 'listed', issuedAt: 1 }): BobSkillCatalog {
   return { status: 'listed', skills, online }
 }
 
 const PREVIEW: BobSkillPreview = {
-  status: 'previewed', id: 'weekly', version: '1.0.0', scripts: true,
+  status: 'previewed', id: 'weekly', version: '1.0.0', scripts: true, components: [],
   files: [{ path: 'SKILL.md', size: 900, script: false }, { path: 'scripts/run.py', size: 2_048, script: true }, { path: 'data.bin', size: 3 << 20, script: false }],
 }
 
-const USER: BobUserSkills = { status: 'listed', skills: [{ id: 'mine', name: 'mine', description: 'mine does one thing', files: 2, bytes: 1_500, path: '/s/mine/SKILL.md' }] }
-const SENT: BobSkillSubmissions = {
-  status: 'listed',
-  submissions: [
-    { id: 2, title: '我的技能', skillId: 'mine', version: '1.0.0', status: 'rejected', rejectReason: '描述不清楚', createdAt: 1_765_000_000, reviewedAt: 1_765_100_000 },
-    { id: 1, title: '旧技能', skillId: 'old', version: '1.0.0', status: 'pending', createdAt: 1_765_000_000 },
+const CHECKS: BobSkillChecks = {
+  status: 'checked', id: 'wechat',
+  rows: [
+    { id: 'component-0', component: { kind: 'official-bundle', name: 'voice' }, status: 'ok' },
+    { id: 'component-1', component: { kind: 'plugin-tgz', name: 'wechat' }, status: 'fail', detail: 'wechat is switched off' },
+    { id: 'signed-in', title: '微信已登录', repair: '打开登录窗口', status: 'warn', detail: '需要扫码登录' },
+    { id: 'helper-running', title: '辅助程序在运行', status: 'fail', detail: 'not running' },
   ],
 }
+const ALL_OK: BobSkillChecks = { status: 'checked', id: 'wechat', rows: [{ id: 'component-0', component: { kind: 'official-bundle', name: 'voice' }, status: 'ok' }] }
+
+const USER: BobUserSkills = { status: 'listed', skills: [{ id: 'mine', name: 'mine', description: 'mine does one thing', files: 2, bytes: 1_500, path: '/s/mine/SKILL.md' }] }
 
 /** Each operation of the page as a mock, typed by the operation it stands for. */
 type Operations = { [K in keyof SkillsPageInjected]: Mock<SkillsPageInjected[K]> }
@@ -72,9 +87,10 @@ function setup(over: Partial<SkillsPageInjected> = {}) {
     preview: vi.fn(async (): Promise<SkillsResult<BobSkillPreview>> => PREVIEW),
     install: vi.fn(async (): Promise<SkillsResult<BobSkillInstalled>> => ({ status: 'installed', entry: { ...WEEKLY, state: 'installed' } })),
     remove: vi.fn(async (): Promise<SkillsResult<BobSkillRemoved>> => ({ status: 'removed', backup: '/data/backups/review-1' })),
+    check: vi.fn(async (): Promise<SkillsResult<BobSkillChecks>> => CHECKS),
+    repair: vi.fn(async (): Promise<SkillsResult<{ readonly status: 'repaired' }>> => ({ status: 'repaired' })),
     userSkills: vi.fn(async (): Promise<SkillsResult<BobUserSkills>> => USER),
-    submit: vi.fn(async (): Promise<SkillsResult<BobSkillSubmitted>> => ({ status: 'submitted', submission: SENT.submissions[1] as BobSkillSubmitted['submission'] })),
-    submissions: vi.fn(async (): Promise<SkillsResult<BobSkillSubmissions>> => SENT),
+    exportSkill: vi.fn(async (): Promise<SkillsResult<BobSkillExported>> => ({ status: 'exported', path: '/Users/me/Downloads/mine.zip', contributeUrl: 'https://github.com/o/r#contribute' })),
     ...over,
   } as Operations
   const props = { t, ...operations } as Pick<SkillsPageProps, 't'> & SkillsPageInjected as SkillsPageProps
@@ -87,6 +103,8 @@ const card = (id: string) => {
   return within(found)
 }
 
+const texts = (list: HTMLElement) => within(list).getAllByRole('listitem').map(row => row.textContent)
+
 describe('catalog', () => {
   it('lists the skills with the action their state allows', async () => {
     const { props } = setup()
@@ -97,16 +115,32 @@ describe('catalog', () => {
     expect(card('weekly').getByText('汇报')).toBeTruthy()
     expect(card('weekly').getByText('内置 · v1.0.0')).toBeTruthy()
     expect(card('outline').getByRole('button', { name: '把「PPT 大纲」更新到 v1.1.0' }).textContent).toBe('更新到 v1.1.0')
-    expect(card('outline').getByText('在线 · v1.0.0')).toBeTruthy()
+    expect(card('outline').getByText('技能库 · v1.0.0')).toBeTruthy()
     expect(card('review').getByText('已安装')).toBeTruthy()
     expect(card('review').getByRole('button', { name: '移除「代码审查」' })).toBeTruthy()
+    expect(card('review').queryByRole('button', { name: '检查「代码审查」的安装情况' })).toBeNull()
     expect(card('minutes').getByText('已改动')).toBeTruthy()
     expect(card('mine').getByText('同名冲突')).toBeTruthy()
     expect(card('mine').queryByRole('button')).toBeNull()
     expect(screen.getByText(zh['note.sessions'])).toBeTruthy()
   })
 
-  it('filters by search text and category, and reads the site again on refresh', async () => {
+  it('marks skills this computer cannot install, and offers checks for installed skills with components', async () => {
+    const elsewhere = skill('elsewhere', { title: '只在 Mac', source: 'online', unsupported: { platforms: ['darwin-arm64'] } })
+    const older = skill('older', { title: '旧版', source: 'online', state: 'outdated', installedVersion: '0.9.0', unsupported: { minAppVersion: '9.0.0' } })
+    const kept = skill('kept', { title: '保留', source: 'online', state: 'installed', installedVersion: '1.0.0', unsupported: { minAppVersion: '9.0.0' } })
+    const { props } = setup({ catalog: async () => listed([elsewhere, older, kept, WECHAT]) })
+    render(<SkillsPage {...props} />)
+    await screen.findByText('只在 Mac')
+    for (const id of ['elsewhere', 'older']) {
+      expect(card(id).getByText('不支持此电脑')).toBeTruthy()
+      expect(card(id).queryByRole('button')).toBeNull()
+    }
+    expect(card('kept').getByText('已安装')).toBeTruthy()
+    expect(card('wechat').getByRole('button', { name: '检查「微信助手」的安装情况' }).textContent).toBe('检查')
+  })
+
+  it('filters by search text and category, and reads the library again on refresh', async () => {
     const { props, operations } = setup()
     render(<SkillsPage {...props} />)
     await screen.findByText('周报')
@@ -126,16 +160,19 @@ describe('catalog', () => {
     await screen.findByText('周报')
   })
 
-  it('shows no category filter for one category, and says why the site\'s catalog is missing', async () => {
-    const catalog = vi.fn(async (): Promise<SkillsResult<BobSkillCatalog>> => listed([WEEKLY], { status: 'refused', message: 'no signing key' }))
+  it('shows no category filter for one category, and says why the library\'s catalog is missing', async () => {
+    const catalog = vi.fn(async (): Promise<SkillsResult<BobSkillCatalog>> => listed([WEEKLY], { status: 'unavailable', message: 'HTTP 404 from raw.githubusercontent.com' }))
     const { props } = setup({ catalog })
     const view = render(<SkillsPage {...props} />)
-    expect(await screen.findByText('Bob API 没有返回技能库：no signing key')).toBeTruthy()
+    expect(await screen.findByText('暂时连不上 GitHub 技能库，现在只显示内置技能。原因：HTTP 404 from raw.githubusercontent.com')).toBeTruthy()
     expect(screen.queryByRole('group', { name: '分类' })).toBeNull()
     view.unmount()
-    catalog.mockResolvedValueOnce(listed([WEEKLY], { status: 'no-key' }))
-    render(<SkillsPage {...props} />)
-    expect(await screen.findByText(zh['online.no-key'])).toBeTruthy()
+    for (const online of [{ status: 'no-key' }, { status: 'no-source' }, { status: 'unverified', message: 'bad signature' }] as const) {
+      catalog.mockResolvedValueOnce(listed([WEEKLY], online))
+      const next = render(<SkillsPage {...props} />)
+      expect(await screen.findByText('message' in online ? '技能库没有通过签名验证，已忽略：bad signature' : zh[`online.${online.status}`])).toBeTruthy()
+      next.unmount()
+    }
   })
 
   it('reports a catalog that could not be read', async () => {
@@ -165,17 +202,96 @@ describe('installs and removal', () => {
     expect(dialog.getByRole('button', { name: '安装' }).hasAttribute('disabled')).toBe(true)
     files.resolve(PREVIEW)
     await dialog.findByText('会写入技能目录的 3 个文件：')
-    const rows = within(dialog.getByRole('list', { name: '技能文件' })).getAllByRole('listitem')
-    expect(rows.map(row => row.textContent)).toEqual(['SKILL.md900 B', 'scripts/run.py脚本2.0 KB', 'data.bin3.0 MB'])
+    expect(dialog.queryByRole('list', { name: '组件' })).toBeNull()
+    expect(texts(dialog.getByRole('list', { name: '技能文件' }))).toEqual(['SKILL.md900 B', 'scripts/run.py脚本2.0 KB', 'data.bin3.0 MB'])
     expect(dialog.getByRole('note').textContent).toBe(zh['confirm.scripts'])
     fireEvent.click(dialog.getByRole('button', { name: '安装' }))
-    expect((await screen.findByRole('status')).textContent).toBe('已安装「周报」。')
-    expect(operations.install).toHaveBeenCalledWith('weekly', '1.0.0')
+    await waitFor(() => { expect(screen.getByRole('status').textContent).toBe('已安装「周报」。') })
+    expect(operations.install).toHaveBeenCalledWith('weekly', '1.0.0', expect.any(Function))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(operations.catalog).toHaveBeenCalledTimes(2)
   })
 
-  it('updates an outdated skill and reports a refusal', async () => {
+  it('lists the components a skill sets up, shows each step while installing, and keeps the dialog open until it ends', async () => {
+    const finished = deferred<SkillsResult<BobSkillInstalled>>()
+    let progress: (steps: readonly BobSkillInstallStep[]) => void = () => {}
+    const install = vi.fn(async (_id: string, _version: string, report: (steps: readonly BobSkillInstallStep[]) => void) => {
+      progress = report
+      return await finished.promise
+    })
+    const preview = vi.fn(async (): Promise<SkillsResult<BobSkillPreview>> => ({ ...PREVIEW, id: 'fresh', scripts: false, components: COMPONENTS }))
+    const { props, operations } = setup({ catalog: vi.fn(async () => listed([FRESH, WEEKLY])), preview, install })
+    render(<SkillsPage {...props} />)
+    fireEvent.click(await screen.findByRole('button', { name: '安装「新技能」' }))
+    const dialog = within(screen.getByRole('dialog', { name: '安装「新技能」' }))
+    expect(await dialog.findByText('会先在这台电脑上装好这些组件：')).toBeTruthy()
+    expect(texts(dialog.getByRole('list', { name: '组件' })))
+      .toEqual(['官方组件 voice', '插件 wechat', '辅助程序 helper', '语音识别模型（sensevoice）', '开启 shortcut'])
+    fireEvent.click(dialog.getByRole('button', { name: '安装' }))
+    expect(dialog.getByRole('status').textContent).toBe('正在安装，请不要关闭 Bob Work…')
+    expect(dialog.queryByRole('button', { name: '安装' })).toBeNull()
+    progress([
+      { kind: 'official-bundle', name: 'voice', state: 'done' },
+      { kind: 'plugin-tgz', name: 'wechat', state: 'running', received: 512, total: 2_048 },
+      { kind: 'helper-zip', name: 'helper', state: 'running', received: 2_000_000 },
+      { kind: 'model', name: 'sensevoice', state: 'pending', received: 5 },
+      { kind: 'enable-bundle', name: 'shortcut', state: 'skipped' },
+      { kind: 'files', name: 'fresh', state: 'failed', message: 'disk full' },
+    ])
+    const steps = await dialog.findByRole('list', { name: '安装步骤' })
+    expect(texts(steps)).toEqual([
+      '官方组件 voice完成', '插件 wechat进行中512 B / 2.0 KB', '辅助程序 helper进行中1.9 MB', '语音识别模型（sensevoice）等待', '开启 shortcut已就绪',
+      '技能说明文件失败disk full',
+    ])
+    const closes = dialog.getAllByRole('button', { name: '关闭' })
+    expect(closes.map(button => button.hasAttribute('disabled'))).toEqual([false, true])
+    fireEvent.click(closes[0] as HTMLElement)
+    expect(screen.getByRole('dialog', { name: '安装「新技能」' })).toBeTruthy()
+    finished.resolve({ status: 'failed', message: 'disk full' })
+    expect((await dialog.findByRole('alert')).textContent).toBe('安装没有完成，这次的改动已撤回：disk full')
+    expect(dialog.queryByRole('status')).toBeNull()
+    expect(dialog.getByRole('list', { name: '安装步骤' })).toBeTruthy()
+    await waitFor(() => { expect(operations.catalog).toHaveBeenCalledTimes(2) })
+    fireEvent.click(dialog.getAllByRole('button', { name: '关闭' })[1] as HTMLElement)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('checks a skill with components right after installing it', async () => {
+    const { props, operations } = setup({
+      catalog: async () => listed([FRESH]),
+      install: async () => ({ status: 'installed', entry: { ...FRESH, state: 'installed', installedVersion: '1.0.0' } }),
+    })
+    render(<SkillsPage {...props} />)
+    fireEvent.click(await screen.findByRole('button', { name: '安装「新技能」' }))
+    const dialog = within(screen.getByRole('dialog'))
+    await dialog.findByText('会写入技能目录的 3 个文件：')
+    fireEvent.click(dialog.getByRole('button', { name: '安装' }))
+    expect(await screen.findByRole('dialog', { name: '「新技能」的安装情况' })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toBe('已安装「新技能」。')
+    expect(operations.check).toHaveBeenCalledWith('fresh')
+  })
+
+  it('keeps another dialog the user opened while an install ran', async () => {
+    const finished = deferred<SkillsResult<BobSkillInstalled>>()
+    let progress: (steps: readonly BobSkillInstallStep[]) => void = () => {}
+    const { props } = setup({
+      install: async (_id, _version, report) => { progress = report; return await finished.promise },
+    })
+    render(<SkillsPage {...props} />)
+    fireEvent.click(await screen.findByRole('button', { name: '安装「周报」' }))
+    const dialog = within(screen.getByRole('dialog'))
+    await dialog.findByText('会写入技能目录的 3 个文件：')
+    fireEvent.click(dialog.getByRole('button', { name: '安装' }))
+    // The card under the dialog stays in the document, so a click reaches it.
+    fireEvent.click(card('review').getByRole('button', { name: '移除「代码审查」' }))
+    progress([{ kind: 'files', name: 'weekly', state: 'running' }])
+    finished.resolve({ status: 'error' })
+    await waitFor(() => { expect(screen.getByRole('dialog', { name: '移除「代码审查」' })).toBeTruthy() })
+    expect(screen.queryByRole('list', { name: '安装步骤' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('updates an outdated skill and says why an update was refused', async () => {
     const preview = vi.fn(async (_id: string, _version: string): Promise<SkillsResult<BobSkillPreview>> =>
       ({ ...PREVIEW, scripts: false, files: [{ path: 'SKILL.md', size: 10, script: false }] }))
     const { props } = setup({ preview, install: async () => ({ status: 'modified' }) })
@@ -185,7 +301,7 @@ describe('installs and removal', () => {
     await dialog.findByText('会写入技能目录的 1 个文件：')
     expect(dialog.queryByRole('note')).toBeNull()
     fireEvent.click(dialog.getByRole('button', { name: '更新' }))
-    expect((await screen.findByRole('status')).textContent).toBe('你改过这个技能，Bob Work 不会覆盖它。')
+    expect((await dialog.findByRole('alert')).textContent).toBe('你改过这个技能，Bob Work 不会覆盖它。')
     expect(preview).toHaveBeenCalledWith('outline', '1.1.0')
   })
 
@@ -195,6 +311,7 @@ describe('installs and removal', () => {
     fireEvent.click(await screen.findByRole('button', { name: '安装「周报」' }))
     const dialog = within(screen.getByRole('dialog'))
     expect((await dialog.findByRole('alert')).textContent).toBe('技能包没有通过校验，没有安装：the package differs from the signed catalog')
+    expect(dialog.queryByText('正在读取技能包…')).toBeNull()
     expect(dialog.getByRole('button', { name: '安装' }).hasAttribute('disabled')).toBe(true)
     fireEvent.click(dialog.getByRole('button', { name: '取消' }))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -238,6 +355,90 @@ describe('installs and removal', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }))
     await waitFor(() => { expect(screen.getByRole('status').textContent).toBe('这个技能已经不在技能目录里了。') })
   })
+
+  it('says that removal undoes the components, and names those it could not undo', async () => {
+    const { props } = setup({
+      catalog: async () => listed([WECHAT]),
+      remove: async () => ({ status: 'removed', backup: '/data/backups/wechat-1', problems: ['disable shortcut: stop-profile', 'remove wechat: bundle-in-use'] }),
+    })
+    render(<SkillsPage {...props} />)
+    fireEvent.click(await screen.findByRole('button', { name: '移除「微信助手」' }))
+    const dialog = within(screen.getByRole('dialog', { name: '移除「微信助手」' }))
+    expect(dialog.getByText(zh['remove.componentsDescription'])).toBeTruthy()
+    fireEvent.click(dialog.getByRole('button', { name: '取消' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '移除「微信助手」' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }))
+    expect((await screen.findByRole('status')).textContent)
+      .toBe('已移除，备份在 /data/backups/wechat-1。有些组件没能卸载：disable shortcut: stop-profile; remove wechat: bundle-in-use')
+  })
+})
+
+describe('checks', () => {
+  it('lists each check with what was found, repairs, and checks again', async () => {
+    const answer = deferred<SkillsResult<BobSkillChecks>>()
+    const check = vi.fn((): Promise<SkillsResult<BobSkillChecks>> => answer.promise)
+    const { props, operations } = setup({ catalog: async () => listed([WECHAT]), check })
+    render(<SkillsPage {...props} />)
+    fireEvent.click(await screen.findByRole('button', { name: '检查「微信助手」的安装情况' }))
+    const dialog = within(screen.getByRole('dialog', { name: '「微信助手」的安装情况' }))
+    expect(dialog.getByText('正在检查…')).toBeTruthy()
+    expect(dialog.getByRole('button', { name: '重新检查' }).hasAttribute('disabled')).toBe(true)
+    answer.resolve(CHECKS)
+    expect(await dialog.findByText('有 3 项需要处理。')).toBeTruthy()
+    expect(texts(dialog.getByRole('list', { name: '检查项' }))).toEqual([
+      '官方组件 voice正常', '插件 wechat有问题wechat is switched off重新安装', '微信已登录注意需要扫码登录打开登录窗口', '辅助程序在运行有问题not running',
+    ])
+    check.mockResolvedValueOnce(ALL_OK)
+    fireEvent.click(dialog.getByRole('button', { name: '打开登录窗口' }))
+    expect(await dialog.findByText('全部正常。')).toBeTruthy()
+    expect(operations.repair).toHaveBeenCalledWith('wechat', 'signed-in')
+    expect(check).toHaveBeenCalledTimes(2)
+    check.mockResolvedValueOnce({ status: 'error' })
+    fireEvent.click(dialog.getByRole('button', { name: '重新检查' }))
+    expect((await dialog.findByRole('alert')).textContent).toBe('操作没有完成，请重试。')
+    fireEvent.click(dialog.getAllByRole('button', { name: '关闭' })[1] as HTMLElement)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('reports a failed repair and checks again', async () => {
+    const { props, operations } = setup({ catalog: async () => listed([WECHAT]), repair: vi.fn(async () => ({ status: 'unknown' as const })) })
+    render(<SkillsPage {...props} />)
+    fireEvent.click(await screen.findByRole('button', { name: '检查「微信助手」的安装情况' }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(await dialog.findByRole('button', { name: '打开登录窗口' }))
+    await waitFor(() => { expect(screen.getByRole('status').textContent).toBe('技能库已经变化，请刷新后再试。') })
+    await waitFor(() => { expect(operations.check).toHaveBeenCalledTimes(2) })
+  })
+
+  it('installs a skill again from a failed component row', async () => {
+    const { props, operations } = setup({ catalog: async () => listed([WECHAT]) })
+    render(<SkillsPage {...props} />)
+    fireEvent.click(await screen.findByRole('button', { name: '检查「微信助手」的安装情况' }))
+    fireEvent.click(await within(screen.getByRole('dialog')).findByRole('button', { name: '重新安装' }))
+    expect(await screen.findByRole('dialog', { name: '安装「微信助手」' })).toBeTruthy()
+    expect(operations.preview).toHaveBeenCalledWith('wechat', '1.0.0')
+  })
+
+  it('ignores checks that arrive after their dialog closed or another skill\'s opened', async () => {
+    const answers = [0, 1, 2].map(() => deferred<SkillsResult<BobSkillChecks>>())
+    const queue = [...answers]
+    const check = vi.fn(() => (queue.shift() ?? answers[2] as (typeof answers)[number]).promise)
+    const { props } = setup({ catalog: async () => listed([WECHAT, NOTES]), check })
+    render(<SkillsPage {...props} />)
+    fireEvent.click(await screen.findByRole('button', { name: '检查「微信助手」的安装情况' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: '关闭' })[1] as HTMLElement)
+    answers[0]?.resolve(CHECKS)
+    fireEvent.click(screen.getByRole('button', { name: '检查「微信助手」的安装情况' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: '关闭' })[1] as HTMLElement)
+    fireEvent.click(screen.getByRole('button', { name: '检查「语音笔记」的安装情况' }))
+    answers[1]?.resolve(CHECKS)
+    await Promise.all(answers.slice(0, 2).map(async answer => await answer.promise))
+    const dialog = within(screen.getByRole('dialog', { name: '「语音笔记」的安装情况' }))
+    expect(dialog.getByText('正在检查…')).toBeTruthy()
+    answers[2]?.resolve({ ...ALL_OK, id: 'notes' })
+    expect(await dialog.findByText('全部正常。')).toBeTruthy()
+  })
 })
 
 describe('the user\'s skills', () => {
@@ -247,81 +448,65 @@ describe('the user\'s skills', () => {
     await screen.findByText(zh['mine.intro'])
   }
 
-  it('lists the user\'s skills and the submissions with their review results', async () => {
+  it('lists the user\'s skills', async () => {
     const { props } = setup()
     await mine(props)
     const skills = within(await screen.findByRole('list', { name: '我的技能' }))
     expect(skills.getByText('2 个文件 · 1.5 KB')).toBeTruthy()
     expect(skills.getByText('mine does one thing')).toBeTruthy()
-    const sent = within(await screen.findByRole('list', { name: '我的投稿' }))
-    const rows = sent.getAllByRole('listitem')
-    expect(within(rows[0] as HTMLElement).getByText('未通过')).toBeTruthy()
-    expect(within(rows[0] as HTMLElement).getByText('原因：描述不清楚')).toBeTruthy()
-    expect(within(rows[0] as HTMLElement).getByText(/^mine · v1\.0\.0 · 2025-12-\d\d$/)).toBeTruthy()
-    expect(within(rows[1] as HTMLElement).getByText('审核中')).toBeTruthy()
   })
 
-  it('says when there is nothing yet, and why a list could not be read', async () => {
-    const empty = setup({ userSkills: async () => ({ status: 'listed', skills: [] }), submissions: async () => ({ status: 'listed', submissions: [] }) })
+  it('says when there is nothing yet, and why the list could not be read', async () => {
+    const empty = setup({ userSkills: async () => ({ status: 'listed', skills: [] }) })
     await mine(empty.props)
     expect(await screen.findByText(zh['mine.empty'])).toBeTruthy()
-    expect(await screen.findByText('还没有投稿。')).toBeTruthy()
     cleanup()
-    const failed = setup({ userSkills: async () => ({ status: 'error' }), submissions: async () => ({ status: 'signed-out' }) })
+    const failed = setup({ userSkills: async () => ({ status: 'error' }) })
     await mine(failed.props)
     expect((await screen.findByRole('alert')).textContent).toBe('操作没有完成，请重试。')
-    expect(await screen.findByText('登录 Bob API 账号后才能使用在线技能。')).toBeTruthy()
   })
 
-  it('drops answers that arrive after the tab left', async () => {
+  it('drops an answer that arrives after the tab left', async () => {
     const skills = deferred<SkillsResult<BobUserSkills>>()
-    const sent = deferred<SkillsResult<BobSkillSubmissions>>()
-    const { props } = setup({ userSkills: () => skills.promise, submissions: () => sent.promise })
+    const { props } = setup({ userSkills: () => skills.promise })
     await mine(props)
     fireEvent.click(screen.getByRole('tab', { name: '技能库' }))
     skills.resolve(USER)
-    sent.resolve(SENT)
-    await Promise.all([skills.promise, sent.promise])
+    await skills.promise
     expect(screen.queryByText('mine does one thing')).toBeNull()
   })
 
-  it('submits a skill with what the user fills in', async () => {
-    const { props, operations } = setup()
+  it('exports a skill, linking how to propose it to the library', async () => {
+    const exported = deferred<SkillsResult<BobSkillExported>>()
+    const exportSkill = vi.fn((_id: string) => exported.promise)
+    const { props } = setup({ exportSkill })
     await mine(props)
-    fireEvent.click(await screen.findByRole('button', { name: '投稿「mine」' }))
-    const dialog = within(screen.getByRole('dialog', { name: '投稿「mine」' }))
-    const field = (label: string) => dialog.getByRole('textbox', { name: label })
-    expect((field('标题') as HTMLInputElement).value).toBe('mine')
-    expect((field('简介') as HTMLInputElement).value).toBe('mine does one thing')
-    fireEvent.click(dialog.getByRole('button', { name: '提交审核' }))
-    expect(dialog.getByRole('alert').textContent).toBe('请填写标题、简介和分类。')
-    fireEvent.change(field('标题'), { target: { value: '  我的技能 ' } })
-    fireEvent.change(field('分类'), { target: { value: '办公' } })
-    fireEvent.change(field('标签'), { target: { value: '周报， 汇报,,a,b,c,d,e,f,g' } })
-    operations.submit.mockResolvedValueOnce({ status: 'refused', message: '已有 5 个技能在等待审核' })
-    fireEvent.submit(dialog.getByRole('textbox', { name: '标题' }).closest('form') as HTMLFormElement)
-    expect((await dialog.findByRole('alert')).textContent).toBe('Bob API 拒绝了请求：已有 5 个技能在等待审核')
-    fireEvent.click(dialog.getByRole('button', { name: '提交审核' }))
-    expect((await screen.findByRole('status')).textContent).toBe('已提交，审核结果会显示在下面。')
-    expect(operations.submit).toHaveBeenLastCalledWith({ id: 'mine', title: '我的技能', summary: 'mine does one thing', category: '办公', tags: ['周报', '汇报', 'a', 'b', 'c', 'd', 'e', 'f'] })
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(operations.userSkills).toHaveBeenCalledTimes(2)
-  })
-
-  it('closes the submission form on cancel', async () => {
-    const { props, operations } = setup()
-    await mine(props)
-    fireEvent.click(await screen.findByRole('button', { name: '投稿「mine」' }))
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(operations.submit).not.toHaveBeenCalled()
+    const button = await screen.findByRole('button', { name: '导出「mine」' })
+    fireEvent.click(button)
+    expect(button.hasAttribute('disabled')).toBe(true)
+    exported.resolve({ status: 'exported', path: '/Users/me/Downloads/mine.zip', contributeUrl: 'https://github.com/o/r#contribute' })
+    const notice = await screen.findByRole('status')
+    expect(notice.textContent).toBe('已导出到 /Users/me/Downloads/mine.zip。 如何提交到技能库')
+    expect(within(notice).getByRole('link', { name: '如何提交到技能库' }).getAttribute('href')).toBe('https://github.com/o/r#contribute')
+    expect(exportSkill).toHaveBeenCalledWith('mine')
+    expect(button.hasAttribute('disabled')).toBe(false)
+    exportSkill.mockResolvedValueOnce({ status: 'exported', path: '/x/mine.zip', contributeUrl: '' })
+    fireEvent.click(button)
+    await waitFor(() => { expect(screen.getByRole('status').textContent).toBe('已导出到 /x/mine.zip。') })
+    expect(screen.queryByRole('link')).toBeNull()
+    exportSkill.mockResolvedValueOnce({ status: 'invalid', message: 'export is not configured' })
+    fireEvent.click(button)
+    await waitFor(() => { expect(screen.getByRole('status').textContent).toBe('export is not configured') })
   })
 })
 
 describe('failure sentences', () => {
-  it('words every failure, with the site\'s message where it has one', () => {
-    const statuses = ['signed-out', 'unavailable', 'too-large', 'unknown', 'conflict', 'modified', 'current', 'not-installed', 'error'] as const
+  it('words every failure, with the message where it has one', () => {
+    const statuses = ['too-large', 'unknown', 'unsupported', 'conflict', 'modified', 'current', 'not-installed', 'error'] as const
     for (const status of statuses) expect(failureText({ status }, t)).toBe(zh[`failure.${status}`])
+    expect(failureText({ status: 'unavailable', message: 'offline' }, t)).toBe('暂时连不上技能库，请稍后重试：offline')
+    expect(failureText({ status: 'unverified', message: 'bad digest' }, t)).toBe('技能包没有通过校验，没有安装：bad digest')
+    expect(failureText({ status: 'failed', message: 'disk full' }, t)).toBe('安装没有完成，这次的改动已撤回：disk full')
     expect(failureText({ status: 'invalid', message: 'x is not a skill' }, t)).toBe('x is not a skill')
   })
 })

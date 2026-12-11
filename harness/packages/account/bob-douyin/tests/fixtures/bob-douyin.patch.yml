@@ -1,0 +1,44 @@
+# Test-only patch over the shipped headless profile. It adds the bob-douyin row the skill library installs, with its
+# library inside the test directory and without audio extraction, so a shared video is analyzed from its caption. The
+# test-only model is the default model of new conversations, which analysis requests use, and the main agent's model.
+- insert:
+    - id: bob-douyin
+      name: '@deepseek-ai/dsh-bob-douyin'
+      config:
+        root: !!js process.cwd() + '/.douyin'
+        afconvert: ''
+        avconvert: ''
+        revealCommand: ''
+
+    - id: bob-douyin-mock-llm
+      name: './mock-llm.ts'
+
+- id: agent-default-model
+  config:
+    provider: bob-douyin-mock
+    model: bob-douyin-mock
+
+- id: headless-startup
+  disabled: true
+
+- id: headless-runner
+  disabled: true
+
+- id: agent-loop
+  config:
+    agents:
+      - id: main
+        provider: bob-douyin-mock
+        model: bob-douyin-mock
+        cwd: !!js process.cwd()
+
+- id: session-persistence-jsonl
+  config:
+    root: './.sessions'
+    compression: none
+
+- id: sandbox-policy
+  inject: []
+  config:
+    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'
+    workspaceRoot: !!js process.cwd()

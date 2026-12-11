@@ -182,12 +182,14 @@ flowchart LR
   pkg_bob_account["bob-account"]
   svc_bobAccount["ctx.bobAccount<br/>Bob API account"]
   pkg_bob_image["bob-image"]
-  pkg_bob_skills["bob-skills"]
   pkg_bob_usage["bob-usage"]
+  pkg_bob_douyin["bob-douyin"]
+  svc_bobDouyin["ctx.bobDouyin<br/>Douyin monitor"]
   pkg_bob_memory["bob-memory"]
   svc_bobMemory["ctx.bobMemory<br/>Project memory"]
   svc_bobNotify["ctx.bobNotify<br/>Bob Work notifications"]
   svc_systemNotifier["ctx.systemNotifier<br/>System notification seam"]
+  pkg_bob_skills["bob-skills"]
   svc_bobSkills["ctx.bobSkills<br/>Bob Work skills"]
   svc_bobUsage["ctx.bobUsage<br/>Bob API usage"]
   pkg_bob_acceptance["bob-acceptance"]
@@ -346,6 +348,8 @@ flowchart LR
   pkg_web_fetch_http["web-fetch-http"]
   pkg_web_search_local["web-search-local"]
   svc_webSearchBrowser["ctx.webSearchBrowser<br/>Local web search browser"]
+  pkg_site_browser["site-browser"]
+  svc_siteBrowser["ctx.siteBrowser<br/>Signed-in site browser"]
   pkg_spill["spill"]
   svc_spillStore["ctx.spillStore<br/>Spill storage seam"]
   pkg_spill_local["spill-local"]
@@ -402,6 +406,7 @@ flowchart LR
   pkg_bash_local --> svc_shell
   pkg_bash_sandbox --> svc_shell
   pkg_bob_account --> svc_bobAccount
+  pkg_bob_douyin --> svc_bobDouyin
   pkg_bob_memory --> svc_bobMemory
   pkg_bob_notify --> svc_bobNotify
   pkg_bob_notify --> svc_systemNotifier
@@ -531,6 +536,7 @@ flowchart LR
   pkg_shared_texture --> svc_sharedTexture
   pkg_shell --> svc_shell
   pkg_shell_env --> svc_shellEnv
+  pkg_site_browser --> svc_siteBrowser
   pkg_skill --> svc_skills
   pkg_skill_badge --> svc_skills
   pkg_skill_filesystem --> svc_skills
@@ -597,7 +603,6 @@ flowchart LR
   svc_attachments --> pkg_tool_fs
   svc_authorization --> pkg_llm_pi_ai
   svc_bobAccount --> pkg_bob_image
-  svc_bobAccount --> pkg_bob_skills
   svc_bobAccount --> pkg_bob_usage
   svc_bobUsage --> pkg_bob_acceptance
   svc_browserUse --> pkg_experimental_browser_use_chrome_devtools_mcp
@@ -702,7 +707,9 @@ flowchart LR
   svc_shell --> pkg_tool_pwsh
   svc_shellEnv --> pkg_tool_bash
   svc_shellEnv --> pkg_tool_pwsh
+  svc_siteBrowser --> pkg_bob_douyin
   svc_skills --> pkg_tool_skill
+  svc_speechToText --> pkg_bob_douyin
   svc_speechToText --> pkg_experimental_api_speech_to_text
   svc_spillStore --> pkg_spill_policy
   svc_ssh --> pkg_fs_ssh
@@ -837,11 +844,12 @@ flowchart LR
 | `ctx.settings` | `core` | [`settings`](../packages/settings/settings) | - | [`api-settings-controller`](../packages/api/settings-controller) | - | Forms project volatile Config fields from active profile entries and delegate validated edits to config-editor. Plugins consume their own Config references. |
 | `ctx.subagentModelSelection` | `core` | [`tool-subagent`](../packages/subagent/tool-subagent) | - | [`tool-subagent`](../packages/subagent/tool-subagent) | - | 拥有默认关闭的设置命名空间；Agent 作用域的委派工具会在组合新顶层 Session 时读取它。 |
 | `ctx.credentials` | `seam` | [`credentials`](../packages/credentials/credentials) | [`credentials-local`](../packages/credentials/credentials-local) | [`api-settings-controller`](../packages/api/settings-controller), [`bob-notify`](../packages/account/bob-notify), [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | 配置携带对机密信息的引用；提供方拥有实际值。消费方按操作解析，因此轮换后的凭据会在紧接着的下一次请求中生效；settings controller 提供不含实际值的视图和只写存储。 |
-| `ctx.bobAccount` | `service` | [`bob-account`](../packages/account/bob-account) | - | [`bob-image`](../packages/account/bob-image), [`bob-skills`](../packages/account/bob-skills), [`bob-usage`](../packages/account/bob-usage) | - | Host 用密码登录 Bob API、续期会话，并准备模型密钥和模型路由；图片生成在每次请求时向它获取密钥，用量服务用会话读取账号用量，技能服务用会话读取技能库并发送投稿，UI 使用方收到的状态不含凭据。 |
+| `ctx.bobAccount` | `service` | [`bob-account`](../packages/account/bob-account) | - | [`bob-image`](../packages/account/bob-image), [`bob-usage`](../packages/account/bob-usage) | - | Host 用密码登录 Bob API、续期会话，并准备模型密钥和模型路由；图片生成在每次请求时向它获取密钥，用量服务用会话读取账号用量，UI 使用方收到的状态不含凭据。 |
+| `ctx.bobDouyin` | `service` | [`bob-douyin`](../packages/account/bob-douyin) | - | - | - | 随抖音内容监控或抖音视频获取技能安装；Host 解析抖音分享链接，通过 siteBrowser 用用户自己的登录读取博主主页，在队列里下载作品、通过 speechToText 转写并分析，存进自己的可检索视频库，声明 douyin_* 工具，并注册技能的安装检查；抖音页面通过仅限所有者的 Remote 方法读取它。 |
 | `ctx.bobMemory` | `service` | [`bob-memory`](../packages/account/bob-memory) | - | - | - | 每个项目目录的记忆以 Markdown 文件保存在本机；本服务声明记忆工具，在每一步之前加入记忆索引，在后台回顾已完成的轮次，并为 Session 面板的记忆分区提供仅限所有者的记忆列表。 |
 | `ctx.bobNotify` | `service` | [`bob-notify`](../packages/account/bob-notify) | - | - | - | Host 跟随已提交的轮次和投递失败的定时任务，通过 systemNotifier 显示系统通知，把定时任务结果发送到保存的群机器人，并按钉钉机器人的命令停止正在运行的 Agent；「通知」设置通过仅限所有者的 Remote 方法读取它。 |
 | `ctx.systemNotifier` | `seam` | [`bob-notify`](../packages/account/bob-notify) | - | [`bob-notify`](../packages/account/bob-notify) | - | 能显示系统通知的应用（例如 Desktop Host）提供它；bob-notify 通过它报告完成、失败和没有运行的任务，没有提供者时不显示任何内容。 |
-| `ctx.bobSkills` | `service` | [`bob-skills`](../packages/account/bob-skills) | - | - | - | Host 列出内置技能和站点签名的技能库，按签名摘要校验每个技能包，在技能加载器扫描的技能目录中安装、更新和移除带标记的副本，注册仅限用户调用的 save-skill 技能，并投稿用户自己的技能；技能面板通过仅限所有者的 Remote 方法读取它。 |
+| `ctx.bobSkills` | `service` | [`bob-skills`](../packages/account/bob-skills) | - | - | - | Host 列出内置技能和签名的 GitHub 技能库，按签名摘要校验每个技能包，通过插件管理器和语音识别提供方安装技能的组件，运行插件注册的安装检查，在技能加载器扫描的技能目录中安装、更新和移除带标记的副本，注册仅限用户调用的 save-skill 技能，并把用户自己的技能导出以提交 PR；技能面板通过仅限所有者的 Remote 方法读取它。 |
 | `ctx.bobUsage` | `service` | [`bob-usage`](../packages/account/bob-usage) | - | [`bob-acceptance`](../packages/account/bob-acceptance) | - | Host 从 Bob API 读取账号的请求记录和每日用量，按应答中的请求 ID 记录每个任务的请求并与日志对账，并在 Bob API 路由的每个模型步骤之前检查花费上限；交付验收询问它自己的请求能否花费，用量面板和花费分区通过仅限所有者的 Remote 方法读取它。 |
 | `ctx.deepseekAccount` | `service` | [`deepseek-account`](../packages/account/deepseek-account) | - | [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-deepseek-account`](../packages/llm/llm-deepseek-account) | - | Host 负责浏览器授权和本地凭证，并向 DeepSeek 请求鉴权释放按请求的凭据；账号模型路由注册其运行中任务报告，UI 使用方只接收不含 token 的状态。 |
 | `ctx.deepseekAuth` | `service` | [`deepseek-auth`](../packages/account/deepseek-auth) | - | [`llm-deepseek-account`](../packages/llm/llm-deepseek-account), [`llm-deepseek-api-key`](../packages/llm/llm-deepseek-api-key), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-search-deepseek`](../packages/web/web-search-deepseek) | - | 每个 DeepSeek API 消费方给出其 API 接受的凭据种类；服务按计费方式排定 API 密钥与账号登录的顺序，把每一种绑定到其部署，并释放请求头。 |
@@ -891,7 +899,7 @@ flowchart LR
 | `ctx.fsTrash` | `seam` | [`fs`](../packages/fs/fs) | - | [`fs-local`](../packages/fs/fs-local), [`workspace-changes`](../packages/deliverables/workspace-changes) | - | 拥有系统回收站的应用（例如 Desktop Host）提供它；fs-local 的删除和 workspace-changes 的恢复随后把文件移进回收站，而不是直接删除。 |
 | `ctx.compaction` | `seam` | [`compaction`](../packages/compaction/compaction) | [`compaction-basic`](../packages/compaction/compaction-basic) | [`compaction-basic`](../packages/compaction/compaction-basic) | - | 基础后端消费步骤后的压力事件和请求错误恢复事件；不存在面向模型的压缩工具。 |
 | `ctx.subagents` | `seam` | [`subagent`](../packages/subagent/subagent) | [`subagent-spawn-in-process`](../packages/subagent/subagent-spawn-in-process), [`subagent-fork-in-process`](../packages/subagent/subagent-fork-in-process), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-dsh-sdk`](../packages/subagent/subagent-dsh-sdk) | [`tool-subagent`](../packages/subagent/tool-subagent), [`tool-subagent-control`](../packages/subagent/tool-subagent-control), [`tool-ralph`](../packages/experimental/tool-ralph) | - | 提供方准备本地子级或执行外部任务；一个 activation 管理器持有两类生命周期。委派工具选择后端，控制工具投递本地后续消息，工作流等待 activation 结果。 |
-| `ctx.speechToText` | `seam` | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | [`experimental-speech-to-text-sensevoice`](../packages/experimental/speech-to-text-sensevoice) | [`experimental-api-speech-to-text`](../packages/experimental/api-speech-to-text) | - | 路由显式选择的识别器；浏览器使用带认证的 Remote，并在提交前将转写保留在草稿中。 |
+| `ctx.speechToText` | `seam` | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | [`experimental-speech-to-text-sensevoice`](../packages/experimental/speech-to-text-sensevoice) | [`bob-douyin`](../packages/account/bob-douyin), [`experimental-api-speech-to-text`](../packages/experimental/api-speech-to-text) | - | 路由显式选择的识别器；浏览器使用带认证的 Remote，并在提交前将转写保留在草稿中。 |
 | `ctx.textToSpeech` | `seam` | [`text-to-speech`](../packages/experimental/text-to-speech) | [`text-to-speech-deepseek`](../packages/experimental/text-to-speech-deepseek) | [`read-aloud`](../packages/experimental/read-aloud) | - | 把文本路由到配置的合成器并流式返回其 PCM；朗读 Remote 是使用方。 |
 | `ctx.agentTeams` | `core` | [`agent-team`](../packages/team/agent-team) | - | [`tool-agent-team`](../packages/team/tool-agent-team) | - | 负责子代理树共享的任务 DAG；tool-agent-team 提供任务控制工具。 |
 | `ctx.claudeCodeMods` | `core` | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | - | - | - | 加载 defineMod 插件添加的模组，从 harness 扩展点触发其钩子链，并通过其 Remote 绘制提示框上方的横幅。 |
@@ -899,6 +907,7 @@ flowchart LR
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`tool-terminal`](../packages/experimental/tool-terminal), [`tool-jobs`](../packages/jobs/tool-jobs), [`api-job-controller`](../packages/api/job-controller) | - | 生产方（后台 bash/pwsh 与 PTY 发送）登记正在运行的工作；声明 record 的 job 还为非消费观察者流式提供原始输出；tool-jobs 是面向模型的控制器，用于读取、列出和终止这些工作；jobs-local 是进程本地注册表。 |
 | `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-fetch-http`](../packages/web/web-fetch-http), [`web-search-local`](../packages/web/web-search-local) | [`tool-web`](../packages/web/tool-web) | - | 搜索和抓取提供方注册到同一个 ctx.web seam；tool-web 负责稳定的面向模型名称。 |
 | `ctx.webSearchBrowser` | `seam` | [`web-search-local`](../packages/web/web-search-local) | - | [`web-search-local`](../packages/web/web-search-local) | - | 拥有浏览器的应用（例如 Desktop Host）提供它，用隐藏窗口加载搜索引擎结果页并显示人机验证；没有它时，本地提供方通过 HTTP 请求页面。 |
+| `ctx.siteBrowser` | `seam` | [`site-browser`](../packages/browser-use/site-browser) | - | [`bob-douyin`](../packages/account/bob-douyin) | - | Bob Work 桌面 Host 提供它：在按配置文件隔离的隐藏窗口里用用户自己的登录读取网站，并显示可见窗口供用户登录；插件以可选方式注入它。 |
 | `ctx.spillStore` | `seam` | [`spill`](../packages/spill/spill) | [`spill-local`](../packages/spill/spill-local) | [`spill-policy`](../packages/spill/spill-policy) | - | 后端保存过大的工具文本，并返回面向模型的定位信息和取回提示；spill-policy 是 tools/post-execute 消费方，负责决定何时 spill。 |
 | `ctx.directoryPicker` | `seam` | [`host-directory-picker`](../packages/host/directory-picker) | [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse) | [`api-workspace-controller`](../packages/api/workspace-controller) | - | 带判别标记的交互能力：原生后端在 Host 显示设备上打开一个操作系统选择器，浏览后端为应用内浏览器提供列表与创建原语；双端后端通过其浏览器侧填充 ui-workspace 目录流程的 slot（不通过协议发布）。 |
 | `ctx.webServer` | `core` | [`host-webserver`](../packages/host/webserver) | - | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`client-hmr`](../packages/client/hmr) | - | 普通的 node:http 载体：具名路由注册表、索引转换 tap，以及静态 dist 回退；Web 传输插件注册自己的路由。 |

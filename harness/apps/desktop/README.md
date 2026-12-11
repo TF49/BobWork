@@ -99,6 +99,14 @@ The application menu's **Settings…** command toggles Settings in the active wo
 
 The macOS PNG uses an inset rounded background for legacy ICNS packaging, with representations up to 1024 pixels. It is a flattened icon, not an Icon Composer document. Apple's [app icon guidance](https://developer.apple.com/design/human-interface-guidelines/app-icons) describes unmasked layers for Icon Composer; those inputs require a separate macOS export and must not reuse the rounded ICNS artwork. Verify Finder and Dock appearance on supported macOS versions before release.
 
+<a id="host-browser-services"></a>
+
+### Host browser services
+
+The Desktop Host provides two services that Main runs in its own Electron windows; their requests travel over the Host's child-process channel, and Main validates each one before a window sees it. `ctx.webSearchBrowser`, from [web-search-local](../../packages/web/web-search-local/README.md), loads search engine result pages in a hidden window of the `persist:bob-search` partition and, after the user agrees, shows an engine's verification in a visible one. `ctx.siteBrowser`, declared by [site-browser](../../packages/browser-use/site-browser/README.md) and provided by the `desktop-site-browser` Host plugin, lets a plugin read websites with the user's own sign-ins.
+
+Each site browser profile keeps its cookies and storage in its own `persist:bob-site-<profile>` partition. A profile's loads and captures run one at a time in its hidden window, which closes after five idle minutes; a capture reads the bodies of matching network responses through the DevTools protocol and detaches the debugger before it returns; cookie listings carry no cookie values; and the user signs in or passes a verification in the profile's one visible window. Every window of both services refuses new windows, permissions, downloads, web views, and HTTP authentication, keeps its top-level page on the hosts its request allows, loads no images, media, or fonts while hidden, and sends requests only to public network addresses. Main judges an address by its host name, so a public name that resolves to a private address is not refused. Main closes these windows when the application window closes or the application quits.
+
 <a id="bundled-workspace-dependencies"></a>
 
 ### Bundled workspace dependencies

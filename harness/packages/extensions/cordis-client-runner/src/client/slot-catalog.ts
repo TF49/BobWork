@@ -3815,6 +3815,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'an entry in \'root\' (client-ui-layout), so it exists while that entry is mounted',
     occupants: [
+      'bob-douyin DouyinPage',
       'bob-skills SkillsPage',
       'bob-usage UsagePage',
       'client-ui-conversation ConversationPanel key \'conversation\'',
@@ -6138,6 +6139,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'factory \'sidebar.panel.icon\' (client-ui-sidebar), so it exists while that definition is registered',
     occupants: [
+      'bob-douyin DouyinIcon',
       'bob-skills SkillsIcon',
       'bob-usage UsageIcon',
       'client-ui-plugin-manager PluginsPanelIcon',

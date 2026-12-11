@@ -57,6 +57,9 @@
     },
     {
       "path": "../../packages/web/web-search-local"
+    },
+    {
+      "path": "../../packages/browser-use/site-browser"
     }
   ]
 }

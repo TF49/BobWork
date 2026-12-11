@@ -99,6 +99,14 @@ Windows 在整个运行期间常驻托盘图标。悬停提示为产品名，单
 
 macOS PNG 使用带留白的圆角底板，供传统 ICNS 打包使用，包含最高 1024 像素的表示。它是扁平图标，并非 Icon Composer 文档。Apple 的[应用图标指南](https://developer.apple.com/design/human-interface-guidelines/app-icons)要求向 Icon Composer 提供未遮罩的图层；这些输入需要在 macOS 上单独导出，不能复用已做圆角的 ICNS 图案。发布前须在支持的 macOS 版本中验收 Finder 和 Dock 的显示效果。
 
+<a id="host-browser-services"></a>
+
+### Host 浏览器服务
+
+Desktop Host 提供两个由 Main 在自己的 Electron 窗口中执行的服务；请求经 Host 的子进程通道送达 Main，Main 先校验每个请求，再交给窗口。`ctx.webSearchBrowser` 来自 [web-search-local](../../packages/web/web-search-local/README.zh.md)，在 `persist:bob-search` 分区的隐藏窗口中加载搜索引擎结果页，并在用户同意后用可见窗口显示搜索引擎的人机验证。`ctx.siteBrowser` 由 [site-browser](../../packages/browser-use/site-browser/README.zh.md) 声明、由 Host 插件 `desktop-site-browser` 提供，让插件用用户自己的登录状态读取网站。
+
+站点浏览器的每个 profile 都把 Cookie 和存储保存在自己的 `persist:bob-site-<profile>` 分区中。同一 profile 的加载与抓取在它的隐藏窗口中逐个执行，该窗口空闲五分钟后关闭；抓取经 DevTools 协议读取匹配的网络响应正文，并在返回前断开调试器；Cookie 列表不含 Cookie 的值；用户在该 profile 唯一的可见窗口中自行登录或完成人机验证。两个服务的所有窗口都拒绝新窗口、权限请求、下载、web view 和 HTTP 认证，顶层页面只停留在请求允许的主机上，隐藏时不加载图片、媒体和字体，并且只向公网地址发送请求。Main 按主机名判断地址，因此解析到私有地址的公网域名不会被拒绝。应用主窗口关闭或应用退出时，Main 关闭这些窗口。
+
 <a id="bundled-workspace-dependencies"></a>
 
 ### 内置工作区依赖

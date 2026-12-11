@@ -1,0 +1,15 @@
+{
+  "id": "douyin-fetch",
+  "title": "抖音视频获取",
+  "summary": "发一条抖音分享链接，或者一个博主主页，就能下载视频、在本机提取文案，连同标题、作者和互动数一起存进可以搜索的抖音视频库。只获取内容、不做分析，需要时再让 AI 拆解。需要 macOS，读取博主主页用你自己的抖音登录。",
+  "category": "内容运营",
+  "tags": ["抖音", "短视频", "文案提取", "视频下载", "博主主页"],
+  "version": "0.1.0",
+  "platforms": ["darwin-arm64", "darwin-x64"],
+  "min_app_version": "0.2.3-alpha.4",
+  "components": [
+    { "kind": "official-bundle", "name": "@deepseek-ai/dsh-experimental-voice-input-bundle" },
+    { "kind": "plugin-tgz", "package": "harness/packages/account/bob-douyin" },
+    { "kind": "model", "provider": "sensevoice-local" }
+  ]
+}

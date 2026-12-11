@@ -1,7 +1,9 @@
 /**
- * Search text for the memory index. SQLite's `unicode61` tokenizer keeps a run of Chinese characters as one
- * token, so the index stores each run as its overlapping two-character pieces ("开发端口" becomes
- * "开发 发端 端口") and a query is cut the same way. Other words keep their form.
+ * Search text for SQLite FTS5 indexes of Chinese and other text. The `unicode61` tokenizer keeps a run of Chinese
+ * characters as one token, so an index stores each run as its overlapping two-character pieces ("开发端口" becomes
+ * "开发 发端 端口") and a query is cut the same way. Other words keep their form. A `trigram` index beside it finds
+ * words inside longer words, and reciprocal rank fusion joins the two rankings.
+ * @module @deepseek-ai/dsh-util-fts-text
  */
 
 const HAN = /\p{Script=Han}/u

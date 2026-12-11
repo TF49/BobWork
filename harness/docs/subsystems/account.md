@@ -270,6 +270,126 @@ async requestModelApi(path: string, body: unknown, options: { timeoutMs: number;
 
 Source: [`packages/account/bob-account/src/index.ts`](../../packages/account/bob-account/src/index.ts)
 
+<a id="ctxbobdouyin--bobdouyinservice"></a>
+
+### `ctx.bobDouyin` — `BobDouyinService`
+
+The Douyin library, the creator monitor, the processing queue, the tools, the install checks, and the Remote API.
+
+```ts cordis-catalog
+/**
+ * Follow the sign-in, the creators and the queue: the current state first, then the state after each change.
+ * @param signal - subscription lifetime; service disposal also ends it.
+ * @returns the overview after each change.
+ * @throws {RemoteError} `bobDouyin/owner-only` for a caller that is not the owner.
+ */
+@Remote({ mode: 'stream' }) async *follow(signal: AbortSignal): AsyncIterable<DouyinOverview>
+
+/**
+ * List works of the library.
+ * @param query - search text, filters and page.
+ * @returns the page.
+ * @throws {RemoteError} `bobDouyin/invalid` for a malformed query.
+ */
+@Remote async works(query: DouyinWorkQuery): Promise<DouyinWorkPage>
+
+/**
+ * Everything the library keeps about a work.
+ * @param awemeId - the work.
+ * @returns the work, or `not-found`.
+ */
+@Remote async work(awemeId: string): Promise<DouyinWorkDetail | DouyinFailure>
+
+/**
+ * Add a work from a share text or link and queue it ahead of monitor finds.
+ * @param share - the pasted text.
+ * @param signal - Client cancellation.
+ * @returns the work's id, or why it was not added.
+ */
+@Remote async analyze(share: string, signal: AbortSignal): Promise<{ readonly status: 'queued'; readonly awemeId: string } | DouyinFailure>
+
+/**
+ * Process a work again from its first missing step, or analyze it again when `reanalyze` is set.
+ * @param awemeId - the work.
+ * @param reanalyze - whether to write a new analysis of a processed work.
+ * @returns `queued`, or `not-found`.
+ */
+@Remote async retry(awemeId: string, reanalyze: boolean): Promise<{ readonly status: 'queued' } | DouyinFailure>
+
+/**
+ * Take a work off the queue, stopping it when it runs.
+ * @param awemeId - the work.
+ * @returns `cancelled`, or `not-found` when it is not queued.
+ */
+@Remote async cancel(awemeId: string): Promise<{ readonly status: 'cancelled' } | DouyinFailure>
+
+/**
+ * Delete a work, its analyses and its video.
+ * @param awemeId - the work.
+ * @returns `removed`, or `not-found`.
+ */
+@Remote async removeWork(awemeId: string): Promise<{ readonly status: 'removed' } | DouyinFailure>
+
+/**
+ * A work's transcript and analysis as Markdown.
+ * @param awemeId - the work.
+ * @returns the text, or `not-found`.
+ */
+@Remote async markdown(awemeId: string): Promise<{ readonly status: 'markdown'; readonly text: string } | DouyinFailure>
+
+/**
+ * Show a work's downloaded video in the file manager with `revealCommand`.
+ * @param awemeId - the work.
+ * @returns `shown`; `unavailable` when `revealCommand` is empty; `not-found` when no video is kept.
+ */
+@Remote async reveal(awemeId: string): Promise<{ readonly status: 'shown' } | DouyinFailure>
+
+/**
+ * Monitor a creator.
+ * @param input - the creator's page or a share link of it.
+ * @param intervalHours - hours between checks; one of the configured intervals.
+ * @param maxPerCheck - most new works one check queues.
+ * @returns the creator, or why it was not added.
+ */
+@Remote async addCreator(input: string, intervalHours: number, maxPerCheck: number): Promise<DouyinCreator | DouyinFailure>
+
+/**
+ * Change a creator's settings.
+ * @param id - the creator.
+ * @param patch - the settings to change.
+ * @returns the creator, or `not-found`.
+ */
+@Remote async updateCreator(id: string, patch: DouyinCreatorPatch): Promise<DouyinCreator | DouyinFailure>
+
+/**
+ * Stop monitoring a creator; their works stay in the library.
+ * @param id - the creator.
+ * @returns `removed`, or `not-found`.
+ */
+@Remote async removeCreator(id: string): Promise<{ readonly status: 'removed' } | DouyinFailure>
+
+/**
+ * Check a creator as soon as the gap between checks allows.
+ * @param id - the creator.
+ * @returns `scheduled`, or `not-found`.
+ */
+@Remote async checkNow(id: string): Promise<{ readonly status: 'scheduled' } | DouyinFailure>
+
+/**
+ * Open Douyin in a visible window of the built-in browser so the user signs in or passes a verification themself.
+ * @returns the sign-in state once the window is closed.
+ */
+@Remote async openDouyin(): Promise<DouyinLogin>
+
+/**
+ * Sign the built-in browser out of Douyin.
+ * @returns the sign-in state afterwards.
+ */
+@Remote async signOut(): Promise<DouyinLogin>
+```
+
+Source: [`packages/account/bob-douyin/src/index.ts`](../../packages/account/bob-douyin/src/index.ts)
+
 <a id="ctxbobmemory--bobmemoryservice"></a>
 
 ### `ctx.bobMemory` — `BobMemoryService`
@@ -394,49 +514,79 @@ Source: [`packages/account/bob-notify/src/index.ts`](../../packages/account/bob-
 
 ### `ctx.bobSkills` — `BobSkillsService`
 
-The skill catalog, installs into the skills directory, and submissions.
+The skill catalog, installs into the skills directory with their components, checks, and exports.
 
 ```ts cordis-catalog
 /**
- * List the catalog: shipped skills and the site's verified catalog, where a skill both list comes from the one of
+ * Register a check of a library skill; its plugin calls this inside `ctx.effect()`.
+ * @param check - the check.
+ * @returns the disposer that withdraws it.
+ */
+registerCheck(check: BobSkillCheck): () => void
+
+/**
+ * List the catalog: shipped skills and the library's verified catalog, where a skill both list comes from the one of
  * the higher version, each with its state in the skills directory.
- * @param options - `refresh` reads the site's catalog again instead of reusing a recent read.
+ * @param options - `refresh` reads the library's catalog again instead of reusing a recent read.
  * @param signal - Client cancellation.
- * @returns the catalog and how the site's catalog was read.
+ * @returns the catalog and how the library's catalog was read.
  * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner.
  */
 @Remote async catalog(options: { readonly refresh: boolean }, signal: AbortSignal): Promise<BobSkillCatalog>
 
 /**
- * List what installing a catalog skill would write.
+ * List what installing a catalog skill would write and set up.
  * @param id - the skill id.
  * @param version - the catalog version the caller saw.
  * @param signal - Client cancellation.
- * @returns every file, marking the ones that could run, or why there is no preview.
+ * @returns every file, marking the ones that could run, and the components, or why there is no preview.
  * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed
  * id or version.
  */
 @Remote async preview(id: string, version: string, signal: AbortSignal): Promise<BobSkillPreview | BobSkillFailure>
 
 /**
- * Install a catalog skill, or update a copy Bob Work installed at an older version and nobody changed since. An
- * entry Bob Work did not install, or one changed since install, is left as it is.
+ * Install a catalog skill, or update a copy Bob Work installed at an older version and nobody changed since: first
+ * the components that apply on this platform, in catalog order, then the skill's files. A failed or cancelled
+ * component undoes every earlier change. An entry Bob Work did not install, or one changed since install, is left
+ * as it is.
  * @param id - the skill id.
  * @param version - the catalog version the caller previewed.
- * @param signal - Client cancellation.
- * @returns the installed entry, or why nothing was written.
+ * @param signal - Client cancellation; it stops the install at the next step and undoes it.
+ * @returns progress after each change; the last carries the installed entry or why nothing was kept.
  * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed
  * id or version.
  */
-@Remote async installSkill(id: string, version: string, signal: AbortSignal): Promise<BobSkillInstalled | BobSkillFailure>
+@Remote({ mode: 'stream' }) async *installSkill(id: string, version: string, signal: AbortSignal): AsyncIterable<BobSkillInstallProgress>
 
 /**
- * Remove a skill Bob Work installed by moving its directory into the backups, changed or not.
+ * Remove a skill Bob Work installed by moving its directory into the backups, changed or not, and undo what its
+ * components changed: bundles it installed or switched on, unless another installed skill uses them, and helper
+ * programs it unpacked. Downloaded speech models and the data of the skill's plugins stay.
  * @param id - the skill id.
- * @returns the backup path, or why nothing was moved.
+ * @returns the backup path and changes that could not be undone, or why nothing was moved.
  * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id.
  */
 @Remote async removeSkill(id: string): Promise<BobSkillRemoved | BobSkillFailure>
+
+/**
+ * Check an installed library skill: each component that applies on this platform, then each check its plugins
+ * registered. A check that throws reads as failed; a check's own run bounds its time.
+ * @param id - the skill id.
+ * @param signal - Client cancellation.
+ * @returns a row per check, or `not-installed` for a skill with neither a component record nor a registered check.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id.
+ */
+@Remote async checkSkill(id: string, signal: AbortSignal): Promise<BobSkillChecks | BobSkillFailure>
+
+/**
+ * Start the repair a registered check offers, such as opening a sign-in window.
+ * @param id - the skill id.
+ * @param checkId - the check id.
+ * @returns once the repair returns, or `unknown` for a check without a repair.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id.
+ */
+@Remote async repairCheck(id: string, checkId: string): Promise<{ readonly status: 'repaired' } | BobSkillFailure>
 
 /**
  * List the skills the user owns in the skills directory, such as the ones `/save-skill` wrote.
@@ -446,21 +596,13 @@ The skill catalog, installs into the skills directory, and submissions.
 @Remote async userSkills(): Promise<BobUserSkills>
 
 /**
- * Submit a skill the user owns to the site's catalog for review: its files zipped, with what the user says about it.
- * @param input - the skill's directory name, title, summary, category and tags.
- * @param signal - Client cancellation.
- * @returns the submission, or why it was not made.
- * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for malformed input.
+ * Write a skill the user owns as `<exportDir>/<id>.zip`, checked against the package limits, to propose it to the
+ * library in a pull request.
+ * @param id - the skill's directory name.
+ * @returns the zip's path and the page that explains the pull request, or why nothing was written.
+ * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id.
  */
-@Remote async submit(input: BobSkillSubmissionInput, signal: AbortSignal): Promise<BobSkillSubmitted | BobSkillFailure>
-
-/**
- * List the user's submissions, newest first.
- * @param signal - Client cancellation.
- * @returns them, or why they could not be read.
- * @throws {RemoteError} `bobSkills/owner-only` for a caller that is not the owner.
- */
-@Remote async submissions(signal: AbortSignal): Promise<BobSkillSubmissions | BobSkillFailure>
+@Remote async exportSkill(id: string): Promise<BobSkillExported | BobSkillFailure>
 ```
 
 Source: [`packages/account/bob-skills/src/index.ts`](../../packages/account/bob-skills/src/index.ts)

@@ -1,7 +1,6 @@
-/** Index tokens, the memory index text, and the review prompt input and answer. */
+/** The memory index text, and the review prompt input and answer. */
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { fuseRankings, indexTokens, queryTokens, substringWords } from '../src/text.ts'
 import { indexLine, renderMemoryIndex } from '../src/index-text.ts'
 import { parseExtractionAnswer, renderExtractionInput } from '../src/extraction-prompt.ts'
 import type { BobMemoryId, BobMemoryRecord } from '../src/types.ts'
@@ -18,25 +17,6 @@ function memory(n: number, content = `text ${n}`): BobMemoryRecord {
     updatedAt: '2026-12-06T00:00:00.000Z',
   }
 }
-
-describe('index tokens', () => {
-  it('cuts Chinese runs into two-character pieces and keeps other words whole', () => {
-    expect(indexTokens('开发端口 3100，DSH_HOME 端')).toEqual(['开发', '发端', '端口', '3100', 'dsh_home', '端'])
-  })
-
-  it('leaves lone Chinese characters out of a query unless nothing else is left', () => {
-    expect(queryTokens('用 端口')).toEqual(['端口'])
-    expect(queryTokens('端')).toEqual(['端'])
-  })
-
-  it('takes words of three or more non-Chinese characters for substring matching', () => {
-    expect(substringWords('kill 进程 by pid')).toEqual(['kill', 'pid'])
-  })
-
-  it('fuses rankings so that ids high in both lists come first', () => {
-    expect(fuseRankings(['a', 'b', 'c'], ['b', 'd'])).toEqual(['b', 'a', 'd', 'c'])
-  })
-})
 
 describe('memory index text', () => {
   const project = { key: 'app-0', path: '/work/app' }

@@ -3,35 +3,41 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/account/bob-skills/README.md
 /:
-  en: 32556f70f3e4b598
-  zh: 152554538e8a66f0
+  en: 0156381b6f21c84d
+  zh: 9c04428c5d37d65d
 /deepseek-ai-dsh-bob-skills:
   en: aada980668f29b11
   zh: 4b1f3bfb59e323bd
 /deepseek-ai-dsh-bob-skills/summary:
-  en: f9e316ff9cdcdb82
-  zh: b9c89d059156153f
+  en: 07001981e540a9bb
+  zh: 04f766b0e951a296
 /deepseek-ai-dsh-bob-skills/table-of-contents:
-  en: 86c8e81e473b1dab
-  zh: 94f2b591fdbf4c55
+  en: f51cc28bf341876a
+  zh: 1bb67099bb4e085c
 /deepseek-ai-dsh-bob-skills/use-this-package:
-  en: d4161adad894a116
-  zh: e7633d62af8de239
+  en: a6c315ab3d4a1752
+  zh: 2e0f8b4c1b1b73b0
 /deepseek-ai-dsh-bob-skills/the-catalog:
-  en: fbdc86783df40b03
-  zh: a860c2b0ee764c85
+  en: 7b569de71abc3dbf
+  zh: 12826c11d3063030
 /deepseek-ai-dsh-bob-skills/installs-updates-and-removal:
-  en: 5de1a4f9120ee35a
-  zh: 8dd1e751c2c43ea6
+  en: fb3bb6bfc0188e86
+  zh: 2482f553d9f3d405
+/deepseek-ai-dsh-bob-skills/components:
+  en: 9f4934ea5b824497
+  zh: 519ae3033def6917
+/deepseek-ai-dsh-bob-skills/checks:
+  en: f5a2f539103afa95
+  zh: b52cb275f167640d
 /deepseek-ai-dsh-bob-skills/saving-a-task-as-a-skill:
-  en: 21d49e46e1011939
-  zh: dfe90e82f69d337a
-/deepseek-ai-dsh-bob-skills/submissions:
-  en: 4f86730fa829015d
-  zh: 0a01025ca70aa3c7
+  en: cd6f6f2f282498a4
+  zh: 8dc589cea450dc6b
+/deepseek-ai-dsh-bob-skills/exporting-a-skill:
+  en: db3fde897b66e575
+  zh: c221f72c4a94f7ca
 /deepseek-ai-dsh-bob-skills/the-skills-panel:
-  en: b07c9ec86d14e589
-  zh: 2dfbb38dc3e3685b
+  en: 2b7d962e3250019c
+  zh: bd02de76cfb75586
 /deepseek-ai-dsh-bob-skills/model-experience:
   en: 9aaa2c95ab6f834f
   zh: 3af66fac23d09094
@@ -39,8 +45,8 @@
   en: 3f83c994b3ccd4eb
   zh: 2a63788d7f159415
 /deepseek-ai-dsh-bob-skills/known-limitations-and-deferred-work:
-  en: a24d9c437c271e35
-  zh: 7887fada1153811b
+  en: 0597e994275a8207
+  zh: 68cc4c3167cda9d5
 /deepseek-ai-dsh-bob-skills/known-limitations-and-deferred-work/dev-note:
-  en: 9c7846da8c781b72
-  zh: a371fb27388eda8f
+  en: afe263ccd54d6434
+  zh: c3e2b0e570c40193

@@ -9,8 +9,29 @@
   en: 066f9812e4654a0e
   zh: 856d14e1884d4efe
 /tool-schema-catalog/tool-package-map:
-  en: 2c0b425bdc35507f
-  zh: a3ee8ae83a112b3d
+  en: 7740c26de952d8f6
+  zh: 0d5828038c2f09ba
+/tool-schema-catalog/deepseek-ai-dsh-bob-douyin:
+  en: dfc2f39b7828001b
+  zh: dfc2f39b7828001b
+/tool-schema-catalog/deepseek-ai-dsh-bob-douyin/douyin-analyze:
+  en: cec8cfd048f15cc3
+  zh: cec8cfd048f15cc3
+/tool-schema-catalog/deepseek-ai-dsh-bob-douyin/douyin-fetch:
+  en: d8715619bbc88dbe
+  zh: d8715619bbc88dbe
+/tool-schema-catalog/deepseek-ai-dsh-bob-douyin/douyin-get:
+  en: 11803d050b07bf7f
+  zh: 11803d050b07bf7f
+/tool-schema-catalog/deepseek-ai-dsh-bob-douyin/douyin-monitor-add:
+  en: ba51697d9d25192b
+  zh: ba51697d9d25192b
+/tool-schema-catalog/deepseek-ai-dsh-bob-douyin/douyin-monitor-list:
+  en: 8d8c37564ac98e2e
+  zh: 8d8c37564ac98e2e
+/tool-schema-catalog/deepseek-ai-dsh-bob-douyin/douyin-search:
+  en: d4f9b3014d7bd6fb
+  zh: 181b20fa3f6051a0
 /tool-schema-catalog/deepseek-ai-dsh-bob-image:
   en: 6064ae91c19cae4d
   zh: 6064ae91c19cae4d

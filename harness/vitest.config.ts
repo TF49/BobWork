@@ -46,6 +46,8 @@ const windowsUnsupportedPackages = process.platform === 'win32'
       'packages/experimental/environment-local',
       'packages/experimental/environment-ssh-config',
       'packages/experimental/environment-ssh',
+      // The Douyin skill ships for macOS only: audio extraction runs afconvert and its tests run POSIX shell stand-ins.
+      'packages/account/bob-douyin',
     ]
   : []
 
@@ -211,6 +213,7 @@ const bobMemoryRemoteBuild = fileURLToPath(new URL('./packages/account/bob-memor
 const bobUsageRemoteBuild = fileURLToPath(new URL('./packages/account/bob-usage/lib/typert.remote-client.js', import.meta.url))
 const bobNotifyRemoteBuild = fileURLToPath(new URL('./packages/account/bob-notify/lib/typert.remote-client.js', import.meta.url))
 const bobSkillsRemoteBuild = fileURLToPath(new URL('./packages/account/bob-skills/lib/typert.remote-client.js', import.meta.url))
+const bobDouyinRemoteBuild = fileURLToPath(new URL('./packages/account/bob-douyin/lib/typert.remote-client.js', import.meta.url))
 const hmrRemoteBuild = fileURLToPath(new URL('./packages/client/hmr/lib/typert.remote-client.js', import.meta.url))
 const connectorsRemoteBuild = fileURLToPath(new URL('./packages/experimental/client-ui-connectors/lib/typert.remote-client.js', import.meta.url))
 const generatedRemoteAliases = {
@@ -231,6 +234,9 @@ const generatedRemoteAliases = {
   },
   ...existsSync(bobNotifyRemoteBuild) ? {} : {
     '@deepseek-ai/dsh-bob-notify/remote': fileURLToPath(new URL('./packages/account/bob-notify/tests/generated-remote-stub.ts', import.meta.url)),
+  },
+  ...existsSync(bobDouyinRemoteBuild) ? {} : {
+    '@deepseek-ai/dsh-bob-douyin/remote': fileURLToPath(new URL('./packages/account/bob-douyin/tests/generated-remote-stub.ts', import.meta.url)),
   },
   ...existsSync(bobSkillsRemoteBuild) ? {} : {
     '@deepseek-ai/dsh-bob-skills/remote': fileURLToPath(new URL('./packages/account/bob-skills/tests/generated-remote-stub.ts', import.meta.url)),

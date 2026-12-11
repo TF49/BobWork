@@ -1,27 +1,26 @@
 #!/usr/bin/env node
 /**
- * Test driver: store the Bob API session a sign-in would store, start again so the account resumes it against the
- * mock site, then list the catalog, preview a skill with a script, install a skill from the site, update a copy AI
- * Helper installed, read the skill loader's catalog, submit a skill of the user's, list the submissions, remove the
- * installed skill, and write what each step returned to `result.json`.
+ * Test driver: place the weekly report as AI Helper installed it and a skill of the user's, then list the catalog,
+ * preview a skill with a script, install a library skill, update AI Helper's copy, try a skill whose component is
+ * missing and one this computer cannot install, read the skill loader's catalog, list and export the user's skill,
+ * check and remove the installed skill, and write what each step returned to `result.json`.
  */
 
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { resolveConfigPath } from '@deepseek-ai/dsh-app-boot'
-import type {} from '@deepseek-ai/dsh-bob-account'
 import type {} from '@deepseek-ai/dsh-bob-skills'
-import { credentialKey } from '@deepseek-ai/dsh-credentials'
+import type { BobSkillInstallProgress } from '../../src/types.ts'
 import { bootProductionProfile } from '../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'
 
 const configPath = process.argv[2]
-const site = process.env.BOB_SKILLS_E2E_SITE
 const home = process.env.DSH_HOME
 const bundled = process.env.BOB_SKILLS_E2E_BUNDLED
-if (configPath === undefined || site === undefined || home === undefined || bundled === undefined) {
-  throw new Error('bob-skills driver requires a config path, BOB_SKILLS_E2E_SITE, BOB_SKILLS_E2E_BUNDLED and DSH_HOME')
+if (configPath === undefined || home === undefined || bundled === undefined) {
+  throw new Error('bob-skills driver requires a config path, BOB_SKILLS_E2E_BUNDLED and DSH_HOME')
 }
 
 /** How long the driver waits for a condition. */
@@ -40,22 +39,6 @@ async function waitFor(done: () => boolean | Promise<boolean>, what: string): Pr
   }
 }
 
-const boot = () => bootProductionProfile({ binName: 'bob-skills-e2e', profile: 'headless', overlayPaths: [resolveConfigPath(configPath, undefined)] })
-
-const first = await boot()
-try {
-  // The mock site accepts this refresh cookie and session id through MOCK_SEED_SESSION.
-  await first.credentials.modifyRecord(credentialKey('bob-account', 'session'), () => Promise.resolve({
-    kind: 'grant',
-    payload: {
-      version: 1, issuer: site, userId: 101, username: 'demo', displayName: 'Demo User', sid: 'sid-e2e',
-      refresh: { value: 'refresh-e2e', path: '/api/user/auth' }, sessionExpiresAt: Date.now() + 86_400_000,
-    },
-  }))
-} finally {
-  await first.fiber.dispose()
-}
-
 // The shipped weekly report as AI Helper installed it, with its marker; the user's own skill without one.
 const skills = join(home, 'skills')
 const weekly = await readFile(join(bundled, 'bob-weekly-report', 'SKILL.md'))
@@ -66,26 +49,33 @@ await writeFile(join(skills, 'bob-weekly-report', '.aihelper-skill.json'),
 await mkdir(join(skills, 'my-report'), { recursive: true })
 await writeFile(join(skills, 'my-report', 'SKILL.md'), '---\nname: my-report\ndescription: 把销售数据整理成月报。\n---\n\n# 月报\n\n1. 汇总。\n')
 
-const ctx = await boot()
+const ctx = await bootProductionProfile({ binName: 'bob-skills-e2e', profile: 'headless', overlayPaths: [resolveConfigPath(configPath, undefined)] })
 try {
-  await waitFor(() => ctx.bobAccount.getModelAccess().status === 'ready', 'model access')
   const signal = AbortSignal.timeout(WAIT_MS)
   const service = ctx.bobSkills
+  const install = async (id: string, version: string): Promise<BobSkillInstallProgress[]> => {
+    const updates: BobSkillInstallProgress[] = []
+    for await (const update of service.installSkill(id, version, signal)) updates.push(update)
+    return updates
+  }
   const catalog = await service.catalog({ refresh: false }, signal)
   const preview = await service.preview('bob-data-cleaner', '1.1.0', signal)
-  const installed = await service.installSkill('bob-ppt-outline', '1.0.0', signal)
-  const updated = await service.installSkill('bob-weekly-report', '1.1.0', signal)
+  const installed = await install('bob-ppt-outline', '1.0.0')
+  const updated = await install('bob-weekly-report', '1.1.0')
+  const missingComponent = await install('bob-voice-memo', '1.0.0')
+  const unsupported = await install('bob-mac-only', '1.0.0')
   await waitFor(async () => (await ctx.skills.get('bob-ppt-outline')) !== undefined, 'the installed skill in the skill catalog')
   const loaded = await ctx.skills.get('bob-ppt-outline')
   const weeklyText = await readFile(join(skills, 'bob-weekly-report', 'SKILL.md'), 'utf8')
   const saveSkill = await ctx.skills.get('save-skill')
   const user = await service.userSkills()
-  const submitted = await service.submit({ id: 'my-report', title: '销售月报', summary: '把销售数据整理成月报', category: '办公', tags: ['月报'] }, signal)
-  const submissions = await service.submissions(signal)
+  const exported = await service.exportSkill('my-report')
+  const checked = await service.checkSkill('bob-ppt-outline', signal)
   const removed = await service.removeSkill('bob-ppt-outline')
   const after = await service.catalog({ refresh: false }, signal)
   const result = {
-    catalog, preview, installed, updated, removed, user, submitted, submissions,
+    catalog, preview, installed, updated, missingComponent, unsupported, user, exported, checked, removed,
+    voiceMemoWritten: existsSync(join(skills, 'bob-voice-memo')),
     loaded: loaded === undefined ? undefined : { name: loaded.name, description: loaded.description },
     weeklyUpdated: weeklyText.includes('四部分'),
     saveSkill: saveSkill === undefined ? undefined : { name: saveSkill.name, invocation: saveSkill.invocation },

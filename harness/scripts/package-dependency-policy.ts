@@ -41,6 +41,7 @@ const DUPLICATE_SAFE_PACKAGES: readonly string[] = [
   '@deepseek-ai/dsh-typert-protocol',
   '@deepseek-ai/dsh-util-code-language',
   '@deepseek-ai/dsh-util-crypto',
+  '@deepseek-ai/dsh-util-fts-text',
   '@deepseek-ai/dsh-util-text-search',
   '@deepseek-ai/dsh-util-values',
 ]
@@ -51,6 +52,15 @@ const DUPLICATE_SAFE_PACKAGES: readonly string[] = [
  * exception; every addition requires explicit human review and a dedicated,
  * prominent heading in the pull request description.
  */
+/**
+ * Host runtime imports a plugin's Host bundle inlines instead of naming as dependencies. Each plugin here is installed
+ * from a Bob Work skill library release tarball, not from npm, so every dependency its tarball names must exist on npm;
+ * these do not, or are duplicate-install-safe and need not be fetched.
+ */
+const INLINED_HOST_DEPENDENCIES = {
+  '@deepseek-ai/dsh-bob-douyin': ['@deepseek-ai/dsh-util-fts-text', '@deepseek-ai/dsh-typert-protocol', '@deepseek-ai/schemastery', 'zod'],
+} as const satisfies Readonly<Record<string, readonly string[]>>
+
 const SAFE_HOST_DEPENDENCY_EXPORTS = {
   '@deepseek-ai/dsh-atomic-write': ['withFileLock', 'writeFileAtomic'],
   '@deepseek-ai/dsh-deque': ['Deque'],
@@ -109,6 +119,10 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   // The DeepSeek chat importer validates its seed with the installed Session log validation before storing it.
   '@deepseek-ai/dsh-session': ['SESSION_FORMAT_VERSION', 'appendPluginRecord', 'pluginRecordOf', 'validateSessionLog'],
   '@deepseek-ai/dsh-session-persistence': ['SessionPersistenceNotFoundError'],
+  // A skill's minimum Bob Work version is compared with the running runtime, whose version the installed app-boot reads.
+  '@deepseek-ai/dsh-app-boot': ['getDshRuntimeVersion'],
+  // The model runtime recognizes a failed call by `instanceof` against its own LlmError.
+  '@deepseek-ai/dsh-llm': ['LlmError'],
   // Imported titles follow the installed title service's normalization.
   '@deepseek-ai/dsh-session-title': ['normalizeSessionTitle'],
   // Error classes have instance identity; CUA and Liveshare throw the registry's own copy so `instanceof` against it matches.
@@ -130,6 +144,8 @@ export interface PackageDependencyPolicy {
   readonly requiredServicePeers?: Readonly<Record<string, readonly string[]>>
   readonly configurationOnlyDevDependencies: Readonly<Record<string, readonly string[]>>
   readonly duplicateSafePackages?: readonly string[]
+  /** Per consumer package, the Host runtime imports its bundle inlines; they belong in devDependencies. */
+  readonly inlinedHostDependencies?: Readonly<Record<string, readonly string[]>>
   readonly safeHostDependencyExports: HostDependencyExports
   readonly peerRequiredHostExports: HostDependencyExports
 }
@@ -142,6 +158,7 @@ export const PACKAGE_DEPENDENCY_POLICY: PackageDependencyPolicy = {
   requiredServicePeers: REQUIRED_SERVICE_PEERS,
   configurationOnlyDevDependencies: CONFIGURATION_ONLY_DEV_DEPENDENCIES,
   duplicateSafePackages: DUPLICATE_SAFE_PACKAGES,
+  inlinedHostDependencies: INLINED_HOST_DEPENDENCIES,
   safeHostDependencyExports: SAFE_HOST_DEPENDENCY_EXPORTS,
   peerRequiredHostExports: PEER_REQUIRED_HOST_EXPORTS,
 }

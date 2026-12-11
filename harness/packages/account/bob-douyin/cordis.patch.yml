@@ -1,0 +1,7 @@
+# Douyin monitor (抖音内容监控), installed from the Bob Work skill library: the Douyin video library, creator
+# monitoring through the user's own browser sign-in, and the analysis of shared video links.
+- insert:
+    - id: bob-douyin
+      name: '@deepseek-ai/dsh-bob-douyin'
+      config:
+        root: !!js dshPath('data', 'bob-douyin')

@@ -50,6 +50,9 @@
       "path": "../../util/error"
     },
     {
+      "path": "../../util/fts-text"
+    },
+    {
       "path": "../../util/timeout"
     },
     {

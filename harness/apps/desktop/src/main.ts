@@ -40,6 +40,8 @@ import { createWebSearchChannel } from './web-search/channel.ts'
 import { createDesktopShellChannel } from './desktop-shell/channel.ts'
 import { showDesktopNotification } from './desktop-shell/notifier.ts'
 import { DesktopSearchWindows } from './web-search/windows.ts'
+import { createSiteBrowserChannel } from './site-browser/channel.ts'
+import { DesktopSiteWindows } from './site-browser/windows.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopFileDrag } from './file-drag.ts'
@@ -585,6 +587,8 @@ async function main(): Promise<void> {
     verificationTitle: () => locale.messages.webSearchVerifyTitle,
   })
   const webSearchChannel = createWebSearchChannel(request => searchWindows.handle(request))
+  const siteWindows = new DesktopSiteWindows({ idleCloseMs: 5 * 60_000, scrollPauseMs: 1_000 })
+  const siteBrowserChannel = createSiteBrowserChannel(request => siteWindows.handle(request))
   const desktopShellChannel = createDesktopShellChannel({
     trash: path => shell.trashItem(path),
     notify: notification => Promise.resolve(showDesktopNotification(notification,
@@ -621,7 +625,7 @@ async function main(): Promise<void> {
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
-      channels: [textures.channel, webSearchChannel, desktopShellChannel],
+      channels: [textures.channel, webSearchChannel, siteBrowserChannel, desktopShellChannel],
       ...(credentialSealingKey === undefined ? {} : { credentialSealingKey }),
       onFailure(error) {
         void textures.dispose().catch((closeError: unknown) => { console.error('Shared texture cleanup failed', closeError) })
@@ -1572,8 +1576,9 @@ async function main(): Promise<void> {
     window.on('closed', () => {
       if (mainWindow !== window) return
       mainWindow = undefined
-      // Search windows would otherwise keep the application open after its last visible window closes.
+      // Search and site windows would otherwise keep the application open after its last visible window closes.
       searchWindows.closeWindows()
+      siteWindows.closeWindows()
       void textures.reset().catch((error: unknown) => { console.error('Shared texture cleanup failed', error) })
     })
     window.webContents.on('console-message', (details) => {
@@ -1746,6 +1751,7 @@ async function main(): Promise<void> {
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
     if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.hide()
     searchWindows.closeWindows()
+    siteWindows.closeWindows()
     updateSchedule.dispose()
     updateDialog.dispose()
     mandatoryUI?.dispose()

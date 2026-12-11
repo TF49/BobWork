@@ -15,6 +15,7 @@ This table connects model-visible tool names to the plugin package and service s
 
 | Tool package | Model-visible names | Requires | Writes / affects | Shipped aliases | Deployment note |
 | --- | --- | --- | --- | --- | --- |
+| `@deepseek-ai/dsh-bob-douyin` | `douyin_analyze`, `douyin_fetch`, `douyin_get`, `douyin_monitor_add`, `douyin_monitor_list`, `douyin_search` | `ctx.tools`, `ctx.llm`, `ctx.speechToText (transcripts)`, `ctx.siteBrowser (monitoring)` | `tool/call`, `works, transcripts, and analyses in the Douyin library under the configured root`, `tool/result` | - | Installed with the Douyin monitor or Douyin video fetch skill from the Bob Work skill library. The user approves each `douyin_monitor_add` and each `douyin_fetch` that reads a creator page; analysis runs outside the Session, which receives only the tool result. |
 | `@deepseek-ai/dsh-bob-image` | `generate_images` | `ctx.workingDirectory`, `ctx.tools`, `ctx.fs`, `ctx.skills`, `ctx.bobAccount` | `tool/call`, `image files under the working directory`, `tool/result` | - | Declared to every Agent. Items with references are sent as edits of those images; the bundled `image-generation` skill holds planning guidance and enables nothing. |
 | `@deepseek-ai/dsh-bob-memory` | `memory_forget`, `memory_save`, `memory_search` | `ctx.tools`, `ctx.workingDirectory`, `ctx.sessionProjections`, `ctx.agents`, `ctx.llm` | `tool/call`, `memory files under the configured root`, `tool/result` | - | Declared to every Agent. Memories belong to the Session's working directory; the memory index reaches ordinary Sessions and side conversations, not subagents. |
 | `@deepseek-ai/dsh-im` | `im_history`, `im_members`, `im_read`, `im_read_file`, `im_read_image`, `im_reply`, `im_send`, `im_send_file` | `ctx.tools`, `ctx.im`, `ctx.systemPrompt`, `ctx.fs + ctx.workingDirectory (im_send_file)` | `tool/call`, `IM send receipts for publication`, `tool/result` | - | Read messages, history pages, and the media of the chats the caller may use, explicitly publish markdown messages, replies, or files, and read one image or one file of a message. `tools.readOnly` registers only the reads. Assistant output remains private unless the session streams replies; uncertain sends are never automatically repeated. |
@@ -55,6 +56,143 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`, `ctx.workflowEngine`, `ctx.systemPrompt`, `a calling Agent (exec.agent parents the script children)` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-web` | `web_fetch`, `web_search` | `ctx.tools`, `ctx.web`, `ctx.systemPrompt`, `ctx.agents` | `tool/call`, `tool/result` | - | web_search and web_fetch keep provider selection behind ctx.web so model-visible schemas stay stable across backend swaps. |
+
+<a id="deepseek-aidsh-bob-douyin"></a>
+
+## `@deepseek-ai/dsh-bob-douyin`
+
+### `douyin_analyze`
+
+Download a Douyin (抖音) video from a share link, transcribe its speech, and analyze it: summary, opening hook, structure, quotes, audience, and topics worth reusing. The work is saved in the Douyin library. Takes from seconds to a few minutes.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "share": {
+      "type": "string",
+      "description": "The share text or link as the user pasted it, such as a v.douyin.com link."
+    }
+  },
+  "required": [
+    "share"
+  ]
+}
+```
+
+Source: [`packages/account/bob-douyin/src/tools.ts`](../packages/account/bob-douyin/src/tools.ts)
+
+### `douyin_fetch`
+
+Get the content of Douyin (抖音) works without analyzing them: download each video, transcribe its speech, and save the caption, author, counts, transcript, and video file in the Douyin library. Give `share` for one work, or `creator` for the newest works on a creator's page; reading a creator's page uses the user's own Douyin sign-in in Bob Work desktop, and the user approves it. Takes from seconds to several minutes.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "share": {
+      "type": "string",
+      "description": "One work's share text or link as the user pasted it, such as a v.douyin.com link."
+    },
+    "creator": {
+      "type": "string",
+      "description": "A creator's page, such as https://www.douyin.com/user/<id>, or its share link."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "With creator: how many of the newest works to fetch, 1 to 30; default 5."
+    }
+  }
+}
+```
+
+Source: [`packages/account/bob-douyin/src/tools.ts`](../packages/account/bob-douyin/src/tools.ts)
+
+### `douyin_get`
+
+Read one work of the Douyin library: its link, transcript, and analysis.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The work id that douyin_search lists."
+    }
+  },
+  "required": [
+    "id"
+  ]
+}
+```
+
+Source: [`packages/account/bob-douyin/src/tools.ts`](../packages/account/bob-douyin/src/tools.ts)
+
+### `douyin_monitor_add`
+
+Monitor a Douyin creator: Bob Work opens their page on a schedule with the user's own Douyin sign-in, and downloads, transcribes, and analyzes their new works. The user approves each addition.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "url": {
+      "type": "string",
+      "description": "The creator's page, such as https://www.douyin.com/user/<id>."
+    },
+    "interval_hours": {
+      "type": "integer",
+      "description": "Hours between checks: 1, 3, 6, 12, 24; default 6."
+    }
+  },
+  "required": [
+    "url"
+  ]
+}
+```
+
+Source: [`packages/account/bob-douyin/src/tools.ts`](../packages/account/bob-douyin/src/tools.ts)
+
+### `douyin_monitor_list`
+
+List the Douyin creators whose new works Bob Work checks for on a schedule, with their state and next check.
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+Source: [`packages/account/bob-douyin/src/tools.ts`](../packages/account/bob-douyin/src/tools.ts)
+
+### `douyin_search`
+
+Search the Douyin library: captions, authors, transcripts, and analyses of the works analyzed or found by monitoring. An empty query lists the newest works.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "Words to look for, in any language."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Most works to return, 1 to 20; default 10."
+    }
+  },
+  "required": [
+    "query"
+  ]
+}
+```
+
+Source: [`packages/account/bob-douyin/src/tools.ts`](../packages/account/bob-douyin/src/tools.ts)
+
+Installed with the Douyin monitor or Douyin video fetch skill from the Bob Work skill library. The user approves each `douyin_monitor_add` and each `douyin_fetch` that reads a creator page; analysis runs outside the Session, which receives only the tool result.
 
 <a id="deepseek-aidsh-bob-image"></a>
 
