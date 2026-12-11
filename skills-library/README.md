@@ -52,6 +52,8 @@ node scripts/publish-skills.mjs
 
 脚本会构建插件、打包技能、上传到新的 `skills-*` Release，并更新签名后的 `catalog.json`；之后提交并推送 `skills-library/catalog.json`。签名私钥在维护者本机 `~/.bob-work-keys/skills-signing.pem`，不进仓库，公钥写在 `harness/packages/bundle/base/cordis.patch.yml` 的 `catalogKeys` 里。
 
+每次只发布新增的技能和升了版本的技能。`catalog.json` 里已有、版本号没变的技能沿用上一次发布的文件和地址，不重新上传，它的插件也不重新构建。版本号没变而技能文件或 `skill.json` 变了，脚本会停下来，先升版本再发布。删掉一个技能目录后再运行，它会从清单里去掉。
+
 本地测试可以不碰 GitHub：
 
 ```bash

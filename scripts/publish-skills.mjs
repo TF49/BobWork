@@ -6,6 +6,9 @@
 //   4. 用 Ed25519 私钥签名，写 skills-library/catalog.json；
 //   5. 默认在 GitHub 建 Release（标签 skills-YYYYMMDD-N，不会触发 release.yml）并上传 zip 和 tgz。
 //
+// 只发布新增和升了版本的技能。catalog.json 里已有、版本号没变的技能原样沿用已发布的条目：不重新上传，
+// 也不重新构建它的插件。版本号没变而技能文件或 skill.json 变了，脚本会停下来要求先升版本。
+//
 // 用法：
 //   node scripts/publish-skills.mjs                       正式发布到 GitHub（需要本机 git 凭据）
 //   node scripts/publish-skills.mjs --base-url http://127.0.0.1:8765 --out /tmp/skills
@@ -23,6 +26,7 @@ import { createRequire } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const HARNESS = join(ROOT, 'harness')
@@ -87,6 +91,33 @@ function frontMatterName(text) {
   return match?.[1].match(/^name:\s*(.+)$/mu)?.[1].trim().replace(/^['"]|['"]$/gu, '')
 }
 
+/** The catalog already published: its version and its entries by skill id. Nothing published yet reads as version 0. */
+function publishedCatalog(path) {
+  if (!existsSync(path)) return { version: 0, skills: new Map() }
+  try {
+    const manifest = JSON.parse(JSON.parse(readFileSync(path, 'utf8')).manifest)
+    return { version: manifest.version, skills: new Map(manifest.skills.map(skill => [skill.id, skill])) }
+  } catch (error) {
+    return fail(`读不了现有的 ${path}：${error.message}`)
+  }
+}
+
+/**
+ * What differs between a skill's source and its published entry of the same version, if anything. A plugin component
+ * is compared by kind only: its bytes are published once per skill version.
+ */
+function changeSincePublished(source, archive, published) {
+  if (published.sha256 !== sha256(archive)) return '技能文件变了'
+  const { components: declared = [], ...fields } = source
+  const { components: listed = [], sha256: _sha256, size: _size, url: _url, ...shown } = published
+  if (!isDeepStrictEqual(fields, shown)) return 'skill.json 变了'
+  const same = declared.length === listed.length && declared.every((component, index) =>
+    component.kind === 'plugin-tgz' && component.package !== undefined
+      ? listed[index].kind === 'plugin-tgz' && isDeepStrictEqual(component.platforms, listed[index].platforms)
+      : isDeepStrictEqual(component, listed[index]))
+  return same ? undefined : 'skill.json 的组件变了'
+}
+
 function run(command, args, cwd) {
   const result = spawnSync(command, args, { cwd, stdio: 'inherit', env: process.env })
   if (result.status !== 0) fail(`${command} ${args.join(' ')} 失败（退出码 ${String(result.status)}）`)
@@ -146,10 +177,13 @@ async function main() {
   const raw = Buffer.from(createPublicKey(privateKey).export({ format: 'jwk' }).x, 'base64url')
   const keyId = sha256(raw).slice(0, 16)
 
+  const previous = publishedCatalog(args.catalog)
   const workDir = args.out ?? mkdtempSync(join(tmpdir(), 'bob-skills-'))
   mkdirSync(workDir, { recursive: true })
   const assets = []
   const entries = []
+  /** Entries built in this run; the others are carried over from the published catalog. */
+  const fresh = []
   const packed = new Map()
   for (const id of readdirSync(join(LIBRARY, 'skills')).sort()) {
     const dir = join(LIBRARY, 'skills', id)
@@ -163,6 +197,13 @@ async function main() {
     if (skill === undefined) fail(`${id} 没有 SKILL.md`)
     if (frontMatterName(skill.toString('utf8')) !== id) fail(`${id}/SKILL.md 的 name 要和目录名一致`)
     const archive = zip(files)
+    const published = previous.skills.get(id)
+    if (published?.version === source.version) {
+      const changed = changeSincePublished(source, archive, published)
+      if (changed !== undefined) fail(`${id}：${changed}，但版本还是 ${source.version}；先在 skill.json 里升版本`)
+      entries.push(published)
+      continue
+    }
     const archiveName = `${id}-${source.version}.zip`
     writeFileSync(join(workDir, archiveName), archive)
     assets.push(archiveName)
@@ -185,37 +226,34 @@ async function main() {
       })
     }
     const { components: _sourceComponents, ...fields } = source
-    entries.push({ ...fields, sha256: sha256(archive), size: archive.byteLength, url: archiveName, ...components.length === 0 ? {} : { components } })
+    const entry = { ...fields, sha256: sha256(archive), size: archive.byteLength, url: archiveName, ...components.length === 0 ? {} : { components } }
+    entries.push(entry)
+    fresh.push(entry)
   }
   if (entries.length === 0) fail('skills-library/skills 下没有技能')
+  const removed = [...previous.skills.keys()].filter(id => !entries.some(entry => entry.id === id))
+  if (fresh.length === 0 && removed.length === 0) fail('没有新增、升了版本或删除的技能，不需要发布')
 
+  // Removing skills changes only the catalog; a Release is for files.
   let base = args.baseUrl
   let release
   let token
-  if (base === undefined) {
+  if (base === undefined && fresh.length > 0) {
     token = githubToken()
     const tag = await nextTag(token)
     release = await github(token, 'POST', `/repos/${REPO}/releases`, {
       tag_name: tag, target_commitish: 'main', name: `技能库 ${tag.slice('skills-'.length)}`, prerelease: true, make_latest: 'false',
-      body: `Bob Work 技能库组件：${entries.map(entry => `${entry.title} ${entry.version}`).join('、')}。由 scripts/publish-skills.mjs 发布，清单见 skills-library/catalog.json。`,
+      body: `Bob Work 技能库组件：${fresh.map(entry => `${entry.title} ${entry.version}`).join('、')}。由 scripts/publish-skills.mjs 发布，清单见 skills-library/catalog.json。`,
     })
     base = `https://github.com/${REPO}/releases/download/${tag}`
   }
   const absolute = name => `${base}/${encodeURIComponent(name)}`
-  for (const entry of entries) {
+  for (const entry of fresh) {
     entry.url = absolute(entry.url)
     for (const component of entry.components ?? []) if (component.kind === 'plugin-tgz' || component.kind === 'helper-zip') component.url = absolute(component.url)
   }
 
-  let previous = 0
-  if (existsSync(args.catalog)) {
-    try {
-      previous = JSON.parse(JSON.parse(readFileSync(args.catalog, 'utf8')).manifest).version
-    } catch (error) {
-      fail(`读不了现有的 ${args.catalog}：${error.message}`)
-    }
-  }
-  const manifest = JSON.stringify({ version: previous + 1, issued_at: Math.floor(Date.now() / 1000), skills: entries }, null, 2)
+  const manifest = JSON.stringify({ version: previous.version + 1, issued_at: Math.floor(Date.now() / 1000), skills: entries }, null, 2)
   const signature = sign(null, Buffer.from(manifest, 'utf8'), privateKey).toString('base64')
   const catalog = `${JSON.stringify({ manifest, signature, key_id: keyId }, null, 2)}\n`
 
@@ -225,13 +263,15 @@ async function main() {
       await github(token, 'POST', url, readFileSync(join(workDir, name)), name.endsWith('.zip') ? 'application/zip' : 'application/gzip')
       console.log(`已上传 ${name}`)
     }
-    rmSync(workDir, { recursive: true, force: true })
   }
+  if (args.out === undefined) rmSync(workDir, { recursive: true, force: true })
   mkdirSync(dirname(args.catalog), { recursive: true })
   writeFileSync(args.catalog, catalog)
   if (args.out !== undefined) writeFileSync(join(args.out, 'catalog.json'), catalog)
-  console.log(`清单版本 ${String(previous + 1)}，${String(entries.length)} 个技能，密钥 ${keyId}`)
-  console.log(release === undefined ? `本地文件在 ${workDir}` : `Release：${release.html_url}\n接下来提交并推送 ${relative(ROOT, args.catalog)}`)
+  console.log(`清单版本 ${String(previous.version + 1)}，${String(entries.length)} 个技能，密钥 ${keyId}`)
+  console.log(`本次发布：${fresh.map(entry => `${entry.id} ${entry.version}`).join('、') || '无'}；沿用：${entries.filter(entry => !fresh.includes(entry)).map(entry => entry.id).join('、') || '无'}；删除：${removed.join('、') || '无'}`)
+  if (release !== undefined) console.log(`Release：${release.html_url}`)
+  console.log(args.out === undefined ? `接下来提交并推送 ${relative(ROOT, args.catalog)}` : `本地文件在 ${workDir}`)
 }
 
 await main()
