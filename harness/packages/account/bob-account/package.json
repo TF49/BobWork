@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-bob-account",
   "description": "Sign in to Bob API with a password, keep the session, and prepare the model key and model routes",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "publishConfig": {
     "access": "public"
   },
