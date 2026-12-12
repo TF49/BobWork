@@ -172,15 +172,22 @@
     - id: bob-notify
       name: '@deepseek-ai/dsh-bob-notify'
 
-    # Skills of Bob Work: the skills it ships and the Bob API site's signed catalog, installed into `$DSH_HOME/skills`
-    # where the skill loader finds them; the `/save-skill` command; and submissions to the site's catalog. The site's
-    # catalog is read only once `catalogKeys` holds the public key it is signed with.
+    # Bob Work skills: the shipped skills and the signed skill library on GitHub (`skills-library/` of d100000/BobWork),
+    # installed with their components into the directory where the skill loader finds them; the checks of installed
+    # library skills; the `/save-skill` command; and export of the user's skills for a pull request to the library.
     - id: bob-skills
       name: '@deepseek-ai/dsh-bob-skills'
       config:
         skillsRoot: !!js dshPath('skills')
         root: !!js dshPath('data', 'bob-skills')
+        componentsRoot: !!js dshPath('components')
         bundledDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-bob-skills/package.json')), 'skills')
+        catalogUrls:
+          - https://raw.githubusercontent.com/d100000/BobWork/main/skills-library/catalog.json
+        catalogKeys:
+          f5dbf90842ea2a35: QNJWtT855VnoJfAlrV3CGNcjJvT/B35ypTK525cernA=
+        exportDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').homedir(), 'Downloads')
+        contributeUrl: https://github.com/d100000/BobWork/tree/main/skills-library#提交技能
 
     # DeepSeek model routes and web providers ask this service for the API key or the account sign-in of each request.
     - id: deepseek-auth

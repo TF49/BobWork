@@ -1,0 +1,43 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/browser-use/site-browser/README.md
+/:
+  en: 3d98bed8da0bb0be
+  zh: 839369f22b263269
+/deepseek-ai-dsh-site-browser:
+  en: 1800fed25a754848
+  zh: a22412e4c3e645a2
+/deepseek-ai-dsh-site-browser/summary:
+  en: 2ef818ce30bb6d2e
+  zh: 2c3b2660ca0a9c73
+/deepseek-ai-dsh-site-browser/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 1db86285abf6c499
+/deepseek-ai-dsh-site-browser/use-this-package:
+  en: bbff250eba0f1b89
+  zh: 0a618f05cc88ee2b
+/deepseek-ai-dsh-site-browser/use-this-package/when-to-use-it:
+  en: e8ab34d1c0377627
+  zh: b931953a799a3f70
+/deepseek-ai-dsh-site-browser/use-this-package/entry-point:
+  en: c1fa0ed58192795b
+  zh: 6f42720169d2a805
+/deepseek-ai-dsh-site-browser/understand-the-implementation:
+  en: d8fe773aa2d98f5b
+  zh: 6a845a7441acb032
+/deepseek-ai-dsh-site-browser/further-exploration:
+  en: 36ed7adc792bed8c
+  zh: 787284607e6dfcc9
+/deepseek-ai-dsh-site-browser/model-experience:
+  en: 0b5aaa4787068a57
+  zh: bdb5dabe0b33ff9d
+/deepseek-ai-dsh-site-browser/model-experience/kv-cache-effect:
+  en: 2ed74a2a33958543
+  zh: 7d63c3a3801bef13
+/deepseek-ai-dsh-site-browser/known-limitations-and-deferred-work:
+  en: 524c23f3a9f5ee40
+  zh: c6878dc9732328a6
+/deepseek-ai-dsh-site-browser/known-limitations-and-deferred-work/dev-note:
+  en: e67f633dc6fe7773
+  zh: 3bb0c20c93f16f98

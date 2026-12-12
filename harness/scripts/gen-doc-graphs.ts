@@ -590,8 +590,17 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Bob API account',
     mode: 'service',
     implementations: [],
-    consumers: ['bob-image', 'bob-skills', 'bob-usage'],
-    note: 'The Host signs in to Bob API with a password, renews the session, and prepares the model key and model routes; image generation asks it for the key of each request, the usage service reads the account\'s usage and the skills service reads the skill catalog and sends submissions with the session, and UI consumers receive state without credentials.',
+    consumers: ['bob-image', 'bob-usage'],
+    note: 'The Host signs in to Bob API with a password, renews the session, and prepares the model key and model routes; image generation asks it for the key of each request, the usage service reads the account\'s usage with the session, and UI consumers receive state without credentials.',
+  },
+  {
+    key: 'bobDouyin',
+    pkg: 'bob-douyin',
+    title: 'Douyin monitor',
+    mode: 'service',
+    implementations: [],
+    consumers: [],
+    note: 'Installed with the Douyin monitor or Douyin video fetch skill; the Host resolves Douyin share links, reads creator pages through siteBrowser with the user\'s own sign-in, downloads, transcribes through speechToText, and analyzes works in a queue, keeps them in its own searchable library, declares the douyin_* tools, and registers the skill\'s install checks; the Douyin page reads it through owner-only Remote methods.',
   },
   {
     key: 'bobMemory',
@@ -626,7 +635,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'service',
     implementations: [],
     consumers: [],
-    note: 'The Host lists the shipped skills and the site\'s signed skill catalog, verifies each package against its signed digest, installs, updates and removes marked copies in the skills directory the skill loader scans, registers the user-only save-skill skill, and submits the user\'s own skills; the Skills panel reads it through owner-only Remote methods.',
+    note: 'The Host lists the shipped skills and the signed GitHub skill library, verifies each package against its signed digest, installs a skill\'s components through the plugin manager and speech providers, runs the install checks plugins register, installs, updates and removes marked copies in the skills directory the skill loader scans, registers the user-only save-skill skill, and exports the user\'s own skills for a pull request; the Skills panel reads it through owner-only Remote methods.',
   },
   {
     key: 'bobUsage',
@@ -1034,7 +1043,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Experimental speech recognition providers',
     mode: 'seam',
     implementations: ['experimental-speech-to-text-sensevoice'],
-    consumers: ['experimental-api-speech-to-text'],
+    consumers: ['bob-douyin', 'experimental-api-speech-to-text'],
     note: 'Routes explicit recognizers; the browser uses the authenticated Remote and keeps transcripts in the draft until submission.',
   },
   {
@@ -1093,6 +1102,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'seam',
     consumers: ['web-search-local'],
     note: 'An application with a browser, such as Desktop Host, provides it to load search engine result pages in hidden windows and show human verifications; without it the local provider requests pages over HTTP.',
+  },
+  {
+    key: 'siteBrowser',
+    pkg: 'site-browser',
+    title: 'Signed-in site browser',
+    mode: 'seam',
+    consumers: ['bob-douyin'],
+    note: 'Bob Work Desktop Host provides it to read websites with the user\'s own sign-ins in per-profile hidden windows and to show a visible window for signing in; plugins inject it as optional.',
   },
   {
     key: 'spillStore',

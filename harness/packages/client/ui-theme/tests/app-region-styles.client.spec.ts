@@ -113,6 +113,21 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     markup: 'client/ui-plugin-manager/src/client/PluginManagerPage.tsx',
   },
   {
+    file: 'account/bob-douyin/src/client/DouyinPage.module.css',
+    selector: '.heading',
+    markup: 'account/bob-douyin/src/client/DouyinPage.tsx',
+  },
+  {
+    file: 'account/bob-skills/src/client/SkillsPage.module.css',
+    selector: '.heading',
+    markup: 'account/bob-skills/src/client/SkillsPage.tsx',
+  },
+  {
+    file: 'account/bob-usage/src/client/UsagePage.module.css',
+    selector: '.heading',
+    markup: 'account/bob-usage/src/client/UsagePage.tsx',
+  },
+  {
     file: PLATFORM_OVERLAY,
     selector: '.header',
     markup: 'client/ui-settings-account/src/client/PlatformOverlay.tsx',

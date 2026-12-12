@@ -1,0 +1,70 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/account/bob-douyin/README.md
+/:
+  en: 97c6dc0e8d881827
+  zh: db4a80ca734c93c4
+/deepseek-ai-dsh-bob-douyin:
+  en: 54330b59fe232b8a
+  zh: c8681ee152b2db6d
+/deepseek-ai-dsh-bob-douyin/summary:
+  en: 20906530b3c0330d
+  zh: d67bca47b855884d
+/deepseek-ai-dsh-bob-douyin/table-of-contents:
+  en: 6cd4c31ebf5d2f15
+  zh: a267a581aabf3968
+/deepseek-ai-dsh-bob-douyin/use-this-package:
+  en: 2bc423274b7d75e1
+  zh: 7a2b4525c85c87ff
+/deepseek-ai-dsh-bob-douyin/the-library:
+  en: 8e91f728605920c2
+  zh: d44e0b6957c3d2f8
+/deepseek-ai-dsh-bob-douyin/processing-a-work:
+  en: b4d8bf54c48f4b03
+  zh: 0e95061b4b9d3634
+/deepseek-ai-dsh-bob-douyin/monitoring-creators:
+  en: db5c7635f68b85de
+  zh: 0ea27493b5f0fbd0
+/deepseek-ai-dsh-bob-douyin/the-tools:
+  en: 2fdf0bebc48a3a7d
+  zh: f90cb28a9700915d
+/deepseek-ai-dsh-bob-douyin/install-checks:
+  en: 0c4cd918fe762370
+  zh: 2f9da282bc2d6aae
+/deepseek-ai-dsh-bob-douyin/the-douyin-page:
+  en: b247a780758428d9
+  zh: 761131401d97721c
+/deepseek-ai-dsh-bob-douyin/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-bob-douyin/model-experience/douyin-tools:
+  en: a8c733cf9ea6bbb9
+  zh: 39b5d212d3ad2e79
+/deepseek-ai-dsh-bob-douyin/model-experience/douyin-tools/what-the-model-sees:
+  en: f22cb391a464f23e
+  zh: b3fef1ff7aa5df14
+/deepseek-ai-dsh-bob-douyin/model-experience/douyin-tools/token-effect:
+  en: 6975642d23966de3
+  zh: d79612d8633b3d39
+/deepseek-ai-dsh-bob-douyin/model-experience/douyin-tools/kv-cache-effect:
+  en: b6f841c82529a4a3
+  zh: 4bc1554ef5490153
+/deepseek-ai-dsh-bob-douyin/model-experience/analysis-requests:
+  en: 3a39956cc8620a24
+  zh: ec524eb2d301a567
+/deepseek-ai-dsh-bob-douyin/model-experience/analysis-requests/what-the-model-sees:
+  en: f49126beeea2f3e9
+  zh: 6d7f762d517e51a8
+/deepseek-ai-dsh-bob-douyin/model-experience/analysis-requests/token-effect:
+  en: d31542180384f43d
+  zh: 015766a0bfae4396
+/deepseek-ai-dsh-bob-douyin/model-experience/analysis-requests/kv-cache-effect:
+  en: 8ab0076f2c3c06ab
+  zh: 1330bfaefa6df677
+/deepseek-ai-dsh-bob-douyin/known-limitations-and-deferred-work:
+  en: da37ab8e9c9b24be
+  zh: 74319ebfe8c9cc13
+/deepseek-ai-dsh-bob-douyin/known-limitations-and-deferred-work/dev-note:
+  en: 6cdca9e9f8f1671b
+  zh: 3f04b849691ba382

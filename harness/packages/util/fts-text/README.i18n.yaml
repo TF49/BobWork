@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/util/fts-text/README.md
+/:
+  en: 2c52593ff0983175
+  zh: 437f814c437f00ab
+/dsh-util-fts-text:
+  en: 3e70271a2f73a790
+  zh: 2f0c940772dba9d5
+/dsh-util-fts-text/summary:
+  en: 5368bfd2edf27e1f
+  zh: cf1fb0bc537c0bc8
+/dsh-util-fts-text/table-of-contents:
+  en: cd2a60a905c978d6
+  zh: 410c61e53262b80d
+/dsh-util-fts-text/use-this-package:
+  en: 136ef938a281f26f
+  zh: b93941b2f7e2facb
+/dsh-util-fts-text/api:
+  en: b6b75fca2aa3598f
+  zh: fc56d5cf4d019a5f
+/dsh-util-fts-text/model-experience:
+  en: d40e5aa8c71755dd
+  zh: b4c1010df1b4a83c
+/dsh-util-fts-text/model-experience/kv-cache-effect:
+  en: 3729e5630da1b5e8
+  zh: 58ee8b70215165b7
+/dsh-util-fts-text/known-limitations-and-deferred-work:
+  en: 9c0247d2866e6725
+  zh: 492e23e5a88961ac
+/dsh-util-fts-text/known-limitations-and-deferred-work/dev-note:
+  en: 6b3adce67fa97517
+  zh: 34f7e406af41b5a6

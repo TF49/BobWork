@@ -599,13 +599,118 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-account -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-douyin -->
+<a id="deepseek-aidsh-bob-douyin"></a>
+
+## `@deepseek-ai/dsh-bob-douyin`
+
+- `inject`: `tools` · `llm`
+- `source`: [`packages/account/bob-douyin/src/index.ts:67`](../packages/account/bob-douyin/src/index.ts)
+
+```ts config-catalog
+/** Deployment settings of the Douyin service. */
+export interface Config {
+  /** Absolute directory of the library database and, unless `mediaDir` is set, the videos. */
+  root: string
+  /** Absolute directory of downloaded videos; empty means `<root>/media`. */
+  mediaDir: string
+  /** Most bytes of videos kept; the oldest works' videos are deleted beyond it, their text and analyses stay. */
+  maxMediaBytes: number
+  /** Most bytes of one video. */
+  maxVideoBytes: number
+  /** Time limit of one video download, in milliseconds. */
+  downloadTimeoutMs: number
+  /** Milliseconds a resolved media address is used before the work is resolved again. */
+  mediaFreshMs: number
+  /** Referer header of media downloads. */
+  referer: string
+  /** Douyin's public work detail endpoint. */
+  detailUrl: string
+  /** Douyin's public feed endpoints, tried in order. */
+  feedUrls: string[]
+  /** User-Agent of detail requests and downloads. */
+  mobileUserAgent: string
+  /** User-Agent of feed requests. */
+  appUserAgent: string
+  /** Time limit of the detail request, in milliseconds. */
+  detailTimeoutMs: number
+  /** Time limit of each feed request, in milliseconds. */
+  feedTimeoutMs: number
+  /** Milliseconds after the detail request that the feed requests start, unless the detail request fails first. */
+  feedDelayMs: number
+  /** Time limit of resolving one work, in milliseconds. */
+  resolveBudgetMs: number
+  /** Hosts a share link and its redirects may use. */
+  shareHosts: string[]
+  /** Host suffixes media may be downloaded from. */
+  mediaHosts: string[]
+  /** Most redirects of a share link followed. */
+  maxRedirects: number
+  /** URL substrings of a creator page's work list requests. */
+  postPatterns: string[]
+  /** URL substrings of a work page's detail requests. */
+  detailPatterns: string[]
+  /** Time limit of reading one page in the built-in browser, in milliseconds. */
+  pageTimeoutMs: number
+  /** Scrolls of a creator's page before it is read. */
+  pageScrolls: number
+  /** Most bytes of one captured page answer. */
+  maxCaptureBytes: number
+  /** Hours between a creator's checks the user may choose. */
+  intervals: number[]
+  /** Hours between checks of a newly added creator. */
+  defaultIntervalHours: number
+  /** Most new works one check of a newly added creator queues. */
+  defaultMaxPerCheck: number
+  /** Highest `maxPerCheck` a creator may use. */
+  maxPerCheckLimit: number
+  /** Random spread of each check's time, as a fraction of the interval. */
+  jitter: number
+  /** Least milliseconds between two creator checks. */
+  minCheckGapMs: number
+  /** Milliseconds a creator waits after Douyin showed a verification. */
+  verifyCooldownMs: number
+  /** Delays before the retries of a failed work, in milliseconds; their count is the number of retries. */
+  retryDelaysMs: number[]
+  /** Longest audio stretch sent to speech recognition at once, in milliseconds. */
+  maxChunkMs: number
+  /** Speech recognition provider. */
+  speechProvider: string
+  /** Speech language hint, such as `zh`; absent uses the user's speech setting. */
+  speechLanguage?: string
+  /** `afconvert`, or empty where the platform has none. */
+  afconvert: string
+  /** `avconvert`, or empty where the platform has none. */
+  avconvert: string
+  /** Program that shows a file in the file manager given `-R` and the file, such as macOS `open`; empty where there is none. */
+  revealCommand: string
+  /** Provider of analysis requests; set together with `analysisModel`. Absent: the default model of new conversations. */
+  analysisProvider?: string
+  /** Model of analysis requests. */
+  analysisModel?: string
+  /** Output-token cap of an analysis request. */
+  analysisMaxTokens: number
+  /** Time limit of one analysis request, in milliseconds. */
+  analysisTimeoutMs: number
+  /** Most transcript characters sent for analysis and returned by a tool. */
+  maxTranscriptChars: number
+  /** Most milliseconds `douyin_analyze` waits for a work. */
+  toolWaitMs: number
+  /** Most works one `douyin_search` call returns. */
+  maxSearchResults: number
+  /** Whether finished monitor works and sign-in problems show a system notification. */
+  notify: boolean
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-douyin -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-bob-image -->
 <a id="deepseek-aidsh-bob-image"></a>
 
 ## `@deepseek-ai/dsh-bob-image`
 
 - `inject`: `tools` · `skills` · `fs` · `workingDirectory` · `bobAccount`
-- `source`: [`packages/account/bob-image/src/index.ts:42`](../packages/account/bob-image/src/index.ts)
+- `source`: [`packages/account/bob-image/src/index.ts:38`](../packages/account/bob-image/src/index.ts)
 
 ```ts config-catalog
 /** Model choice, retry limits, batch limits and output location of the image tool. */
@@ -643,7 +748,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-bob-memory`
 
 - `inject`: `agents` · `tools` · `llm` · `workingDirectory` · `sessionProjections`
-- `source`: [`packages/account/bob-memory/src/index.ts:70`](../packages/account/bob-memory/src/index.ts)
+- `source`: [`packages/account/bob-memory/src/index.ts:68`](../packages/account/bob-memory/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings of the memory service. */
@@ -726,24 +831,42 @@ export type NotifyLanguage = 'zh' | 'en'
 
 ## `@deepseek-ai/dsh-bob-skills`
 
-- `inject`: `bobAccount` · `skills`
-- `source`: [`packages/account/bob-skills/src/index.ts:43`](../packages/account/bob-skills/src/index.ts)
+- `inject`: `skills`
+- `source`: [`packages/account/bob-skills/src/index.ts:72`](../packages/account/bob-skills/src/index.ts)
 
 ```ts config-catalog
 /** Deployment settings of the skills service. */
 export interface Config {
   /** Absolute directory the skill loader scans; skills are installed into it. */
   skillsRoot: string
-  /** Absolute directory of staging, backups and the highest catalog version seen, on the file system of `skillsRoot`. */
+  /** Absolute directory of staging, backups, downloads, the component record and the highest catalog version seen. */
   root: string
   /** Absolute directory of the shipped skills: `catalog.json` and one directory per skill. */
   bundledDir: string
-  /** Public keys that may sign the site's catalog: key id to base64 raw Ed25519 public key. */
+  /** Absolute directory helper programs of library skills are unpacked into. */
+  componentsRoot: string
+  /** Addresses of the library's catalog file, tried in order; empty lists only shipped skills. */
+  catalogUrls: string[]
+  /** Prefixes put before a library address to read it through a mirror, tried after the address itself. */
+  mirrors: string[]
+  /** Public keys that may sign the library's catalog: key id to base64 raw Ed25519 public key. */
   catalogKeys: Record<string, string>
-  /** Milliseconds a read of the site's catalog is reused. */
+  /** Milliseconds a read of the library's catalog is reused. */
   catalogMaxAgeMs: number
+  /** Milliseconds one library read or download may take. */
+  downloadTimeoutMs: number
+  /** Milliseconds an install waits for a service a just-installed bundle provides. */
+  serviceWaitMs: number
+  /** Whether `http:` addresses of this computer are accepted, for tests against a local server. */
+  allowLoopbackHttp: boolean
+  /** Absolute directory exported skills are written to; empty turns export off. */
+  exportDir: string
+  /** Page that explains how to propose a skill to the library. */
+  contributeUrl: string
   /** Most bytes of one package zip. */
   maxPackageBytes: number
+  /** Most bytes of the catalog file. */
+  maxCatalogBytes: number
   /** Most files of one skill. */
   maxEntries: number
   /** Most bytes of all files of one skill. */
@@ -3363,7 +3486,7 @@ export type Config = Readonly<Record<string, never>>
 
 ## `@deepseek-ai/dsh-local-log`
 
-- `source`: [`packages/host/local-log/src/index.ts:35`](../packages/host/local-log/src/index.ts)
+- `source`: [`packages/host/local-log/src/index.ts:34`](../packages/host/local-log/src/index.ts)
 
 ```ts config-catalog
 /** Where and how much the Host records. */
@@ -6715,6 +6838,7 @@ export interface Config {
 | `@deepseek-ai/dsh-session-snapshot` | — | [`packages/test-support/session-snapshot/src/index.ts`](../packages/test-support/session-snapshot/src/index.ts) |
 | `@deepseek-ai/dsh-session-telemetry` | — | [`packages/session/session-telemetry/src/index.ts`](../packages/session/session-telemetry/src/index.ts) |
 | `@deepseek-ai/dsh-session-title-llm` | — | [`packages/session/session-title-llm/src/index.ts`](../packages/session/session-title-llm/src/index.ts) |
+| `@deepseek-ai/dsh-site-browser` | — | [`packages/browser-use/site-browser/src/index.ts`](../packages/browser-use/site-browser/src/index.ts) |
 | `@deepseek-ai/dsh-ssh-helper-runtime` | — | [`packages/ssh/ssh-helper-runtime/src/index.ts`](../packages/ssh/ssh-helper-runtime/src/index.ts) |
 | `@deepseek-ai/dsh-timeout` | — | [`packages/util/timeout/src/index.ts`](../packages/util/timeout/src/index.ts) |
 | `@deepseek-ai/dsh-tool-testkit` | — | [`packages/test-support/tool-testkit/src/index.ts`](../packages/test-support/tool-testkit/src/index.ts) |
@@ -6724,6 +6848,7 @@ export interface Config {
 | `@deepseek-ai/dsh-util-code-language` | — | [`packages/util/code-language/src/index.ts`](../packages/util/code-language/src/index.ts) |
 | `@deepseek-ai/dsh-util-crypto` | — | [`packages/util/crypto/src/index.ts`](../packages/util/crypto/src/index.ts) |
 | `@deepseek-ai/dsh-util-file-drag` | — | [`packages/util/file-drag/src/index.ts`](../packages/util/file-drag/src/index.ts) |
+| `@deepseek-ai/dsh-util-fts-text` | — | [`packages/util/fts-text/src/index.ts`](../packages/util/fts-text/src/index.ts) |
 | `@deepseek-ai/dsh-util-ripgrep` | — | [`packages/util/ripgrep/src/index.ts`](../packages/util/ripgrep/src/index.ts) |
 | `@deepseek-ai/dsh-util-text-search` | — | [`packages/util/text-search/src/index.ts`](../packages/util/text-search/src/index.ts) |
 | `@deepseek-ai/dsh-util-time` | — | [`packages/util/time/src/index.ts`](../packages/util/time/src/index.ts) |

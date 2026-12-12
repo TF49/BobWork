@@ -1,26 +1,19 @@
-# Test-only patch over the shipped headless profile. It enables the credentials store, the production Bob account row
-# against the local mock site, and the production bob-skills row trusting the mock site's test catalog key. A patch
-# replaces the whole config of its row, so the directories are given again: the skills directory the skill loader
-# scans under the test's DSH_HOME, and the shipped skills of this package.
-- id: credentials
-  disabled: false
-
-- id: authorization
-  disabled: false
-
-- id: bob-account
-  disabled: false
-  config:
-    siteOrigin: !!js process.env.BOB_SKILLS_E2E_SITE
-    allowLoopbackHttp: true
-
+# Test-only patch over the shipped headless profile. It enables the production bob-skills row against a local stand-in
+# for the skill library on GitHub, trusting the key the test signs its catalog with. A patch replaces the whole config
+# of its row, so the directories are given again: the skills directory the skill loader scans under the test's
+# DSH_HOME, the component and export directories beside it, and the shipped skills of this package.
 - id: bob-skills
   disabled: false
   config:
     skillsRoot: !!js process.env.DSH_HOME + '/skills'
     root: !!js process.env.DSH_HOME + '/data/bob-skills'
+    componentsRoot: !!js process.env.DSH_HOME + '/components'
     bundledDir: !!js process.env.BOB_SKILLS_E2E_BUNDLED
+    catalogUrls: !!js "[process.env.BOB_SKILLS_E2E_CATALOG]"
+    allowLoopbackHttp: true
     catalogKeys: !!js "Object.fromEntries([[process.env.BOB_SKILLS_E2E_KEY_ID, process.env.BOB_SKILLS_E2E_PUBLIC_KEY]])"
+    exportDir: !!js process.env.DSH_HOME + '/exports'
+    contributeUrl: https://example.test/skills-library#contribute
 
 - id: headless-startup
   disabled: true

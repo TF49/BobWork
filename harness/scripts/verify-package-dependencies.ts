@@ -94,6 +94,8 @@ export interface PackageDependencyFacts {
   readonly hostRuntimeSourceUses: ReadonlyMap<string, readonly string[]>
   readonly hostRuntimeExportUses: readonly HostRuntimeExportUse[]
   readonly peerRequiredHostDependencies: ReadonlySet<string>
+  /** Host runtime imports the package's bundle inlines; they are devDependencies unless peer-required. */
+  readonly inlinedHostDependencies?: ReadonlySet<string>
   readonly configurationOnlyDevDependencies: ReadonlySet<string>
   readonly clientInject: ReadonlySet<string>
 }
@@ -570,6 +572,7 @@ export async function readPackageDependencyFacts(
         .map(use => use.packageName),
       ...servicePeers,
     ]),
+    inlinedHostDependencies: new Set(policy.inlinedHostDependencies?.[pkg.manifest.name ?? ''] ?? []),
     configurationOnlyDevDependencies: new Set(
       policy.configurationOnlyDevDependencies[pkg.manifest.name ?? ''] ?? [],
     ),
@@ -825,7 +828,7 @@ export function expectedPackageDependencies(
   for (const [name, paths] of facts.hostRuntimeSourceUses) {
     const expectedSection = facts.workspaceNames.has(name) && facts.peerRequiredHostDependencies.has(name)
       ? 'peer-dev'
-      : 'dependencies'
+      : facts.inlinedHostDependencies?.has(name) === true ? 'devDependencies' : 'dependencies'
     for (const path of paths) add(name, expectedSection, path)
   }
   for (const name of facts.peerRequiredHostDependencies) {

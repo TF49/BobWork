@@ -767,6 +767,105 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'bobDouyin',
+    summary: 'The Douyin library, the creator monitor, the processing queue, the tools, the install checks, and the Remote API.',
+    description: 'The Douyin library, the creator monitor, the processing queue, the tools, the install checks, and the Remote API.',
+    methods: [
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *follow(signal: AbortSignal): AsyncIterable<DouyinOverview>',
+        description: 'Follow the sign-in, the creators and the queue: the current state first, then the state after each change.',
+        parameters: [{ name: 'signal', description: 'subscription lifetime; service disposal also ends it.' }],
+        returns: 'the overview after each change.',
+        throws: ['{RemoteError} `bobDouyin/owner-only` for a caller that is not the owner.'],
+      },
+      {
+        signature: '@Remote async works(query: DouyinWorkQuery): Promise<DouyinWorkPage>',
+        description: 'List works of the library.',
+        parameters: [{ name: 'query', description: 'search text, filters and page.' }],
+        returns: 'the page.',
+        throws: ['{RemoteError} `bobDouyin/invalid` for a malformed query.'],
+      },
+      {
+        signature: '@Remote async work(awemeId: string): Promise<DouyinWorkDetail | DouyinFailure>',
+        description: 'Everything the library keeps about a work.',
+        parameters: [{ name: 'awemeId', description: 'the work.' }],
+        returns: 'the work, or `not-found`.',
+      },
+      {
+        signature: '@Remote async analyze(share: string, signal: AbortSignal): Promise<{ readonly status: \'queued\'; readonly awemeId: string } | DouyinFailure>',
+        description: 'Add a work from a share text or link and queue it ahead of monitor finds.',
+        parameters: [{ name: 'share', description: 'the pasted text.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the work\'s id, or why it was not added.',
+      },
+      {
+        signature: '@Remote async retry(awemeId: string, reanalyze: boolean): Promise<{ readonly status: \'queued\' } | DouyinFailure>',
+        description: 'Process a work again from its first missing step, or analyze it again when `reanalyze` is set.',
+        parameters: [{ name: 'awemeId', description: 'the work.' }, { name: 'reanalyze', description: 'whether to write a new analysis of a processed work.' }],
+        returns: '`queued`, or `not-found`.',
+      },
+      {
+        signature: '@Remote async cancel(awemeId: string): Promise<{ readonly status: \'cancelled\' } | DouyinFailure>',
+        description: 'Take a work off the queue, stopping it when it runs.',
+        parameters: [{ name: 'awemeId', description: 'the work.' }],
+        returns: '`cancelled`, or `not-found` when it is not queued.',
+      },
+      {
+        signature: '@Remote async removeWork(awemeId: string): Promise<{ readonly status: \'removed\' } | DouyinFailure>',
+        description: 'Delete a work, its analyses and its video.',
+        parameters: [{ name: 'awemeId', description: 'the work.' }],
+        returns: '`removed`, or `not-found`.',
+      },
+      {
+        signature: '@Remote async markdown(awemeId: string): Promise<{ readonly status: \'markdown\'; readonly text: string } | DouyinFailure>',
+        description: 'A work\'s transcript and analysis as Markdown.',
+        parameters: [{ name: 'awemeId', description: 'the work.' }],
+        returns: 'the text, or `not-found`.',
+      },
+      {
+        signature: '@Remote async reveal(awemeId: string): Promise<{ readonly status: \'shown\' } | DouyinFailure>',
+        description: 'Show a work\'s downloaded video in the file manager with `revealCommand`.',
+        parameters: [{ name: 'awemeId', description: 'the work.' }],
+        returns: '`shown`; `unavailable` when `revealCommand` is empty; `not-found` when no video is kept.',
+      },
+      {
+        signature: '@Remote async addCreator(input: string, intervalHours: number, maxPerCheck: number): Promise<DouyinCreator | DouyinFailure>',
+        description: 'Monitor a creator.',
+        parameters: [{ name: 'input', description: 'the creator\'s page or a share link of it.' }, { name: 'intervalHours', description: 'hours between checks; one of the configured intervals.' }, { name: 'maxPerCheck', description: 'most new works one check queues.' }],
+        returns: 'the creator, or why it was not added.',
+      },
+      {
+        signature: '@Remote async updateCreator(id: string, patch: DouyinCreatorPatch): Promise<DouyinCreator | DouyinFailure>',
+        description: 'Change a creator\'s settings.',
+        parameters: [{ name: 'id', description: 'the creator.' }, { name: 'patch', description: 'the settings to change.' }],
+        returns: 'the creator, or `not-found`.',
+      },
+      {
+        signature: '@Remote async removeCreator(id: string): Promise<{ readonly status: \'removed\' } | DouyinFailure>',
+        description: 'Stop monitoring a creator; their works stay in the library.',
+        parameters: [{ name: 'id', description: 'the creator.' }],
+        returns: '`removed`, or `not-found`.',
+      },
+      {
+        signature: '@Remote async checkNow(id: string): Promise<{ readonly status: \'scheduled\' } | DouyinFailure>',
+        description: 'Check a creator as soon as the gap between checks allows.',
+        parameters: [{ name: 'id', description: 'the creator.' }],
+        returns: '`scheduled`, or `not-found`.',
+      },
+      {
+        signature: '@Remote async openDouyin(): Promise<DouyinLogin>',
+        description: 'Open Douyin in a visible window of the built-in browser so the user signs in or passes a verification themself.',
+        parameters: [],
+        returns: 'the sign-in state once the window is closed.',
+      },
+      {
+        signature: '@Remote async signOut(): Promise<DouyinLogin>',
+        description: 'Sign the built-in browser out of Douyin.',
+        parameters: [],
+        returns: 'the sign-in state afterwards.',
+      },
+    ],
+  },
+  {
     key: 'bobMemory',
     summary: 'Per-project memory files, the memory tools, the memory index of each request, background review, and the Remote list.',
     description: 'Per-project memory files, the memory tools, the memory index of each request, background review, and the Remote list.',
@@ -867,8 +966,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'bobSkills',
-    summary: 'The skill catalog, installs into the skills directory, and submissions.',
-    description: 'The skill catalog, installs into the skills directory, and submissions.',
+    summary: 'The skill catalog, installs into the skills directory with their components, checks, and exports.',
+    description: 'The skill catalog, installs into the skills directory with their components, checks, and exports.',
     methods: [
       {
         signature: 'readonly store: SkillStore',
@@ -876,31 +975,51 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
       },
       {
+        signature: 'registerCheck(check: BobSkillCheck): () => void',
+        description: 'Register a check of a library skill; its plugin calls this inside `ctx.effect()`.',
+        parameters: [{ name: 'check', description: 'the check.' }],
+        returns: 'the disposer that withdraws it.',
+      },
+      {
         signature: '@Remote async catalog(options: { readonly refresh: boolean }, signal: AbortSignal): Promise<BobSkillCatalog>',
-        description: 'List the catalog: shipped skills and the site\'s verified catalog, where a skill both list comes from the one of the higher version, each with its state in the skills directory.',
-        parameters: [{ name: 'options', description: '`refresh` reads the site\'s catalog again instead of reusing a recent read.' }, { name: 'signal', description: 'Client cancellation.' }],
-        returns: 'the catalog and how the site\'s catalog was read.',
+        description: 'List the catalog: shipped skills and the library\'s verified catalog, where a skill both list comes from the one of the higher version, each with its state in the skills directory.',
+        parameters: [{ name: 'options', description: '`refresh` reads the library\'s catalog again instead of reusing a recent read.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'the catalog and how the library\'s catalog was read.',
         throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner.'],
       },
       {
         signature: '@Remote async preview(id: string, version: string, signal: AbortSignal): Promise<BobSkillPreview | BobSkillFailure>',
-        description: 'List what installing a catalog skill would write.',
+        description: 'List what installing a catalog skill would write and set up.',
         parameters: [{ name: 'id', description: 'the skill id.' }, { name: 'version', description: 'the catalog version the caller saw.' }, { name: 'signal', description: 'Client cancellation.' }],
-        returns: 'every file, marking the ones that could run, or why there is no preview.',
+        returns: 'every file, marking the ones that could run, and the components, or why there is no preview.',
         throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id or version.'],
       },
       {
-        signature: '@Remote async installSkill(id: string, version: string, signal: AbortSignal): Promise<BobSkillInstalled | BobSkillFailure>',
-        description: 'Install a catalog skill, or update a copy Bob Work installed at an older version and nobody changed since. An entry Bob Work did not install, or one changed since install, is left as it is.',
-        parameters: [{ name: 'id', description: 'the skill id.' }, { name: 'version', description: 'the catalog version the caller previewed.' }, { name: 'signal', description: 'Client cancellation.' }],
-        returns: 'the installed entry, or why nothing was written.',
+        signature: '@Remote({ mode: \'stream\' }) async *installSkill(id: string, version: string, signal: AbortSignal): AsyncIterable<BobSkillInstallProgress>',
+        description: 'Install a catalog skill, or update a copy Bob Work installed at an older version and nobody changed since: first the components that apply on this platform, in catalog order, then the skill\'s files. A failed or cancelled component undoes every earlier change. An entry Bob Work did not install, or one changed since install, is left as it is.',
+        parameters: [{ name: 'id', description: 'the skill id.' }, { name: 'version', description: 'the catalog version the caller previewed.' }, { name: 'signal', description: 'Client cancellation; it stops the install at the next step and undoes it.' }],
+        returns: 'progress after each change; the last carries the installed entry or why nothing was kept.',
         throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id or version.'],
       },
       {
         signature: '@Remote async removeSkill(id: string): Promise<BobSkillRemoved | BobSkillFailure>',
-        description: 'Remove a skill Bob Work installed by moving its directory into the backups, changed or not.',
+        description: 'Remove a skill Bob Work installed by moving its directory into the backups, changed or not, and undo what its components changed: bundles it installed or switched on, unless another installed skill uses them, and helper programs it unpacked. Downloaded speech models and the data of the skill\'s plugins stay.',
         parameters: [{ name: 'id', description: 'the skill id.' }],
-        returns: 'the backup path, or why nothing was moved.',
+        returns: 'the backup path and changes that could not be undone, or why nothing was moved.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id.'],
+      },
+      {
+        signature: '@Remote async checkSkill(id: string, signal: AbortSignal): Promise<BobSkillChecks | BobSkillFailure>',
+        description: 'Check an installed library skill: each component that applies on this platform, then each check its plugins registered. A check that throws reads as failed; a check\'s own run bounds its time.',
+        parameters: [{ name: 'id', description: 'the skill id.' }, { name: 'signal', description: 'Client cancellation.' }],
+        returns: 'a row per check, or `not-installed` for a skill with neither a component record nor a registered check.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id.'],
+      },
+      {
+        signature: '@Remote async repairCheck(id: string, checkId: string): Promise<{ readonly status: \'repaired\' } | BobSkillFailure>',
+        description: 'Start the repair a registered check offers, such as opening a sign-in window.',
+        parameters: [{ name: 'id', description: 'the skill id.' }, { name: 'checkId', description: 'the check id.' }],
+        returns: 'once the repair returns, or `unknown` for a check without a repair.',
         throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id.'],
       },
       {
@@ -911,18 +1030,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner.'],
       },
       {
-        signature: '@Remote async submit(input: BobSkillSubmissionInput, signal: AbortSignal): Promise<BobSkillSubmitted | BobSkillFailure>',
-        description: 'Submit a skill the user owns to the site\'s catalog for review: its files zipped, with what the user says about it.',
-        parameters: [{ name: 'input', description: 'the skill\'s directory name, title, summary, category and tags.' }, { name: 'signal', description: 'Client cancellation.' }],
-        returns: 'the submission, or why it was not made.',
-        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for malformed input.'],
-      },
-      {
-        signature: '@Remote async submissions(signal: AbortSignal): Promise<BobSkillSubmissions | BobSkillFailure>',
-        description: 'List the user\'s submissions, newest first.',
-        parameters: [{ name: 'signal', description: 'Client cancellation.' }],
-        returns: 'them, or why they could not be read.',
-        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner.'],
+        signature: '@Remote async exportSkill(id: string): Promise<BobSkillExported | BobSkillFailure>',
+        description: 'Write a skill the user owns as `<exportDir>/<id>.zip`, checked against the package limits, to propose it to the library in a pull request.',
+        parameters: [{ name: 'id', description: 'the skill\'s directory name.' }],
+        returns: 'the zip\'s path and the page that explains the pull request, or why nothing was written.',
+        throws: ['{RemoteError} `bobSkills/owner-only` for a caller that is not the owner, `bobSkills/invalid` for a malformed id.'],
       },
     ],
   },
@@ -4994,6 +5106,42 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'siteBrowser',
+    summary: 'Reads websites with the user\'s own signed-in browser sessions in Bob Work desktop.',
+    description: 'Reads websites with the user\'s own signed-in browser sessions in Bob Work desktop. Each profile is an isolated persistent browser session that only this service\'s windows use. A plugin that reads pages behind a sign-in calls SiteBrowser.show so the user signs in, or passes a verification, in a visible window, then calls SiteBrowser.load or SiteBrowser.capture, which run in a hidden window with the same session. The service never fills in sign-in forms or verifications.\n\nBob Work desktop\'s Host provides it as `ctx.siteBrowser` with its `desktop-site-browser` plugin, and the desktop main process runs every request. Other applications do not provide it, so a plugin that can run elsewhere injects it as optional. A request the provider refuses, or a page that fails, rejects with an `Error` whose message says why.',
+    methods: [
+      {
+        signature: 'load(request: SiteLoadRequest, signal?: AbortSignal): Promise<SitePage>',
+        description: 'Load a page in the profile\'s hidden window and read the rendered document. A profile\'s loads and captures run one at a time; other profiles run theirs at the same time. The hidden window loads no images, media, or fonts, plays no sound, and closes after an idle period the provider sets, five minutes in Bob Work desktop.',
+        parameters: [{ name: 'request', description: 'the page, its allowed hosts, and the deadline.' }, { name: 'signal', description: 'stops waiting for the result; the provider still ends the load by its deadline.' }],
+        returns: 'the page; rejects when the page fails to load or does not load before the deadline.',
+      },
+      {
+        signature: 'capture(request: SiteCaptureRequest, signal?: AbortSignal): Promise<SiteCapture>',
+        description: 'Load a page in the profile\'s hidden window, as SiteBrowser.load does, and record the bodies of matching network responses until `maxResponses` are recorded or the deadline passes. A page that is still loading at the deadline is read as it is.',
+        parameters: [{ name: 'request', description: 'the page, its allowed hosts, the response patterns, the limits, and the deadline.' }, { name: 'signal', description: 'stops waiting for the result; the provider still ends the capture by its deadline.' }],
+        returns: 'the page and the recorded responses; rejects when the page fails to load.',
+      },
+      {
+        signature: 'cookies(request: SiteCookiesRequest): Promise<SiteCookie[]>',
+        description: 'List the cookies the profile would send to an address, without their values; for example, to tell whether the user is signed in.',
+        parameters: [{ name: 'request', description: 'the profile and the address.' }],
+        returns: 'the cookies\' metadata.',
+      },
+      {
+        signature: 'show(request: SitePageTarget): Promise<SiteWindowClosed>',
+        description: 'Open the page in a visible window of the profile, so the user can sign in or pass a verification. A profile has at most one visible window: while it is open, another call focuses it and settles when it closes. The request has no deadline.',
+        parameters: [{ name: 'request', description: 'the page and the hosts the window may navigate to.' }],
+        returns: '`{ closed: true }` once the user closes the window or the application quits.',
+      },
+      {
+        signature: 'clear(request: SiteClearRequest): Promise<void>',
+        description: 'Sign the profile out of every site: after the profile\'s queued loads and captures finish, close its hidden window and delete its cookies, storage, and cache. An open visible window stays open.',
+        parameters: [{ name: 'request', description: 'the profile.' }],
+      },
+    ],
+  },
+  {
     key: 'skills',
     summary: 'Layered registry of skill providers, the host+per-scope shape the tools registry established.',
     description: 'Layered registry of skill providers, the host+per-scope shape the tools registry established. A registration files into the layer of its calling context\'s scope (scopeOf): host rows and repository plugins land in the global layer, while a plugin mounted by an agent preset\'s standing composition lands in that preset\'s layer. A read merges the global layer with the viewing scope\'s chain — the nearest layer\'s entry wins a duplicate name outright, and the rank order decides duplicates only within one layer. It exposes sorted invocation-neutral summaries and loads full skill bodies on demand.',
@@ -7950,12 +8098,40 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BobSkillCatalog {\n    readonly status: \'listed\';\n    readonly skills: readonly BobSkillEntry[];\n    readonly online: BobSkillOnline;\n}',
   },
   {
+    name: 'BobSkillCheck',
+    declaration: 'export interface BobSkillCheck {\n    readonly skill: string;\n    readonly id: string;\n    readonly title: string;\n    run(signal: AbortSignal): Promise<BobSkillCheckResult>;\n    readonly repair?: {\n        readonly label: string;\n        run(): Promise<void>;\n    };\n}',
+  },
+  {
+    name: 'BobSkillCheckResult',
+    declaration: 'export interface BobSkillCheckResult {\n    readonly status: \'ok\' | \'warn\' | \'fail\';\n    readonly detail?: string;\n}',
+  },
+  {
+    name: 'BobSkillCheckRow',
+    declaration: 'export interface BobSkillCheckRow extends BobSkillCheckResult {\n    readonly id: string;\n    readonly component?: BobSkillComponent;\n    readonly title?: string;\n    readonly repair?: string;\n}',
+  },
+  {
+    name: 'BobSkillChecks',
+    declaration: 'export interface BobSkillChecks {\n    readonly status: \'checked\';\n    readonly id: string;\n    readonly rows: readonly BobSkillCheckRow[];\n}',
+  },
+  {
+    name: 'BobSkillComponent',
+    declaration: 'export interface BobSkillComponent {\n    readonly kind: BobSkillComponentKind;\n    readonly name: string;\n}',
+  },
+  {
+    name: 'BobSkillComponentKind',
+    declaration: 'export type BobSkillComponentKind = \'official-bundle\' | \'plugin-tgz\' | \'helper-zip\' | \'model\' | \'enable-bundle\';',
+  },
+  {
     name: 'BobSkillEntry',
-    declaration: 'export interface BobSkillEntry {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly category: string;\n    readonly tags: readonly string[];\n    readonly version: string;\n    readonly source: BobSkillSource;\n    readonly state: BobSkillState;\n    readonly installedVersion?: string;\n}',
+    declaration: 'export interface BobSkillEntry {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly category: string;\n    readonly tags: readonly string[];\n    readonly version: string;\n    readonly source: BobSkillSource;\n    readonly state: BobSkillState;\n    readonly installedVersion?: string;\n    readonly components: readonly BobSkillComponent[];\n    readonly unsupported?: {\n        readonly platforms?: readonly string[];\n        readonly minAppVersion?: string;\n    };\n}',
+  },
+  {
+    name: 'BobSkillExported',
+    declaration: 'export interface BobSkillExported {\n    readonly status: \'exported\';\n    readonly path: string;\n    readonly contributeUrl: string;\n}',
   },
   {
     name: 'BobSkillFailure',
-    declaration: 'export type BobSkillFailure = {\n    readonly status: \'signed-out\' | \'unavailable\' | \'unknown\' | \'conflict\' | \'modified\' | \'current\' | \'not-installed\' | \'too-large\';\n} | {\n    readonly status: \'refused\' | \'unverified\' | \'invalid\';\n    readonly message: string;\n};',
+    declaration: 'export type BobSkillFailure = {\n    readonly status: \'unknown\' | \'unsupported\' | \'conflict\' | \'modified\' | \'current\' | \'not-installed\' | \'too-large\';\n} | {\n    readonly status: \'unavailable\' | \'unverified\' | \'failed\' | \'invalid\';\n    readonly message: string;\n};',
   },
   {
     name: 'BobSkillFile',
@@ -7966,12 +8142,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface BobSkillInstalled {\n    readonly status: \'installed\';\n    readonly entry: BobSkillEntry;\n}',
   },
   {
+    name: 'BobSkillInstallProgress',
+    declaration: 'export interface BobSkillInstallProgress {\n    readonly steps: readonly BobSkillInstallStep[];\n    readonly result?: BobSkillInstalled | BobSkillFailure;\n}',
+  },
+  {
+    name: 'BobSkillInstallStep',
+    declaration: 'export interface BobSkillInstallStep {\n    readonly kind: BobSkillComponentKind | \'files\';\n    readonly name: string;\n    readonly state: \'pending\' | \'running\' | \'done\' | \'skipped\' | \'failed\';\n    readonly received?: number;\n    readonly total?: number;\n    readonly message?: string;\n}',
+  },
+  {
     name: 'BobSkillOnline',
-    declaration: 'export type BobSkillOnline = {\n    readonly status: \'listed\';\n    readonly issuedAt: number;\n} | {\n    readonly status: \'signed-out\' | \'unavailable\';\n} | {\n    readonly status: \'missing\';\n} | {\n    readonly status: \'no-key\';\n} | {\n    readonly status: \'refused\' | \'unverified\';\n    readonly message: string;\n};',
+    declaration: 'export type BobSkillOnline = {\n    readonly status: \'listed\';\n    readonly issuedAt: number;\n} | {\n    readonly status: \'no-source\' | \'no-key\';\n} | {\n    readonly status: \'unavailable\' | \'unverified\';\n    readonly message: string;\n};',
   },
   {
     name: 'BobSkillPreview',
-    declaration: 'export interface BobSkillPreview {\n    readonly status: \'previewed\';\n    readonly id: string;\n    readonly version: string;\n    readonly files: readonly BobSkillFile[];\n    readonly scripts: boolean;\n}',
+    declaration: 'export interface BobSkillPreview {\n    readonly status: \'previewed\';\n    readonly id: string;\n    readonly version: string;\n    readonly files: readonly BobSkillFile[];\n    readonly scripts: boolean;\n    readonly components: readonly BobSkillComponent[];\n}',
   },
   {
     name: 'BobSkillRead',
@@ -7979,7 +8163,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BobSkillRemoved',
-    declaration: 'export interface BobSkillRemoved {\n    readonly status: \'removed\';\n    readonly backup: string;\n}',
+    declaration: 'export interface BobSkillRemoved {\n    readonly status: \'removed\';\n    readonly backup: string;\n    readonly problems?: readonly string[];\n}',
   },
   {
     name: 'BobSkillRequest',
@@ -7992,26 +8176,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BobSkillState',
     declaration: 'export type BobSkillState = \'not-installed\' | \'installed\' | \'outdated\' | \'modified\' | \'conflict\';',
-  },
-  {
-    name: 'BobSkillSubmission',
-    declaration: 'export interface BobSkillSubmission {\n    readonly id: number;\n    readonly title: string;\n    readonly skillId: string;\n    readonly version: string;\n    readonly status: BobSkillSubmissionStatus;\n    readonly rejectReason?: string;\n    readonly createdAt: number;\n    readonly reviewedAt?: number;\n}',
-  },
-  {
-    name: 'BobSkillSubmissionInput',
-    declaration: 'export interface BobSkillSubmissionInput {\n    readonly id: string;\n    readonly title: string;\n    readonly summary: string;\n    readonly category: string;\n    readonly tags: readonly string[];\n}',
-  },
-  {
-    name: 'BobSkillSubmissions',
-    declaration: 'export interface BobSkillSubmissions {\n    readonly status: \'listed\';\n    readonly submissions: readonly BobSkillSubmission[];\n}',
-  },
-  {
-    name: 'BobSkillSubmissionStatus',
-    declaration: 'export type BobSkillSubmissionStatus = \'pending\' | \'approved\' | \'rejected\';',
-  },
-  {
-    name: 'BobSkillSubmitted',
-    declaration: 'export interface BobSkillSubmitted {\n    readonly status: \'submitted\';\n    readonly submission: BobSkillSubmission;\n}',
   },
   {
     name: 'BobSpendingLimits',
@@ -8876,6 +9040,78 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DomainTableSpec',
     declaration: 'export interface DomainTableSpec<K extends string = string, V = unknown> {\n    readonly valueSchema: ZodType<V>;\n    readonly __key?: K;\n}',
+  },
+  {
+    name: 'DouyinAnalysis',
+    declaration: 'export interface DouyinAnalysis {\n    readonly summary: string;\n    readonly hook: {\n        readonly text: string;\n        readonly score: number;\n    };\n    readonly structure: readonly DouyinStructurePart[];\n    readonly quotes: readonly string[];\n    readonly emotion: string;\n    readonly audience: string;\n    readonly topics: readonly string[];\n    readonly tags: readonly string[];\n    readonly model: string;\n    readonly createdAt: number;\n}',
+  },
+  {
+    name: 'DouyinChoices',
+    declaration: 'export interface DouyinChoices {\n    readonly intervals: readonly number[];\n    readonly defaultIntervalHours: number;\n    readonly defaultMaxPerCheck: number;\n    readonly maxPerCheckLimit: number;\n    readonly reveal: boolean;\n}',
+  },
+  {
+    name: 'DouyinCreator',
+    declaration: 'export interface DouyinCreator {\n    readonly id: string;\n    readonly url: string;\n    readonly secUid: string;\n    readonly nickname?: string;\n    readonly avatar?: string;\n    readonly intervalHours: number;\n    readonly maxPerCheck: number;\n    readonly enabled: boolean;\n    readonly state: DouyinCreatorState;\n    readonly message?: string;\n    readonly lastCheckAt?: number;\n    readonly nextCheckAt?: number;\n    readonly lastNewAt?: number;\n    readonly works: number;\n}',
+  },
+  {
+    name: 'DouyinCreatorPatch',
+    declaration: 'export interface DouyinCreatorPatch {\n    readonly intervalHours?: number;\n    readonly maxPerCheck?: number;\n    readonly enabled?: boolean;\n}',
+  },
+  {
+    name: 'DouyinCreatorState',
+    declaration: 'export type DouyinCreatorState = \'ok\' | \'login-required\' | \'verify-required\' | \'error\';',
+  },
+  {
+    name: 'DouyinFailure',
+    declaration: 'export type DouyinFailure = {\n    readonly status: \'not-found\' | \'unavailable\' | \'exists\';\n} | {\n    readonly status: \'invalid\';\n    readonly message: string;\n};',
+  },
+  {
+    name: 'DouyinJob',
+    declaration: 'export interface DouyinJob {\n    readonly awemeId: string;\n    readonly title: string;\n    readonly status: DouyinWorkStatus;\n    readonly attempts: number;\n    readonly runAt: number;\n    readonly error?: string;\n}',
+  },
+  {
+    name: 'DouyinLogin',
+    declaration: 'export type DouyinLogin = {\n    readonly status: \'signed-in\';\n    readonly expiresAt?: number;\n} | {\n    readonly status: \'signed-out\';\n} | {\n    readonly status: \'unavailable\';\n};',
+  },
+  {
+    name: 'DouyinOverview',
+    declaration: 'export interface DouyinOverview {\n    readonly revision: number;\n    readonly login: DouyinLogin;\n    readonly creators: readonly DouyinCreator[];\n    readonly jobs: readonly DouyinJob[];\n    readonly media: {\n        readonly bytes: number;\n        readonly maxBytes: number;\n    };\n    readonly choices: DouyinChoices;\n}',
+  },
+  {
+    name: 'DouyinSegment',
+    declaration: 'export interface DouyinSegment {\n    readonly startMs: number;\n    readonly endMs: number;\n    readonly text: string;\n}',
+  },
+  {
+    name: 'DouyinSource',
+    declaration: 'export type DouyinSource = \'monitor\' | \'link\';',
+  },
+  {
+    name: 'DouyinStats',
+    declaration: 'export interface DouyinStats {\n    readonly digg?: number;\n    readonly comment?: number;\n    readonly share?: number;\n    readonly collect?: number;\n    readonly play?: number;\n}',
+  },
+  {
+    name: 'DouyinStructurePart',
+    declaration: 'export interface DouyinStructurePart {\n    readonly atMs?: number;\n    readonly part: string;\n    readonly text: string;\n}',
+  },
+  {
+    name: 'DouyinWorkDetail',
+    declaration: 'export interface DouyinWorkDetail extends DouyinWorkRow {\n    readonly shareText?: string;\n    readonly shareUrl?: string;\n    readonly canonicalUrl: string;\n    readonly stats: DouyinStats;\n    readonly mediaUrl?: string;\n    readonly videoPath?: string;\n    readonly transcript?: string;\n    readonly segments: readonly DouyinSegment[];\n    readonly analysis?: DouyinAnalysis;\n}',
+  },
+  {
+    name: 'DouyinWorkPage',
+    declaration: 'export interface DouyinWorkPage {\n    readonly status: \'listed\';\n    readonly total: number;\n    readonly works: readonly DouyinWorkRow[];\n}',
+  },
+  {
+    name: 'DouyinWorkQuery',
+    declaration: 'export interface DouyinWorkQuery {\n    readonly text?: string;\n    readonly creatorId?: string;\n    readonly status?: DouyinWorkStatus;\n    readonly limit: number;\n    readonly offset: number;\n}',
+  },
+  {
+    name: 'DouyinWorkRow',
+    declaration: 'export interface DouyinWorkRow {\n    readonly awemeId: string;\n    readonly source: DouyinSource;\n    readonly creatorId?: string;\n    readonly kind: \'video\' | \'images\';\n    readonly title: string;\n    readonly author: string;\n    readonly createTime?: number;\n    readonly durationMs?: number;\n    readonly cover?: string;\n    readonly hashtags: readonly string[];\n    readonly status: DouyinWorkStatus;\n    readonly error?: string;\n    readonly summary?: string;\n    readonly addedAt: number;\n    readonly updatedAt: number;\n}',
+  },
+  {
+    name: 'DouyinWorkStatus',
+    declaration: 'export type DouyinWorkStatus = \'queued\' | \'downloading\' | \'transcribing\' | \'analyzing\' | \'done\' | \'failed\';',
   },
   {
     name: 'DraftRow',
@@ -12432,6 +12668,46 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SignInErrorCode',
     declaration: 'export type SignInErrorCode = \'no-response\' | \'network\' | \'protocol\' | \'expired\' | \'storage\';',
+  },
+  {
+    name: 'SiteCapture',
+    declaration: 'export interface SiteCapture extends SitePage {\n    readonly responses: readonly SiteCapturedResponse[];\n}',
+  },
+  {
+    name: 'SiteCapturedResponse',
+    declaration: 'export interface SiteCapturedResponse {\n    readonly url: string;\n    readonly status: number;\n    readonly mimeType: string;\n    readonly body: string;\n    readonly truncated: boolean;\n}',
+  },
+  {
+    name: 'SiteCaptureRequest',
+    declaration: 'export interface SiteCaptureRequest extends SitePageTarget {\n    readonly patterns: readonly string[];\n    readonly timeoutMs: number;\n    readonly scrolls?: number;\n    readonly maxResponses: number;\n    readonly maxBodyBytes: number;\n}',
+  },
+  {
+    name: 'SiteClearRequest',
+    declaration: 'export interface SiteClearRequest {\n    readonly profile: string;\n}',
+  },
+  {
+    name: 'SiteCookie',
+    declaration: 'export interface SiteCookie {\n    readonly name: string;\n    readonly domain: string;\n    readonly expirationDate?: number;\n    readonly httpOnly: boolean;\n    readonly secure: boolean;\n}',
+  },
+  {
+    name: 'SiteCookiesRequest',
+    declaration: 'export interface SiteCookiesRequest {\n    readonly profile: string;\n    readonly url: string;\n}',
+  },
+  {
+    name: 'SiteLoadRequest',
+    declaration: 'export interface SiteLoadRequest extends SitePageTarget {\n    readonly readySelector?: string;\n    readonly timeoutMs: number;\n    readonly scrolls?: number;\n}',
+  },
+  {
+    name: 'SitePage',
+    declaration: 'export interface SitePage {\n    readonly url: string;\n    readonly html: string;\n}',
+  },
+  {
+    name: 'SitePageTarget',
+    declaration: 'export interface SitePageTarget {\n    readonly profile: string;\n    readonly url: string;\n    readonly allowedHosts: readonly string[];\n}',
+  },
+  {
+    name: 'SiteWindowClosed',
+    declaration: 'export interface SiteWindowClosed {\n    readonly closed: true;\n}',
   },
   {
     name: 'SkillCandidate',

@@ -64,4 +64,60 @@ register(name: BrowserUseProviderName): () => Promise<void>
 ```
 
 Source: [`packages/browser-use/browser-use/src/index.ts`](../../packages/browser-use/browser-use/src/index.ts)
+
+<a id="ctxsitebrowser--sitebrowser"></a>
+
+### `ctx.siteBrowser` — `SiteBrowser`
+
+Reads websites with the user's own signed-in browser sessions in Bob Work desktop. Each profile is an isolated persistent browser session that only this service's windows use. A plugin that reads pages behind a sign-in calls SiteBrowser.show so the user signs in, or passes a verification, in a visible window, then calls SiteBrowser.load or SiteBrowser.capture, which run in a hidden window with the same session. The service never fills in sign-in forms or verifications.
+
+Bob Work desktop's Host provides it as `ctx.siteBrowser` with its `desktop-site-browser` plugin, and the desktop main process runs every request. Other applications do not provide it, so a plugin that can run elsewhere injects it as optional. A request the provider refuses, or a page that fails, rejects with an `Error` whose message says why.
+
+```ts cordis-catalog
+/**
+ * Load a page in the profile's hidden window and read the rendered document. A profile's loads and captures run one
+ * at a time; other profiles run theirs at the same time. The hidden window loads no images, media, or fonts, plays
+ * no sound, and closes after an idle period the provider sets, five minutes in Bob Work desktop.
+ * @param request - the page, its allowed hosts, and the deadline.
+ * @param signal - stops waiting for the result; the provider still ends the load by its deadline.
+ * @returns the page; rejects when the page fails to load or does not load before the deadline.
+ */
+load(request: SiteLoadRequest, signal?: AbortSignal): Promise<SitePage>
+
+/**
+ * Load a page in the profile's hidden window, as {@link SiteBrowser.load} does, and record the bodies of matching
+ * network responses until `maxResponses` are recorded or the deadline passes. A page that is still loading at the
+ * deadline is read as it is.
+ * @param request - the page, its allowed hosts, the response patterns, the limits, and the deadline.
+ * @param signal - stops waiting for the result; the provider still ends the capture by its deadline.
+ * @returns the page and the recorded responses; rejects when the page fails to load.
+ */
+capture(request: SiteCaptureRequest, signal?: AbortSignal): Promise<SiteCapture>
+
+/**
+ * List the cookies the profile would send to an address, without their values; for example, to tell whether the user
+ * is signed in.
+ * @param request - the profile and the address.
+ * @returns the cookies' metadata.
+ */
+cookies(request: SiteCookiesRequest): Promise<SiteCookie[]>
+
+/**
+ * Open the page in a visible window of the profile, so the user can sign in or pass a verification. A profile has at
+ * most one visible window: while it is open, another call focuses it and settles when it closes. The request has no
+ * deadline.
+ * @param request - the page and the hosts the window may navigate to.
+ * @returns `{ closed: true }` once the user closes the window or the application quits.
+ */
+show(request: SitePageTarget): Promise<SiteWindowClosed>
+
+/**
+ * Sign the profile out of every site: after the profile's queued loads and captures finish, close its hidden window
+ * and delete its cookies, storage, and cache. An open visible window stays open.
+ * @param request - the profile.
+ */
+clear(request: SiteClearRequest): Promise<void>
+```
+
+Source: [`packages/browser-use/site-browser/src/types.ts`](../../packages/browser-use/site-browser/src/types.ts)
 <!-- END GENERATED cordis-surface -->

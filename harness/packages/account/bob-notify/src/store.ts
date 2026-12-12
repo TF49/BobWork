@@ -42,7 +42,10 @@ export class NotifySecretStore {
    */
   constructor(private readonly credentials: CredentialProvider, private readonly warn: (message: string) => void) {}
 
-  /** @returns the saved settings; none when the record is absent or unreadable. */
+  /**
+   * Read the saved notification settings.
+   * @returns the saved settings; none when the record is absent or unreadable.
+   */
   async read(): Promise<NotifySecrets> {
     const record = await this.credentials.readRecord(NOTIFY_CREDENTIAL_KEY)
     return this.settingsOf(record)

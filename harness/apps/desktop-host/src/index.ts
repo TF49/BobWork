@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/dsh-deepseek-account'
 import { localDragResource } from './file-drag.ts'
 import * as sharedTexture from './shared-texture.ts'
 import * as webSearch from './web-search.ts'
+import * as siteBrowser from './site-browser.ts'
 import * as desktopShell from './desktop-shell.ts'
 
 import { installDesktopUpdateTaskControl } from './update-tasks.ts'
@@ -169,6 +170,7 @@ async function main(): Promise<void> {
   if (receiverPath !== undefined) ctx.provide('desktopFrameReceiver', { path: receiverPath })
   await ctx.plugin(sharedTexture)
   await ctx.plugin(webSearch)
+  await ctx.plugin(siteBrowser)
   await ctx.plugin(desktopShell)
   installPlatformSessionPublisher(ctx, (session) => {
     if (process.connected) process.send?.({ type: 'platform-session', session })

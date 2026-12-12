@@ -19,6 +19,7 @@
 
 | 工具包 | 模型可见名称 | 依赖 | 写入／影响 | 随产品发布的别名 | 部署说明 |
 | --- | --- | --- | --- | --- | --- |
+| `@deepseek-ai/dsh-bob-douyin` | `douyin_analyze`、`douyin_fetch`、`douyin_get`、`douyin_monitor_add`、`douyin_monitor_list`、`douyin_search` | `ctx.tools`、`ctx.llm`、`ctx.speechToText (transcripts)`、`ctx.siteBrowser (monitoring)` | `tool/call`、`works, transcripts, and analyses in the Douyin library under the configured root`、`tool/result` | - | 随 Bob Work 技能库中的抖音内容监控或抖音视频获取技能安装。每次 `douyin_monitor_add`，以及每次读取博主主页的 `douyin_fetch`，都需要用户批准；分析在 Session 之外进行，Session 只收到工具结果。 |
 | `@deepseek-ai/dsh-bob-image` | `generate_images` | `ctx.workingDirectory`、`ctx.tools`、`ctx.fs`、`ctx.skills`、`ctx.bobAccount` | `tool/call`、`image files under the working directory`、`tool/result` | - | 向每个 Agent 声明。带 references 的项作为对这些图片的修改发送；内置的 `image-generation` 技能提供规划方法，不启用任何工具。 |
 | `@deepseek-ai/dsh-bob-memory` | `memory_forget`、`memory_save`、`memory_search` | `ctx.tools`、`ctx.workingDirectory`、`ctx.sessionProjections`、`ctx.agents`、`ctx.llm` | `tool/call`、`memory files under the configured root`、`tool/result` | - | 向每个 Agent 声明。记忆属于 Session 的工作目录；记忆索引会加入普通 Session 和侧边对话，不加入子 Agent。 |
 | `@deepseek-ai/dsh-im` | `im_history`, `im_members`, `im_read`, `im_read_file`, `im_read_image`, `im_reply`, `im_send`, `im_send_file` | `ctx.tools`, `ctx.im`, `ctx.systemPrompt`, `ctx.fs + ctx.workingDirectory (im_send_file)` | `tool/call`, `IM send receipts for publication`, `tool/result` | - | 读取调用方可使用的聊天中的消息、历史页与媒体，显式发布 markdown 消息、回复或文件，并读取消息中的一张图片或一个文件。`tools.readOnly` 只注册读取工具。除非会话以流式方式回复，否则助手输出保持私有；结果不确定的发送绝不会自动重试。 |
@@ -59,6 +60,143 @@
 | `@deepseek-ai/dsh-tool-workflow` | `workflow` | `ctx.tools`、`ctx.workflowEngine`、`ctx.systemPrompt`、`a calling Agent (exec.agent parents the script children)` | `tool/call`、`tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
 | `@deepseek-ai/dsh-tool-web` | `web_fetch`、`web_search` | `ctx.tools`、`ctx.web`、`ctx.systemPrompt`、`ctx.agents` | `tool/call`、`tool/result` | - | web_search 和 web_fetch 将提供方选择置于 ctx.web 之后，使模型可见 schema 在更换后端时保持稳定。 |
+
+<a id="deepseek-aidsh-bob-douyin"></a>
+
+## `@deepseek-ai/dsh-bob-douyin`
+
+### `douyin_analyze`
+
+Download a Douyin (抖音) video from a share link, transcribe its speech, and analyze it: summary, opening hook, structure, quotes, audience, and topics worth reusing. The work is saved in the Douyin library. Takes from seconds to a few minutes.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "share": {
+      "type": "string",
+      "description": "The share text or link as the user pasted it, such as a v.douyin.com link."
+    }
+  },
+  "required": [
+    "share"
+  ]
+}
+```
+
+Source: [`packages/account/bob-douyin/src/tools.ts`](../packages/account/bob-douyin/src/tools.ts)
+
+### `douyin_fetch`
+
+Get the content of Douyin (抖音) works without analyzing them: download each video, transcribe its speech, and save the caption, author, counts, transcript, and video file in the Douyin library. Give `share` for one work, or `creator` for the newest works on a creator's page; reading a creator's page uses the user's own Douyin sign-in in Bob Work desktop, and the user approves it. Takes from seconds to several minutes.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "share": {
+      "type": "string",
+      "description": "One work's share text or link as the user pasted it, such as a v.douyin.com link."
+    },
+    "creator": {
+      "type": "string",
+      "description": "A creator's page, such as https://www.douyin.com/user/<id>, or its share link."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "With creator: how many of the newest works to fetch, 1 to 30; default 5."
+    }
+  }
+}
+```
+
+Source: [`packages/account/bob-douyin/src/tools.ts`](../packages/account/bob-douyin/src/tools.ts)
+
+### `douyin_get`
+
+Read one work of the Douyin library: its link, transcript, and analysis.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "The work id that douyin_search lists."
+    }
+  },
+  "required": [
+    "id"
+  ]
+}
+```
+
+Source: [`packages/account/bob-douyin/src/tools.ts`](../packages/account/bob-douyin/src/tools.ts)
+
+### `douyin_monitor_add`
+
+Monitor a Douyin creator: Bob Work opens their page on a schedule with the user's own Douyin sign-in, and downloads, transcribes, and analyzes their new works. The user approves each addition.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "url": {
+      "type": "string",
+      "description": "The creator's page, such as https://www.douyin.com/user/<id>."
+    },
+    "interval_hours": {
+      "type": "integer",
+      "description": "Hours between checks: 1, 3, 6, 12, 24; default 6."
+    }
+  },
+  "required": [
+    "url"
+  ]
+}
+```
+
+Source: [`packages/account/bob-douyin/src/tools.ts`](../packages/account/bob-douyin/src/tools.ts)
+
+### `douyin_monitor_list`
+
+List the Douyin creators whose new works Bob Work checks for on a schedule, with their state and next check.
+
+```json
+{
+  "type": "object",
+  "properties": {}
+}
+```
+
+Source: [`packages/account/bob-douyin/src/tools.ts`](../packages/account/bob-douyin/src/tools.ts)
+
+### `douyin_search`
+
+Search the Douyin library: captions, authors, transcripts, and analyses of the works analyzed or found by monitoring. An empty query lists the newest works.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "Words to look for, in any language."
+    },
+    "limit": {
+      "type": "integer",
+      "description": "Most works to return, 1 to 20; default 10."
+    }
+  },
+  "required": [
+    "query"
+  ]
+}
+```
+
+Source: [`packages/account/bob-douyin/src/tools.ts`](../packages/account/bob-douyin/src/tools.ts)
+
+随 Bob Work 技能库中的抖音内容监控或抖音视频获取技能安装。每次 `douyin_monitor_add`，以及每次读取博主主页的 `douyin_fetch`，都需要用户批准；分析在 Session 之外进行，Session 只收到工具结果。
 
 <a id="deepseek-aidsh-bob-image"></a>
 

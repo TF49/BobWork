@@ -30,7 +30,8 @@
     "@deepseek-ai/dsh-deepseek-account": "workspace:*",
     "@deepseek-ai/dsh-workspace": "workspace:*",
     "@deepseek-ai/dsh-plugin-manager": "workspace:*",
-    "@deepseek-ai/dsh-shared-texture": "workspace:*"
+    "@deepseek-ai/dsh-shared-texture": "workspace:*",
+    "@deepseek-ai/dsh-site-browser": "workspace:*"
   },
   "devDependencies": {
     "ws": "^8.21.3",

@@ -155,7 +155,11 @@ export class RecordSet {
 /** A snapshot side larger than the byte cap. */
 const OVERSIZED = Symbol('oversized')
 
-/** The runner a snapshot side is read with; a snapshot exists only where git did, so its absence is a fault. */
+/**
+ * The runner a snapshot side is read with; a snapshot exists only where git did, so its absence is a fault.
+ * @param env - the read environment's git runner, or `null` when git is unavailable.
+ * @returns the git runner.
+ */
 export async function requireGit(env: Pick<ReadEnvironment, 'git'>): Promise<GitRunner> {
   const git = await env.git
   if (git === null) throw new Error('workspace-changes: git is unavailable to read a snapshot')

@@ -44,6 +44,7 @@ kind: "package-group"
 | [`native-command/`](native-command/README.zh.md) | 直接运行宿主原生命令，绝不拼 shell 字符串 |
 | [`ripgrep/`](ripgrep/README.zh.md) | 解析打包的 ripgrep 二进制，通过调用方的子进程服务启动它，并流式读取输出记录 |
 | [`workspace-path/`](workspace-path/README.zh.md) | 提供浏览器安全的 Workspace 路径与显示辅助函数 |
+| [`fts-text/`](fts-text/README.zh.md) | 中文及其他文字在 SQLite FTS5 中的索引文本、查询文本与排名融合 |
 | [`text-search/`](text-search/README.zh.md) | 过滤内存搜索列表并排序：名称按模糊匹配，较长文本按子串匹配，覆盖值所带的每种语言 |
 | [`code-language/`](code-language/README.zh.md) | 把文件名后缀映射为 Code 预览、diff 审阅与 read 卡片所渲染的语法高亮语言 |
 | [`output-retention/`](output-retention/README.zh.md) | 限制面向模型的输出并报告精确的省略元数据 |

@@ -104,6 +104,7 @@
     "tencentcloud-sdk-nodejs-teo": "4.1.330",
     "@deepseek-ai/dsh-desktop-publisher": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
-    "@deepseek-ai/dsh-web-search-local": "workspace:*"
+    "@deepseek-ai/dsh-web-search-local": "workspace:*",
+    "@deepseek-ai/dsh-site-browser": "workspace:*"
   }
 }

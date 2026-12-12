@@ -2,6 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-bob-skills/remote'
+import type { BobSkillInstallProgress } from '../types.ts'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -40,11 +41,24 @@ function pageOf(remote: Context['remote']['bobSkills']): SkillsPageInjected {
   return {
     catalog: refresh => settle(remote.catalog({ refresh })),
     preview: (id, version) => settle(remote.preview(id, version)),
-    install: (id, version) => settle(remote.installSkill(id, version)),
+    install: async (id, version, progress) => {
+      let last: BobSkillInstallProgress | undefined
+      try {
+        for await (const update of remote.installSkill(id, version)) {
+          last = update
+          progress(update.steps)
+        }
+      } catch (_failed) {
+        // The connection ended or the Host refused the call; the page reports it like any failed call.
+        return { status: 'error' }
+      }
+      return last?.result ?? { status: 'error' }
+    },
     remove: id => settle(remote.removeSkill(id)),
+    check: id => settle(remote.checkSkill(id)),
+    repair: (id, checkId) => settle(remote.repairCheck(id, checkId)),
     userSkills: () => settle(remote.userSkills()),
-    submit: input => settle(remote.submit(input)),
-    submissions: () => settle(remote.submissions()),
+    exportSkill: id => settle(remote.exportSkill(id)),
   }
 }
 

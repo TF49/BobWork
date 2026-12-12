@@ -1,0 +1,28 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/client",
+    "src/css-modules.d.ts"
+  ],
+  "references": [
+    { "path": "../../../vendor/cordis" },
+    { "path": "../../../vendor/schemastery" },
+    { "path": "../../account/bob-notify/tsconfig.host.json" },
+    { "path": "../../account/bob-skills/tsconfig.host.json" },
+    { "path": "../../browser-use/site-browser" },
+    { "path": "../../core/agent-default-model" },
+    { "path": "../../core/tools" },
+    { "path": "../../experimental/speech-to-text" },
+    { "path": "../../llm/llm" },
+    { "path": "../../typert/protocol" },
+    { "path": "../../util/fts-text" }
+  ]
+}

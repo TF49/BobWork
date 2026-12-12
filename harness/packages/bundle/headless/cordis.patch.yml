@@ -61,7 +61,7 @@
 - id: bob-usage
   disabled: true
 
-# The skills plugin reads the account plugin disabled above.
+# A headless run has no skills page and installs nothing from the skill library.
 - id: bob-skills
   disabled: true
 

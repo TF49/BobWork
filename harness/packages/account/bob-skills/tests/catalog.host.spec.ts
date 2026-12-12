@@ -1,11 +1,11 @@
-/** The site's signed catalog: version order, configured keys, and verification of signature and manifest. */
+/** The library's signed catalog: version order, configured keys, platforms, and verification of signature and manifest. */
 import { describe, expect, it } from 'vitest'
-import { compareVersions, isVersion, keyIdOf, publicKeys, verifyCatalog } from '../src/catalog.ts'
+import { compareVersions, currentPlatform, isVersion, keyIdOf, onPlatform, publicKeys, verifyCatalog } from '../src/catalog.ts'
 import { signedCatalog, signingKey } from './fixtures/skill-fixtures.ts'
 
 const ENTRY = {
   id: 'ppt-outline', title: 'PPT 大纲', summary: 's', category: '办公', tags: ['PPT'], version: '1.0.0',
-  sha256: 'a'.repeat(64), size: 10, url: '/api/skills/packages/ppt-outline/1.0.0',
+  sha256: 'a'.repeat(64), size: 10, url: 'https://raw.githubusercontent.com/o/r/main/skills-library/packages/ppt-outline-1.0.0.zip',
 }
 
 describe('versions', () => {
@@ -46,6 +46,15 @@ describe('keys', () => {
   })
 })
 
+describe('platforms', () => {
+  it('names the running platform as the catalog does, and admits it where a list names it or there is no list', () => {
+    expect(currentPlatform()).toBe(`${process.platform}-${process.arch}`)
+    expect(onPlatform(undefined, 'darwin-arm64')).toBe(true)
+    expect(onPlatform(['darwin-arm64', 'win32-x64'], 'win32-x64')).toBe(true)
+    expect(onPlatform(['darwin-arm64'], 'linux-x64')).toBe(false)
+  })
+})
+
 describe('verification', () => {
   const key = signingKey()
   const keys = publicKeys({ [key.id]: key.publicKey })
@@ -62,12 +71,46 @@ describe('verification', () => {
     }
     const other = signingKey()
     const good = signedCatalog(key, { version: 1, issued_at: 1, skills: [] })
-    expect(reason({ manifest: 'x' })).toBe('the catalog answer has no manifest and signature')
+    expect(reason({ manifest: 'x' })).toBe('the catalog file has no manifest and signature')
     expect(reason(signedCatalog(other, { version: 1, issued_at: 1, skills: [] }))).toBe(`the catalog is signed with key ${other.id}, which is not trusted`)
     expect(reason({ ...good, manifest: `${good.manifest} ` })).toBe('the catalog signature does not verify')
     expect(reason({ ...good, signature: 'AAAA' })).toBe('the catalog signature does not verify')
     expect(reason(signedCatalog(key, 'not json'))).toBe('the signed manifest is not JSON')
     expect(reason(signedCatalog(key, { version: 1, issued_at: 1, skills: [{ ...ENTRY, id: 'Bad Id' }] }))).toMatch(/^the signed manifest is malformed: /)
     expect(reason(signedCatalog(key, { version: 1, issued_at: 1, skills: [ENTRY, ENTRY] }))).toBe('the signed manifest lists a skill twice')
+  })
+
+  it('reads the platforms, the lowest Bob Work version and the components of each kind', () => {
+    const download = { url: 'https://github.com/o/r/releases/download/v1/x', sha256: 'b'.repeat(64), size: 100 }
+    const components = [
+      { kind: 'official-bundle', name: '@deepseek-ai/dsh-experimental-speech-to-text-sensevoice' },
+      { kind: 'plugin-tgz', name: '@deepseek-ai/dsh-bob-wechat', version: '1.2.0', platforms: ['darwin-arm64'], ...download },
+      { kind: 'helper-zip', id: 'wechat-helper', version: '2.0.0', ...download },
+      { kind: 'model', provider: 'sensevoice' },
+      { kind: 'enable-bundle', name: '@deepseek-ai/dsh-voice-input' },
+    ]
+    const skill = { ...ENTRY, platforms: ['darwin-arm64', 'win32-x64'], min_app_version: '0.3.0', components }
+    expect(verifyCatalog(signedCatalog(key, { version: 1, issued_at: 1, skills: [skill] }), keys))
+      .toEqual({ version: 1, issuedAt: 1, skills: [skill] })
+  })
+
+  it('refuses components that install anything but a DSH package or name a malformed platform, version or digest', () => {
+    const reason = (skill: object) => {
+      const result = verifyCatalog(signedCatalog(key, { version: 1, issued_at: 1, skills: [{ ...ENTRY, ...skill }] }), keys)
+      return 'reason' in result ? result.reason : 'verified'
+    }
+    const download = { url: 'https://github.com/o/r/releases/download/v1/x', sha256: 'b'.repeat(64), size: 100 }
+    for (const skill of [
+      { components: [{ kind: 'official-bundle', name: 'left-pad' }] },
+      { components: [{ kind: 'enable-bundle', name: '@other/dsh-x' }] },
+      { components: [{ kind: 'plugin-tgz', name: '@deepseek-ai/dsh-x', version: '1.0', ...download }] },
+      { components: [{ kind: 'helper-zip', id: 'Helper', version: '1.0.0', ...download }] },
+      { components: [{ kind: 'helper-zip', id: 'helper', version: '1.0.0', ...download, sha256: 'B'.repeat(64) }] },
+      { components: [{ kind: 'helper-zip', id: 'helper', version: '1.0.0', ...download, size: 0 }] },
+      { components: [{ kind: 'model', provider: 'sensevoice', platforms: [] }] },
+      { components: [{ kind: 'script', name: '@deepseek-ai/dsh-x' }] },
+      { platforms: ['macOS'] },
+      { min_app_version: 'latest' },
+    ]) expect(reason(skill)).toMatch(/^the signed manifest is malformed: /)
   })
 })

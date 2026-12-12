@@ -235,9 +235,13 @@ describe('package dependency scope', () => {
       '@deepseek-ai/dsh-typert-protocol',
       '@deepseek-ai/dsh-util-code-language',
       '@deepseek-ai/dsh-util-crypto',
+      '@deepseek-ai/dsh-util-fts-text',
       '@deepseek-ai/dsh-util-text-search',
       '@deepseek-ai/dsh-util-values',
     ])
+    expect(PACKAGE_DEPENDENCY_POLICY.inlinedHostDependencies).toEqual({
+      '@deepseek-ai/dsh-bob-douyin': ['@deepseek-ai/dsh-util-fts-text', '@deepseek-ai/dsh-typert-protocol', '@deepseek-ai/schemastery', 'zod'],
+    })
     expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@deepseek-ai/dsh-deque']).toEqual(['Deque'])
     expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@deepseek-ai/schemastery']).toEqual(['default'])
     expect(PACKAGE_DEPENDENCY_POLICY.safeHostDependencyExports['@deepseek-ai/dsh-session/types']).toBeUndefined()
@@ -366,6 +370,17 @@ function writeWorkspace(files: Readonly<Record<string, string | object>>): strin
 }
 
 const CORDIS_PEER = { peerDependencies: { [CORDIS]: 'workspace:~' }, devDependencies: { [CORDIS]: 'workspace:~' } }
+
+describe('inlined Host runtime imports', () => {
+  it('expects an inlined import in devDependencies only for the package that inlines it, and keeps a peer requirement', () => {
+    const base = facts({ name: '@deepseek-ai/dsh-probe' })
+    expect(expectedPackageDependencies(base).get('@deepseek-ai/dsh-runtime')?.section).toBe('dependencies')
+    const inlined = { ...base, inlinedHostDependencies: new Set(['@deepseek-ai/dsh-runtime']) }
+    expect(expectedPackageDependencies(inlined).get('@deepseek-ai/dsh-runtime')?.section).toBe('devDependencies')
+    const peer = { ...inlined, peerRequiredHostDependencies: new Set(['@deepseek-ai/dsh-runtime']) }
+    expect(expectedPackageDependencies(peer).get('@deepseek-ai/dsh-runtime')?.section).toBe('peer-dev')
+  })
+})
 
 describe('experimental packages and Host build entries', () => {
   it('applies the published policy to an experimental Client package that declares browser packages as peers', async () => {

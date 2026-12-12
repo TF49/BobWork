@@ -14,7 +14,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { MEMORY_ID_PATTERN, parseMemoryFile, renderMemoryFile, type BobMemoryArchive } from './markdown.ts'
 import { findSecret } from './secrets.ts'
-import { ftsString, fuseRankings, indexText, queryTokens, substringWords } from './text.ts'
+import { ftsString, fuseRankings, indexText, queryTokens, substringWords } from '@deepseek-ai/dsh-util-fts-text'
 import type {
   BobMemoryDraft, BobMemoryEdit, BobMemoryId, BobMemoryListing, BobMemoryOrigin, BobMemoryProject, BobMemoryRecord,
 } from './types.ts'

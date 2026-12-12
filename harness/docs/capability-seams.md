@@ -180,12 +180,14 @@ flowchart LR
   pkg_bob_account["bob-account"]
   svc_bobAccount["ctx.bobAccount<br/>Bob API account"]
   pkg_bob_image["bob-image"]
-  pkg_bob_skills["bob-skills"]
   pkg_bob_usage["bob-usage"]
+  pkg_bob_douyin["bob-douyin"]
+  svc_bobDouyin["ctx.bobDouyin<br/>Douyin monitor"]
   pkg_bob_memory["bob-memory"]
   svc_bobMemory["ctx.bobMemory<br/>Project memory"]
   svc_bobNotify["ctx.bobNotify<br/>Bob Work notifications"]
   svc_systemNotifier["ctx.systemNotifier<br/>System notification seam"]
+  pkg_bob_skills["bob-skills"]
   svc_bobSkills["ctx.bobSkills<br/>Bob Work skills"]
   svc_bobUsage["ctx.bobUsage<br/>Bob API usage"]
   pkg_bob_acceptance["bob-acceptance"]
@@ -344,6 +346,8 @@ flowchart LR
   pkg_web_fetch_http["web-fetch-http"]
   pkg_web_search_local["web-search-local"]
   svc_webSearchBrowser["ctx.webSearchBrowser<br/>Local web search browser"]
+  pkg_site_browser["site-browser"]
+  svc_siteBrowser["ctx.siteBrowser<br/>Signed-in site browser"]
   pkg_spill["spill"]
   svc_spillStore["ctx.spillStore<br/>Spill storage seam"]
   pkg_spill_local["spill-local"]
@@ -400,6 +404,7 @@ flowchart LR
   pkg_bash_local --> svc_shell
   pkg_bash_sandbox --> svc_shell
   pkg_bob_account --> svc_bobAccount
+  pkg_bob_douyin --> svc_bobDouyin
   pkg_bob_memory --> svc_bobMemory
   pkg_bob_notify --> svc_bobNotify
   pkg_bob_notify --> svc_systemNotifier
@@ -529,6 +534,7 @@ flowchart LR
   pkg_shared_texture --> svc_sharedTexture
   pkg_shell --> svc_shell
   pkg_shell_env --> svc_shellEnv
+  pkg_site_browser --> svc_siteBrowser
   pkg_skill --> svc_skills
   pkg_skill_badge --> svc_skills
   pkg_skill_filesystem --> svc_skills
@@ -595,7 +601,6 @@ flowchart LR
   svc_attachments --> pkg_tool_fs
   svc_authorization --> pkg_llm_pi_ai
   svc_bobAccount --> pkg_bob_image
-  svc_bobAccount --> pkg_bob_skills
   svc_bobAccount --> pkg_bob_usage
   svc_bobUsage --> pkg_bob_acceptance
   svc_browserUse --> pkg_experimental_browser_use_chrome_devtools_mcp
@@ -700,7 +705,9 @@ flowchart LR
   svc_shell --> pkg_tool_pwsh
   svc_shellEnv --> pkg_tool_bash
   svc_shellEnv --> pkg_tool_pwsh
+  svc_siteBrowser --> pkg_bob_douyin
   svc_skills --> pkg_tool_skill
+  svc_speechToText --> pkg_bob_douyin
   svc_speechToText --> pkg_experimental_api_speech_to_text
   svc_spillStore --> pkg_spill_policy
   svc_ssh --> pkg_fs_ssh
@@ -835,11 +842,12 @@ flowchart LR
 | `ctx.settings` | `core` | [`settings`](../packages/settings/settings) | - | [`api-settings-controller`](../packages/api/settings-controller) | - | Forms project volatile Config fields from active profile entries and delegate validated edits to config-editor. Plugins consume their own Config references. |
 | `ctx.subagentModelSelection` | `core` | [`tool-subagent`](../packages/subagent/tool-subagent) | - | [`tool-subagent`](../packages/subagent/tool-subagent) | - | Owns the default-off settings namespace that Agent-scoped delegation tools sample when composing a new top-level Session. |
 | `ctx.credentials` | `seam` | [`credentials`](../packages/credentials/credentials) | [`credentials-local`](../packages/credentials/credentials-local) | [`api-settings-controller`](../packages/api/settings-controller), [`bob-notify`](../packages/account/bob-notify), [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | Configuration carries references to secrets; providers own the values. Consumers resolve per operation, so a rotated credential reaches the very next request; the settings controller exposes value-free views and write-only storage. |
-| `ctx.bobAccount` | `service` | [`bob-account`](../packages/account/bob-account) | - | [`bob-image`](../packages/account/bob-image), [`bob-skills`](../packages/account/bob-skills), [`bob-usage`](../packages/account/bob-usage) | - | The Host signs in to Bob API with a password, renews the session, and prepares the model key and model routes; image generation asks it for the key of each request, the usage service reads the account's usage and the skills service reads the skill catalog and sends submissions with the session, and UI consumers receive state without credentials. |
+| `ctx.bobAccount` | `service` | [`bob-account`](../packages/account/bob-account) | - | [`bob-image`](../packages/account/bob-image), [`bob-usage`](../packages/account/bob-usage) | - | The Host signs in to Bob API with a password, renews the session, and prepares the model key and model routes; image generation asks it for the key of each request, the usage service reads the account's usage with the session, and UI consumers receive state without credentials. |
+| `ctx.bobDouyin` | `service` | [`bob-douyin`](../packages/account/bob-douyin) | - | - | - | Installed with the Douyin monitor or Douyin video fetch skill; the Host resolves Douyin share links, reads creator pages through siteBrowser with the user's own sign-in, downloads, transcribes through speechToText, and analyzes works in a queue, keeps them in its own searchable library, declares the douyin_* tools, and registers the skill's install checks; the Douyin page reads it through owner-only Remote methods. |
 | `ctx.bobMemory` | `service` | [`bob-memory`](../packages/account/bob-memory) | - | - | - | Memories of each project directory stay as Markdown files on this computer; the service declares the memory tools, adds the memory index before steps, reviews finished turns in the background, and serves the owner-only memory list behind the Session panel section. |
 | `ctx.bobNotify` | `service` | [`bob-notify`](../packages/account/bob-notify) | - | - | - | The Host follows committed turns and failed scheduled deliveries, shows system notifications through systemNotifier, sends scheduled-task results to the saved group robots, and stops running Agents on commands from a DingTalk robot; the Notifications settings read it through owner-only Remote methods. |
 | `ctx.systemNotifier` | `seam` | [`bob-notify`](../packages/account/bob-notify) | - | [`bob-notify`](../packages/account/bob-notify) | - | An application that can show system notifications, such as Desktop Host, provides it; bob-notify reports finished, failed, and missed tasks through it and shows nothing without a provider. |
-| `ctx.bobSkills` | `service` | [`bob-skills`](../packages/account/bob-skills) | - | - | - | The Host lists the shipped skills and the site's signed skill catalog, verifies each package against its signed digest, installs, updates and removes marked copies in the skills directory the skill loader scans, registers the user-only save-skill skill, and submits the user's own skills; the Skills panel reads it through owner-only Remote methods. |
+| `ctx.bobSkills` | `service` | [`bob-skills`](../packages/account/bob-skills) | - | - | - | The Host lists the shipped skills and the signed GitHub skill library, verifies each package against its signed digest, installs a skill's components through the plugin manager and speech providers, runs the install checks plugins register, installs, updates and removes marked copies in the skills directory the skill loader scans, registers the user-only save-skill skill, and exports the user's own skills for a pull request; the Skills panel reads it through owner-only Remote methods. |
 | `ctx.bobUsage` | `service` | [`bob-usage`](../packages/account/bob-usage) | - | [`bob-acceptance`](../packages/account/bob-acceptance) | - | The Host reads the account's request log and daily usage from Bob API, records each task's requests from the request ids in the answers and matches them with the log, and checks the spending caps before each model step of a Bob API route; delivery checks ask it whether their request may spend, and the Usage panel and the Cost section read it through owner-only Remote methods. |
 | `ctx.deepseekAccount` | `service` | [`deepseek-account`](../packages/account/deepseek-account) | - | [`deepseek-auth`](../packages/account/deepseek-auth), [`llm-deepseek-account`](../packages/llm/llm-deepseek-account) | - | The Host owns browser authorization and local credentials and releases per-request credentials to DeepSeek request authentication; the account model route registers its running-task report, and UI consumers receive state without tokens. |
 | `ctx.deepseekAuth` | `service` | [`deepseek-auth`](../packages/account/deepseek-auth) | - | [`llm-deepseek-account`](../packages/llm/llm-deepseek-account), [`llm-deepseek-api-key`](../packages/llm/llm-deepseek-api-key), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-search-deepseek`](../packages/web/web-search-deepseek) | - | Every DeepSeek API consumer names the credential kinds its API accepts; the service orders the API key and the account sign-in by billing, binds each to its deployment, and releases request headers. |
@@ -889,7 +897,7 @@ flowchart LR
 | `ctx.fsTrash` | `seam` | [`fs`](../packages/fs/fs) | - | [`fs-local`](../packages/fs/fs-local), [`workspace-changes`](../packages/deliverables/workspace-changes) | - | An application with a system trash, such as Desktop Host, provides it; fs-local deletions and workspace-changes restores then move files into the trash instead of removing them. |
 | `ctx.compaction` | `seam` | [`compaction`](../packages/compaction/compaction) | [`compaction-basic`](../packages/compaction/compaction-basic) | [`compaction-basic`](../packages/compaction/compaction-basic) | - | The basic backend consumes post-step pressure and request-error recovery events; there is no model-facing compact tool. |
 | `ctx.subagents` | `seam` | [`subagent`](../packages/subagent/subagent) | [`subagent-spawn-in-process`](../packages/subagent/subagent-spawn-in-process), [`subagent-fork-in-process`](../packages/subagent/subagent-fork-in-process), [`subagent-acp`](../packages/subagent/subagent-acp), [`subagent-codex`](../packages/subagent/subagent-codex), [`subagent-claude-code`](../packages/subagent/subagent-claude-code), [`subagent-dsh-sdk`](../packages/subagent/subagent-dsh-sdk) | [`tool-subagent`](../packages/subagent/tool-subagent), [`tool-subagent-control`](../packages/subagent/tool-subagent-control), [`tool-ralph`](../packages/experimental/tool-ralph) | - | Providers prepare local children or execute external tasks; one activation manager owns both lifecycles. The delegation tool selects a backend, control tools deliver local follow-ups, and workflows await activation results. |
-| `ctx.speechToText` | `seam` | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | [`experimental-speech-to-text-sensevoice`](../packages/experimental/speech-to-text-sensevoice) | [`experimental-api-speech-to-text`](../packages/experimental/api-speech-to-text) | - | Routes explicit recognizers; the browser uses the authenticated Remote and keeps transcripts in the draft until submission. |
+| `ctx.speechToText` | `seam` | [`experimental-speech-to-text`](../packages/experimental/speech-to-text) | [`experimental-speech-to-text-sensevoice`](../packages/experimental/speech-to-text-sensevoice) | [`bob-douyin`](../packages/account/bob-douyin), [`experimental-api-speech-to-text`](../packages/experimental/api-speech-to-text) | - | Routes explicit recognizers; the browser uses the authenticated Remote and keeps transcripts in the draft until submission. |
 | `ctx.textToSpeech` | `seam` | [`text-to-speech`](../packages/experimental/text-to-speech) | [`text-to-speech-deepseek`](../packages/experimental/text-to-speech-deepseek) | [`read-aloud`](../packages/experimental/read-aloud) | - | Routes text to the configured synthesizer and streams its PCM; the read-aloud Remote is the consumer. |
 | `ctx.agentTeams` | `core` | [`agent-team`](../packages/team/agent-team) | - | [`tool-agent-team`](../packages/team/tool-agent-team) | - | Owns the shared task DAG for a subagent tree; tool-agent-team contributes task controls. |
 | `ctx.claudeCodeMods` | `core` | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | - | - | - | Loads mods that defineMod plugins add, raises their hook chains from harness extension points, and draws the band above the prompt over its Remote. |
@@ -897,6 +905,7 @@ flowchart LR
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`tool-terminal`](../packages/experimental/tool-terminal), [`tool-jobs`](../packages/jobs/tool-jobs), [`api-job-controller`](../packages/api/job-controller) | - | Producers (background bash/pwsh and PTY sends) register running work; record-declaring jobs additionally stream raw output for non-consuming observers; tool-jobs is the model-facing controller that reads, lists, and kills it; jobs-local is the process-local registry. |
 | `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-fetch-http`](../packages/web/web-fetch-http), [`web-search-local`](../packages/web/web-search-local) | [`tool-web`](../packages/web/tool-web) | - | Search and fetch providers register into one ctx.web seam; tool-web owns the stable model-facing names. |
 | `ctx.webSearchBrowser` | `seam` | [`web-search-local`](../packages/web/web-search-local) | - | [`web-search-local`](../packages/web/web-search-local) | - | An application with a browser, such as Desktop Host, provides it to load search engine result pages in hidden windows and show human verifications; without it the local provider requests pages over HTTP. |
+| `ctx.siteBrowser` | `seam` | [`site-browser`](../packages/browser-use/site-browser) | - | [`bob-douyin`](../packages/account/bob-douyin) | - | Bob Work Desktop Host provides it to read websites with the user's own sign-ins in per-profile hidden windows and to show a visible window for signing in; plugins inject it as optional. |
 | `ctx.spillStore` | `seam` | [`spill`](../packages/spill/spill) | [`spill-local`](../packages/spill/spill-local) | [`spill-policy`](../packages/spill/spill-policy) | - | The backend saves oversized tool text and returns a model-facing locator plus retrieval hint; spill-policy is the tools/post-execute consumer that decides when to spill. |
 | `ctx.directoryPicker` | `seam` | [`host-directory-picker`](../packages/host/directory-picker) | [`host-directory-picker-native`](../packages/host/directory-picker-native), [`host-directory-picker-browse`](../packages/host/directory-picker-browse) | [`api-workspace-controller`](../packages/api/workspace-controller) | - | Discriminated interaction capability: the native backend opens one OS chooser on the host display, the browse backend serves listing/creation primitives for the in-app browser; dual-face backends fill ui-workspace directory-flow slots from their browser halves (no wire advertisement). |
 | `ctx.webServer` | `core` | [`host-webserver`](../packages/host/webserver) | - | [`client-connection`](../packages/client/connection), [`client-modules`](../packages/client/modules), [`client-hmr`](../packages/client/hmr) | - | Plain node:http carrier: named-route registry, index transform taps, and the static dist fallback; web-transport plugins register their own routes. |

@@ -16,6 +16,7 @@ import { inject, mountSkills, PANEL_ID } from '../src/client/mount.ts'
 import { SaveSkillButton, type SaveSkillButtonProps, type SaveSkillInjected } from '../src/client/SaveSkillButton.tsx'
 import { SkillsIcon } from '../src/client/SkillsIcon.tsx'
 import type { SkillsPageInjected } from '../src/client/SkillsPage.tsx'
+import type { BobSkillInstallProgress, BobSkillInstallStep } from '../src/types.ts'
 
 const contribution: TypertRemoteContribution = { package: '@deepseek-ai/dsh-bob-skills', descriptors: [] }
 const SESSION = brandString<SessionId>('session')
@@ -44,11 +45,15 @@ async function fixture() {
   const calls = {
     catalog: vi.fn(() => answered({ status: 'listed', skills: [], online: { status: 'no-key' } })),
     preview: vi.fn(() => Promise.resolve<unknown>(FAILED)),
-    installSkill: vi.fn(() => answered({ status: 'current' })),
+    installSkill: vi.fn(async function* (_id: string, _version: string): AsyncGenerator<BobSkillInstallProgress> {
+      yield { steps: [{ kind: 'files', name: 'a', state: 'running' }] }
+      yield { steps: [{ kind: 'files', name: 'a', state: 'done' }], result: { status: 'current' } }
+    }),
     removeSkill: vi.fn(() => answered({ status: 'not-installed' })),
+    checkSkill: vi.fn(() => answered({ status: 'not-installed' })),
+    repairCheck: vi.fn(() => answered({ status: 'repaired' })),
     userSkills: vi.fn(() => answered({ status: 'listed', skills: [] })),
-    submit: vi.fn(() => answered({ status: 'invalid', message: 'x' })),
-    submissions: vi.fn(() => Promise.resolve<unknown>(FAILED)),
+    exportSkill: vi.fn(() => Promise.resolve<unknown>(FAILED)),
   }
   ctx.provide('remote.bobSkills', calls as never)
   ctx.provide('locale', new LocaleRuntime(ctx))
@@ -120,13 +125,33 @@ it('passes Remote answers to the page and reduces failed calls', async () => {
   expect(b.calls.catalog).toHaveBeenCalledWith({ refresh: true })
   expect(await face.preview('a', '1.0.0')).toEqual({ status: 'error' })
   expect(b.calls.preview).toHaveBeenCalledWith('a', '1.0.0')
-  expect(await face.install('a', '1.0.0')).toEqual({ status: 'current' })
   expect(await face.remove('a')).toEqual({ status: 'not-installed' })
+  expect(b.calls.removeSkill).toHaveBeenCalledWith('a')
+  expect(await face.check('a')).toEqual({ status: 'not-installed' })
+  expect(b.calls.checkSkill).toHaveBeenCalledWith('a')
+  expect(await face.repair('a', 'signed-in')).toEqual({ status: 'repaired' })
+  expect(b.calls.repairCheck).toHaveBeenCalledWith('a', 'signed-in')
   expect(await face.userSkills()).toEqual({ status: 'listed', skills: [] })
-  const input = { id: 'a', title: 't', summary: 's', category: 'c', tags: [] }
-  expect(await face.submit(input)).toEqual({ status: 'invalid', message: 'x' })
-  expect(b.calls.submit).toHaveBeenCalledWith(input)
-  expect(await face.submissions()).toEqual({ status: 'error' })
+  expect(await face.exportSkill('a')).toEqual({ status: 'error' })
+  expect(b.calls.exportSkill).toHaveBeenCalledWith('a')
+})
+
+it('passes each install update to the page and returns the result the stream ends with', async () => {
+  const b = await fixture()
+  await mountSkills(b.ctx, contribution)
+  const face = page(b.ctx)
+  const progress = vi.fn((_steps: readonly BobSkillInstallStep[]) => {})
+  expect(await face.install('a', '1.0.0', progress)).toEqual({ status: 'current' })
+  expect(b.calls.installSkill).toHaveBeenCalledWith('a', '1.0.0')
+  expect(progress.mock.calls).toEqual([[[{ kind: 'files', name: 'a', state: 'running' }]], [[{ kind: 'files', name: 'a', state: 'done' }]]])
+  b.calls.installSkill.mockImplementationOnce(async function* () {})
+  expect(await face.install('a', '1.0.0', progress)).toEqual({ status: 'error' })
+  b.calls.installSkill.mockImplementationOnce(async function* () {
+    yield { steps: [{ kind: 'files', name: 'a', state: 'running' }] }
+    throw new RemoteError('gateway/internal', 'connection lost', {})
+  })
+  expect(await face.install('a', '1.0.0', progress)).toEqual({ status: 'error' })
+  expect(progress).toHaveBeenCalledTimes(3)
 })
 
 it('sends /save-skill into the Session the button belongs to', async () => {
