@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-bob-usage",
   "description": "Bob API usage: the account's request log, daily usage and CSV export, the cost of each task, and spending caps checked before each model step",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "publishConfig": {
     "access": "public"
   },

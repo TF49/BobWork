@@ -1,11 +1,13 @@
 {
   "name": "bob-work",
   "private": true,
-  "version": "0.0.4",
+  "version": "0.0.5",
   "description": "Bob Work Desktop",
   "scripts": {
     "build": "powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1",
     "bump": "powershell -ExecutionPolicy Bypass -File scripts/bump-version.ps1",
-    "release": "powershell -ExecutionPolicy Bypass -File scripts/release.ps1"
+    "release": "powershell -ExecutionPolicy Bypass -File scripts/release.ps1",
+    "test:workflows": "node scripts/test-workflow-security.mjs",
+    "test:release-artifacts": "powershell -ExecutionPolicy Bypass -File scripts/test-release-artifacts.ps1"
   }
 }

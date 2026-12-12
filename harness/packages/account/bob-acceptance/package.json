@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-bob-acceptance",
   "description": "Delivery acceptance for Bob Work: after a turn delivers files, a separate model checks them against the request and the conversation shows its findings",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "publishConfig": {
     "access": "public"
   },

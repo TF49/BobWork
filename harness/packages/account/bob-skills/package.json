@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-bob-skills",
   "description": "Bob Work skills: the catalog of bundled skills and the signed skill library on GitHub, with install, update and removal of skills and their components, install checks, saving a task as a skill, and exporting a skill for the library",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "publishConfig": {
     "access": "public"
   },

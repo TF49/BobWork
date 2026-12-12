@@ -159,7 +159,7 @@ describe('desktop macOS release signature', () => {
       publish: null,
     })
     expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
-    expect(config.extraMetadata).toMatchObject({ bobWorkReleaseRepository: 'd100000/BobWork' })
+    expect(config.extraMetadata).toMatchObject({ bobWorkReleaseRepository: 'TF49/BobWork' })
   })
 
   it('builds an unsigned Windows installer without mandatory-update policy settings', async () => {
@@ -187,7 +187,7 @@ describe('desktop macOS release signature', () => {
     expect(config.publish).toBeNull()
     expect(config.extraMetadata).not.toHaveProperty('dshMandatoryUpdatePolicy')
     // Without an electron-updater feed, the packaged app checks the Bob Work GitHub Releases instead.
-    expect(config.extraMetadata).toMatchObject({ bobWorkReleaseRepository: 'd100000/BobWork' })
+    expect(config.extraMetadata).toMatchObject({ bobWorkReleaseRepository: 'TF49/BobWork' })
     await expect(config.afterSign({ electronPlatformName: 'darwin' } as Parameters<typeof config.afterSign>[0])).resolves.toBeUndefined()
     expect(config.artifactBuildCompleted({ file: '/tmp/local-unsigned.dmg' })).toBeUndefined()
   })

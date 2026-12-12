@@ -173,6 +173,101 @@ export function findSha256(text: string, name: string): string | undefined {
   return undefined
 }
 
+const manifestPlatformSchema = z.object({
+  url: z.string(),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/iu).optional(),
+  size: z.number().int().nonnegative().optional(),
+})
+
+const latestManifestSchema = z.object({
+  version: z.string(),
+  channel: z.enum(['stable', 'nightly']).optional(),
+  pub_date: z.string().optional(),
+  notes: z.string().optional(),
+  platforms: z.record(z.string(), manifestPlatformSchema),
+})
+
+/**
+ * Convert a `latest.json` release manifest into the {@link GitHubRelease} shape used by {@link selectGitHubRelease}.
+ * Download URLs are normalized to trusted release asset URLs under `source` so mirror hosts never bypass origin validation.
+ * @param value - Parsed `latest.json` payload.
+ * @param source - Trusted GitHub repository source.
+ * @returns Single-element release array, or empty array when version or platforms are invalid.
+ */
+export function parseLatestManifestAsReleases(value: unknown, source: GitHubReleaseSource): GitHubRelease[] {
+  const parsed = latestManifestSchema.safeParse(value)
+  if (!parsed.success) return []
+  const version = valid(parsed.data.version.replace(/^v/u, ''))
+  if (version === null) return []
+  const tag = `v${version}`
+  const prefix = gitHubAssetPrefix(source, tag)
+  const platformAssets: Array<readonly [string, GitHubReleaseAsset]> = []
+  const mapping: Record<string, string | undefined> = {
+    'windows-x86_64': gitHubInstallerName(version, { platform: 'win32', arch: 'x64' }),
+    'darwin-aarch64': gitHubInstallerName(version, { platform: 'darwin', arch: 'arm64' }),
+    'darwin-x86_64': gitHubInstallerName(version, { platform: 'darwin', arch: 'x64' }),
+  }
+  for (const [key, entry] of Object.entries(parsed.data.platforms)) {
+    const assetName = mapping[key]
+    if (assetName === undefined) continue
+    const digest = entry.sha256?.toLowerCase()
+    platformAssets.push([assetName, {
+      name: assetName,
+      url: `${prefix}${encodeURIComponent(assetName)}`,
+      size: entry.size ?? 0,
+      ...(digest === undefined ? {} : { sha256: digest }),
+    }])
+  }
+  if (platformAssets.length === 0) return []
+  const assets: GitHubReleaseAsset[] = [
+    ...platformAssets.map(([, asset]) => asset),
+    { name: 'SHA256SUMS.txt', url: `${prefix}SHA256SUMS.txt`, size: 0 },
+  ]
+  return [{
+    tag,
+    name: `Bob Work ${tag}`,
+    draft: false,
+    prerelease: parsed.data.channel === 'nightly',
+    ...(parsed.data.pub_date === undefined ? {} : { publishedAt: parsed.data.pub_date }),
+    body: parsed.data.notes ?? '',
+    assets,
+  }]
+}
+
+const MANIFEST_MIRROR_PREFIXES = ['https://ghfast.top/', 'https://gh-proxy.com/', ''] as const
+
+/**
+ * Fallback release check using `latest.json` published on GitHub Releases (and mirror proxies).
+ * Used when `api.github.com` is unreachable or rate-limited.
+ */
+export async function fetchLatestManifestReleases(
+  source: GitHubReleaseSource,
+  fetchFn: (url: string, init: RequestInit) => Promise<Response>,
+  timeoutMs = 15_000,
+): Promise<GitHubRelease[]> {
+  const baseUrl = `${source.webOrigin}/${source.repository}/releases/latest/download/latest.json`
+  const prefixes = source.webOrigin === 'https://github.com' ? MANIFEST_MIRROR_PREFIXES : ([''] as const)
+  let lastError: unknown
+  for (const prefix of prefixes) {
+    try {
+      const response = await fetchFn(`${prefix}${baseUrl}`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      if (!response.ok) {
+        lastError = new Error(`desktop update: latest.json returned HTTP ${String(response.status)}`)
+        continue
+      }
+      const releases = parseLatestManifestAsReleases(await response.json(), source)
+      if (releases.length > 0) return releases
+      lastError = new Error('desktop update: latest.json contained no applicable platforms')
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('desktop update: failed to fetch latest.json')
+}
+
 const CHANGES_HEADING = /^#{1,3}\s*(?:更新内容|更新说明|变更|What's Changed|Changes|Changelog)\s*$/iu
 
 /**

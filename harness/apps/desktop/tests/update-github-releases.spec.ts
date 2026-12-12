@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  findSha256, parseGitHubReleases, selectGitHubRelease, serializeGitHubReleases, summarizeReleaseNotes,
+  fetchLatestManifestReleases, findSha256, parseGitHubReleases, parseLatestManifestAsReleases, selectGitHubRelease,
+  serializeGitHubReleases, summarizeReleaseNotes,
 } from '../src/updates/github/releases.ts'
 import { gitHubReleasePageUrl, resolveGitHubReleaseSource } from '../src/updates/github/source.ts'
 import { resolveBobWorkReleaseRepository } from '../scripts/bob-work-release-repository.mjs'
@@ -84,6 +85,31 @@ describe('GitHub release selection', () => {
     expect(findSha256(text, 'other.dmg')).toBe('c'.repeat(64))
     expect(findSha256(text, 'missing.dmg')).toBeUndefined()
   })
+
+  it('converts latest.json manifests into trusted GitHub release candidates', async () => {
+    const manifest = {
+      version: '0.0.5',
+      channel: 'stable',
+      pub_date: '2026-12-12T06:00:00Z',
+      notes: 'Release notes',
+      platforms: {
+        'windows-x86_64': { url: 'https://untrusted.example/other.exe', sha256: 'a'.repeat(64) },
+        'darwin-aarch64': { url: 'https://github.com/owner/app/releases/download/v0.0.5/BobWork-0.0.5-macos-arm64.dmg', sha256: 'b'.repeat(64) },
+      },
+    }
+    const parsed = parseLatestManifestAsReleases(manifest, source)
+    expect(selectGitHubRelease(parsed, { ...mac, platform: 'win32', arch: 'x64' })).toMatchObject({
+      version: '0.0.5',
+      installer: {
+        name: 'BobWork-0.0.5-windows-x64.exe',
+        url: 'https://github.com/owner/app/releases/download/v0.0.5/BobWork-0.0.5-windows-x64.exe',
+        sha256: 'a'.repeat(64),
+      },
+    })
+    const fetched = await fetchLatestManifestReleases(source, async () =>
+      new Response(JSON.stringify(manifest), { status: 200, headers: { 'content-type': 'application/json' } }))
+    expect(fetched).toEqual(parsed)
+  })
 })
 
 describe('release notes summary', () => {
@@ -106,15 +132,15 @@ describe('release notes summary', () => {
 
 describe('release source', () => {
   it('reads the packaged repository from the manifest and ignores development overrides there', () => {
-    expect(resolveGitHubReleaseSource({ BOB_WORK_UPDATE_API_ORIGIN: 'http://127.0.0.1:9' }, true, 'd100000/BobWork')).toEqual({
-      repository: 'd100000/BobWork', apiOrigin: 'https://api.github.com', webOrigin: 'https://github.com',
+    expect(resolveGitHubReleaseSource({ BOB_WORK_UPDATE_API_ORIGIN: 'http://127.0.0.1:9' }, true, 'TF49/BobWork')).toEqual({
+      repository: 'TF49/BobWork', apiOrigin: 'https://api.github.com', webOrigin: 'https://github.com',
     })
     expect(resolveGitHubReleaseSource({}, true, undefined)).toBeUndefined()
     expect(() => resolveGitHubReleaseSource({}, true, 'https://github.com/x/y')).toThrow(/bobWorkReleaseRepository/u)
   })
 
   it('records the Bob Work origin repository at packaging time unless overridden', () => {
-    expect(resolveBobWorkReleaseRepository({})).toBe('d100000/BobWork')
+    expect(resolveBobWorkReleaseRepository({})).toBe('TF49/BobWork')
     expect(resolveBobWorkReleaseRepository({ BOB_WORK_RELEASE_REPOSITORY: 'fork/BobWork' })).toBe('fork/BobWork')
     expect(() => resolveBobWorkReleaseRepository({ BOB_WORK_RELEASE_REPOSITORY: 'BobWork' })).toThrow(/owner\/name/u)
   })

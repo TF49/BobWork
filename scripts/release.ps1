@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Version,
     [switch]$LocalBuild
 )
@@ -44,43 +44,77 @@ $newVersion = $desktopPkg.version
 $tag = "v$newVersion"
 
 Write-Host ""
-Write-Host "==== Step 2: preflight check ====" -ForegroundColor Cyan
+Write-Host "==== Step 2: verify release notes ====" -ForegroundColor Cyan
+$relNotesPath = Join-Path $repoRoot "docs/releases/$tag.md"
+if (-not (Test-Path -LiteralPath $relNotesPath)) {
+    throw "Missing release notes: $relNotesPath`nPlease create this file before releasing."
+}
+$notesContent = Get-Content -LiteralPath $relNotesPath -Encoding UTF8 -Raw
+$placeholders = @(
+    "待补充本次更新内容",
+    "Automatic updates and feature enhancements"
+)
+$isPlaceholder = $false
+foreach ($ph in $placeholders) {
+    if ($notesContent -match [regex]::Escape($ph)) { $isPlaceholder = $true; break }
+}
+if ($isPlaceholder) {
+    Write-Host ""
+    Write-Host "  WARNING: Release notes still contain placeholder text." -ForegroundColor Yellow
+    Write-Host "  File: $relNotesPath" -ForegroundColor Yellow
+    Write-Host ""
+    $confirm = Read-Host "  Continue releasing with placeholder notes? (y/N)"
+    if ($confirm -ne 'y' -and $confirm -ne 'Y') {
+        Write-Host "  Aborted. Please edit $relNotesPath and run 'pnpm run release' again." -ForegroundColor Red
+        exit 1
+    }
+} else {
+    Write-Host "  Release notes look good: $relNotesPath" -ForegroundColor Green
+}
+
+Write-Host ""
+Write-Host "==== Step 3: preflight & regression checks ====" -ForegroundColor Cyan
+Write-Host "  Running workflow security contracts..." -ForegroundColor DarkGray
+& pnpm run test:workflows
+if ($LASTEXITCODE -ne 0) { throw "test:workflows failed" }
+
+Write-Host "  Running release artifact regressions..." -ForegroundColor DarkGray
+& pnpm run test:release-artifacts
+if ($LASTEXITCODE -ne 0) { throw "test:release-artifacts failed" }
+
+Write-Host "  Running desktop updater unit tests..." -ForegroundColor DarkGray
+& pnpm --dir $harnessRoot exec vitest run `
+    apps/desktop/tests/update-github-feed.spec.ts `
+    apps/desktop/tests/update-github-releases.spec.ts `
+    apps/desktop/tests/update-github-updater.spec.ts `
+    apps/desktop/tests/macos-signature.spec.ts
+if ($LASTEXITCODE -ne 0) { throw "Desktop updater unit tests failed" }
+
+Write-Host "  Checking Windows packaging toolchain..." -ForegroundColor DarkGray
 & pnpm --dir $harnessRoot --filter @deepseek-ai/dsh-desktop run package:win:x64:unsigned -- --check
 if ($LASTEXITCODE -ne 0) { throw "Packaging preflight check failed" }
 
 if ($LocalBuild) {
     Write-Host ""
-    Write-Host "==== Step 2b: local Windows x64 build ====" -ForegroundColor Cyan
+    Write-Host "==== Step 3b: local Windows x64 build ====" -ForegroundColor Cyan
     & (Join-Path $PSScriptRoot 'build-windows.ps1')
     if ($LASTEXITCODE -ne 0) { throw "build-windows.ps1 failed" }
 }
 
 Write-Host ""
-Write-Host "==== Step 3: git commit ====" -ForegroundColor Cyan
+Write-Host "==== Step 4: git commit ====" -ForegroundColor Cyan
 & git add -A
 & git status --short
 & git commit -m "release: $tag"
 if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
 
 Write-Host ""
-Write-Host "==== Step 4: git tag & push ====" -ForegroundColor Cyan
-$headSha = (& git rev-parse HEAD).Trim()
-$tagExists = (& git tag --list $tag | Out-String).Trim()
-if ($tagExists) {
-    $existingTagSha = (& git rev-list -n 1 $tag | Out-String).Trim()
-    if ($existingTagSha -ne $headSha) {
-        throw "Tag $tag already exists on $existingTagSha (expected $headSha). Bump to a new version before releasing."
-    }
-    Write-Host "Tag $tag already points to HEAD ($headSha)" -ForegroundColor DarkGray
-} else {
-    & git tag $tag
-    if ($LASTEXITCODE -ne 0) { throw "git tag $tag failed" }
-}
-
+Write-Host "==== Step 5: git push ====" -ForegroundColor Cyan
 $branch = (& git rev-parse --abbrev-ref HEAD).Trim()
-& git push origin $branch $tag
+& git push origin $branch
 if ($LASTEXITCODE -ne 0) { throw "git push failed" }
 
 Write-Host ""
-Write-Host "Done! $tag pushed to GitHub." -ForegroundColor Green
-Write-Host "GitHub Actions will publish the Windows x64 installer and standalone ZIP, the macOS Intel DMG, and SHA256SUMS.txt." -ForegroundColor Green
+Write-Host "Done! $tag committed and pushed to origin/$branch." -ForegroundColor Green
+Write-Host "GitHub Actions (update-release.yml -> release.yml) will build Windows x64, macOS arm64, macOS x64 and publish $tag automatically." -ForegroundColor Green
+Write-Host "Once published, existing desktop clients can check for updates and install $tag automatically." -ForegroundColor Green

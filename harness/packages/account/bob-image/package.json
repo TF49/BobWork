@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-bob-image",
   "description": "Image generation through the Bob API model key: the image-generation skill and the generate_image tool",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "publishConfig": {
     "access": "public"
   },

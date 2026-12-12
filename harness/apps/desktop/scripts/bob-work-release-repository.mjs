@@ -5,8 +5,8 @@
  * packaged manifest as `bobWorkReleaseRepository`; the application reads only that field and never guesses one.
  */
 
-/** Repository of the Bob Work `origin` remote, which publishes the DMG releases. */
-export const BOB_WORK_RELEASE_REPOSITORY = 'd100000/BobWork'
+/** Repository of the Bob Work `origin` remote, which publishes the installers. */
+export const BOB_WORK_RELEASE_REPOSITORY = 'TF49/BobWork'
 
 /** Environment variable that overrides the repository, for example in a fork. */
 export const BOB_WORK_RELEASE_REPOSITORY_ENV = 'BOB_WORK_RELEASE_REPOSITORY'

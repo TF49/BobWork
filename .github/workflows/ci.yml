@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-artifacts:
+    name: Release Artifact Regressions
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Test packaging and final manifests
+        shell: pwsh
+        run: ./scripts/test-release-artifacts.ps1
+
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      desktop: ${{ steps.filter.outputs.desktop }}
+    steps:
+      - name: Checkout
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Detect changed paths
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d
+        with:
+          filters: |
+            desktop:
+              - "harness/apps/desktop/**"
+              - "scripts/**"
+              - "package.json"
+              - ".github/workflows/**"
+
+  desktop-checks:
+    name: Desktop & Workflow Checks
+    runs-on: ubuntu-latest
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.desktop == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 11.28.5
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+
+      - name: Get pnpm store directory
+        id: pnpm-store
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> $GITHUB_OUTPUT
+
+      - name: Cache pnpm store
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('harness/pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-pnpm-store-
+
+      - name: Install Harness dependencies
+        working-directory: harness
+        run: |
+          for attempt in 1 2 3; do
+            if pnpm install --frozen-lockfile; then break; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep 10
+          done
+
+      - name: Workflow security contracts and release preflight regressions
+        run: pnpm run test:workflows
+
+      - name: Build Desktop shell
+        working-directory: harness
+        run: pnpm --filter @deepseek-ai/dsh-desktop run build
+
+      - name: Desktop updater and packaging unit tests
+        working-directory: harness
+        run: >-
+          pnpm exec vitest run
+          apps/desktop/tests/update-github-feed.spec.ts
+          apps/desktop/tests/update-github-releases.spec.ts
+          apps/desktop/tests/update-github-updater.spec.ts
+          apps/desktop/tests/macos-signature.spec.ts

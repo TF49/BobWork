@@ -57,6 +57,47 @@ async function* readBody(body: ReadableStream<Uint8Array>, signal: AbortSignal):
   }
 }
 
+const GITHUB_MIRROR_PREFIXES = ['https://ghfast.top/', 'https://gh-proxy.com/'] as const
+
+async function fetchGitHubWithMirrors(
+  fetch: GitHubFetch,
+  url: string,
+  cancellationSignal: AbortSignal,
+  idleTimeoutMs: number,
+  requireBody: boolean,
+): Promise<Response> {
+  const candidates = url.startsWith('https://github.com/')
+    ? [url, ...GITHUB_MIRROR_PREFIXES.map(prefix => `${prefix}${url}`)]
+    : [url]
+  let lastError: unknown
+  let lastResponse: Response | undefined
+  for (let index = 0; index < candidates.length; index++) {
+    if (cancellationSignal.aborted) break
+    const attemptTimeoutMs = candidates.length > 1 && index < candidates.length - 1
+      ? Math.min(idleTimeoutMs, 15_000)
+      : idleTimeoutMs
+    const attemptController = new AbortController()
+    const onCancel = (): void => { attemptController.abort(cancellationSignal.reason) }
+    cancellationSignal.addEventListener('abort', onCancel, { once: true })
+    const timer = setTimeout(() => {
+      attemptController.abort(Object.assign(new Error('desktop update: installer download timed out (ETIMEDOUT)'), { code: 'ETIMEDOUT' }))
+    }, attemptTimeoutMs)
+    try {
+      const response = await fetch(candidates[index]!, { cache: 'no-store', signal: attemptController.signal })
+      if (response.ok && (!requireBody || response.body !== null)) return response
+      lastResponse = response
+    } catch (error) {
+      if (cancellationSignal.aborted) throw error
+      lastError = error
+    } finally {
+      clearTimeout(timer)
+      cancellationSignal.removeEventListener('abort', onCancel)
+    }
+  }
+  if (lastResponse !== undefined) return lastResponse
+  throw lastError instanceof Error ? lastError : Object.assign(new Error('desktop update: request failed'), { code: 'ETIMEDOUT' })
+}
+
 async function fileSha256(path: string): Promise<string | undefined> {
   const hash = createHash('sha256')
   try { await pipeline(createReadStream(path), hash) } catch (error) {
@@ -149,14 +190,18 @@ export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater
       }, this.options.idleTimeoutMs ?? 60_000)
     }
     try {
-      touch()
-      const expected = release.installer.sha256 ?? await this.checksum(release, controller.signal)
+      const expected = release.installer.sha256 ?? await this.checksum(release, cancelled)
       if (expected !== undefined && await fileSha256(target) === expected) {
         this.emit('download-progress', { percent: 100, transferred: release.installer.size, total: release.installer.size })
         return this.finish(release, target)
       }
-      touch()
-      const response = await this.options.fetch(release.installer.url, { cache: 'no-store', signal: controller.signal })
+      const response = await fetchGitHubWithMirrors(
+        this.options.fetch,
+        release.installer.url,
+        cancelled,
+        this.options.idleTimeoutMs ?? 60_000,
+        true,
+      )
       if (!response.ok || response.body === null) throw new Error(`desktop update: installer download returned HTTP ${String(response.status)}`)
       const length = Number(response.headers.get('content-length'))
       const total = Number.isSafeInteger(length) && length > 0 ? length : release.installer.size
@@ -230,7 +275,13 @@ export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater
   private async checksum(release: GitHubReleaseCandidate, signal: AbortSignal): Promise<string | undefined> {
     const list: GitHubReleaseAsset | undefined = release.checksums
     if (list === undefined) return undefined
-    const response = await this.options.fetch(list.url, { cache: 'no-store', signal })
+    const response = await fetchGitHubWithMirrors(
+      this.options.fetch,
+      list.url,
+      signal,
+      this.options.idleTimeoutMs ?? 60_000,
+      false,
+    )
     if (!response.ok) throw new Error(`desktop update: ${list.name} returned HTTP ${String(response.status)}`)
     const digest = findSha256(await response.text(), release.installer.name)
     if (digest === undefined) throw new Error(`desktop update: ${list.name} does not list ${release.installer.name}`)

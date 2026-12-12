@@ -73,6 +73,7 @@ import { DesktopUpdateSchedule, GITHUB_UPDATE_SCHEDULE_DEFAULTS, resolveDesktopU
 import { DesktopUpdateSkip } from './update-skip.ts'
 import { applicationBundleName, displayFolder, installerReadyConfirmation, releaseAvailablePrompt, releasePromptChoice, upToDateDetail } from './update-release-prompt.ts'
 import { GitHubReleaseFeed } from './updates/github/feed.ts'
+import { fetchLatestManifestReleases } from './updates/github/releases.ts'
 import { GitHubReleaseUpdater } from './updates/github/updater.ts'
 import { gitHubReleasesUrl, resolveGitHubReleaseSource } from './updates/github/source.ts'
 import { desktopUpdateErrorSummary, presentDesktopUpdate } from './update-presentation.ts'
@@ -822,15 +823,29 @@ async function main(): Promise<void> {
   const githubSource = resolveGitHubReleaseSource(process.env, app.isPackaged,
     typeof manifest === 'object' && manifest !== null && 'bobWorkReleaseRepository' in manifest ? manifest.bobWorkReleaseRepository : undefined)
   const githubFetch = (url: string, init: RequestInit): Promise<Response> => net.fetch(url, init)
-  const githubUpdater = githubSource === undefined ? undefined : new GitHubReleaseUpdater({
+  const primaryGitHubFeed = githubSource === undefined ? undefined : new GitHubReleaseFeed({
+    url: gitHubReleasesUrl(githubSource),
+    statePath: join(app.getPath('userData'), 'desktop', 'github-releases.json'),
+    fetch: githubFetch,
+    userAgent: `BobWork-Desktop/${app.getVersion()}`,
+    timeoutMs: 15_000,
+  })
+  const githubUpdater = githubSource === undefined || primaryGitHubFeed === undefined ? undefined : new GitHubReleaseUpdater({
     source: githubSource,
-    feed: new GitHubReleaseFeed({
-      url: gitHubReleasesUrl(githubSource),
-      statePath: join(app.getPath('userData'), 'desktop', 'github-releases.json'),
-      fetch: githubFetch,
-      userAgent: `BobWork-Desktop/${app.getVersion()}`,
-      timeoutMs: 30_000,
-    }),
+    feed: {
+      releases: async (signal?: AbortSignal) => {
+        try {
+          return await primaryGitHubFeed.releases(signal)
+        } catch (primaryError) {
+          if (githubSource.apiOrigin !== 'https://api.github.com') throw primaryError
+          try {
+            return await fetchLatestManifestReleases(githubSource, githubFetch, 15_000)
+          } catch {
+            throw primaryError
+          }
+        }
+      },
+    },
     fetch: githubFetch,
     currentVersion: () => app.getVersion(),
     downloadDirectory: () => githubSource.downloadDirectory ?? app.getPath('downloads'),

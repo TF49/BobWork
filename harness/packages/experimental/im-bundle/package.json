@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-im-bundle",
   "description": "Connect Feishu/Lark chats to one shared agent session.",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "publishConfig": {
     "access": "public"
   },

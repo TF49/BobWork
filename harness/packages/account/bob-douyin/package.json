@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-bob-douyin",
   "description": "Bob Work Douyin monitor: watches Douyin creators through the user's own browser sign-in, downloads new videos and shared links, transcribes them locally, analyzes them, and keeps them in a searchable Douyin video library",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",

@@ -80,10 +80,11 @@ if (-not (Test-Path -LiteralPath $relNotesPath)) {
         "",
         "## 📥 安装包说明",
         "",
-        "- **Windows 10 / 11 x64**：``BobWork-$NewVersion-win-x64.exe``",
-        "- **Windows x64 免安装版**：``BobWork-$NewVersion-win-x64-standalone.zip``",
-        "- **macOS Intel (x64)**：``BobWork-$NewVersion-mac-x64.dmg``",
-        "- **校验文件**：``SHA256SUMS.txt``",
+        "- **Windows 10 / 11 x64（安装版）**：``BobWork-$NewVersion-windows-x64.exe``",
+        "- **Windows x64（免安装版）**：``BobWork-$NewVersion-windows-x64-standalone.zip``",
+        "- **macOS Apple Silicon (ARM64)**：``BobWork-$NewVersion-macos-arm64.dmg``",
+        "- **macOS Intel (x64)**：``BobWork-$NewVersion-macos-x64.dmg``",
+        "- **自动更新清单与校验**：``latest.json``、``SHA256SUMS.txt``",
         ""
     )
     [System.IO.File]::WriteAllText($relNotesPath, ($lines -join "`n"), $utf8NoBom)

@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-util-fts-text",
   "description": "Index and query text for SQLite FTS5 search over Chinese and other text, with rank fusion",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "publishConfig": {
     "access": "public"
   },
