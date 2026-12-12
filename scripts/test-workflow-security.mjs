@@ -67,8 +67,15 @@ function validate(snapshot) {
     "release-entry", "version tag pushes must retain the complete release pipeline");
   requireCheck(release.concurrency?.["cancel-in-progress"] === false,
     "release-concurrency", "an in-progress release must not be canceled");
-  requireCheck(release.permissions?.contents === "read" && jobs.publish?.permissions?.contents === "write",
-    "release-permissions", "only the publish job may write repository contents");
+  requireCheck(
+    release.permissions?.contents === "write"
+      && jobs["check-version"]?.permissions?.contents === "read"
+      && jobs.windows?.permissions?.contents === "read"
+      && jobs.macos?.permissions?.contents === "read"
+      && jobs.publish?.permissions?.contents === "write",
+    "release-permissions",
+    "only the publish job may write repository contents while keeping workflow_call write scope",
+  );
 
   const preflight = jobs["check-version"];
   requireCheck(Boolean(preflight) && runs(preflight, /\bnode\s+scripts\/check-release\.mjs\b/)

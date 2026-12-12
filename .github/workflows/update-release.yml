@@ -12,5 +12,7 @@ permissions:
 jobs:
   release:
     name: Build all platforms and publish a new version
+    permissions:
+      contents: write
     uses: ./.github/workflows/release.yml
     secrets: inherit

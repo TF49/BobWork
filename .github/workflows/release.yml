@@ -8,7 +8,7 @@ on:
   workflow_call:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: bobwork-release
@@ -17,6 +17,8 @@ concurrency:
 jobs:
   check-version:
     name: Validate release identity and availability
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     outputs:
       should_release: ${{ steps.check.outputs.should_release }}
@@ -36,6 +38,8 @@ jobs:
     name: Build Windows x64
     needs: check-version
     if: needs.check-version.outputs.should_release == 'true'
+    permissions:
+      contents: read
     runs-on: windows-2022
     timeout-minutes: 90
     defaults:
@@ -94,6 +98,8 @@ jobs:
     name: Build macOS (${{ matrix.target }})
     needs: check-version
     if: needs.check-version.outputs.should_release == 'true'
+    permissions:
+      contents: read
     runs-on: ${{ matrix.target == 'mac-x64' && 'macos-15-intel' || vars.BOBWORK_MAC_ARM64_RUNNER || 'macos-26' }}
     timeout-minutes: 120
     strategy:
