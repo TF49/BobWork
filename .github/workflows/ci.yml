@@ -90,10 +90,10 @@ jobs:
       - name: Workflow security contracts and release preflight regressions
         run: pnpm run test:workflows
 
-      - name: Typecheck Harness and build Desktop shell
+      - name: Build Host libraries and Desktop shell
         working-directory: harness
         run: |
-          pnpm run typecheck
+          pnpm run build:lib:host
           pnpm --filter @deepseek-ai/dsh-desktop run build
 
       - name: Desktop updater and packaging unit tests
