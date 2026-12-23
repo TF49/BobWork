@@ -28,6 +28,8 @@ updater.key*
 
 # Local build output & browser automation artifacts
 /output/
+/stats/*.sqlite3*
+/stats/__pycache__/
 /.playwright-cli/
 
 # spike/mock-llm.mjs 的默认请求日志

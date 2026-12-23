@@ -418,8 +418,14 @@
     <p>© 2026 Bob Work</p>
     <nav aria-label="快速导航"><a href="#caps">产品能力</a><span>·</span><a href="#join">技能生态</a></nav>
   </div>
+  <details id="usage-settings" hidden style="margin-top:20px;color:var(--sec);font-size:13px;line-height:1.8">
+    <summary style="cursor:pointer;width:fit-content">访问统计设置</summary>
+    <p>为了解官网使用情况，我们用随机浏览器标识统计访客、来源渠道和各版本的下载点击。统计记录保留 90 天。</p>
+    <label><input type="checkbox" id="usage-enabled"> 允许访问统计</label>
+  </details>
 </footer>
 
 <script src="./site.js"></script>
+<script src="./usage.js" defer></script>
 </body>
 </html>

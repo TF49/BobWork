@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>官网统计 · Bob Work</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a0d13;color:#f2f5fa;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1060px,92%);margin:5vh auto}
+header,nav,.brand{display:flex;align-items:center;gap:10px}
+.brand{font-weight:600;letter-spacing:.02em}
+header{justify-content:space-between;flex-wrap:wrap;margin:30px 0 22px}
+h1,h2,p{margin:0}
+h1{font-size:30px;letter-spacing:.02em}
+h2{font-size:17px;margin-bottom:16px}
+p,th,small{color:#a3afc3;font-size:13px;font-weight:400}
+nav{gap:2px;background:#161c26;border-radius:9px;padding:4px}
+a{color:#c5cfe1;text-decoration:none;padding:6px 16px;border-radius:6px;font-size:14px}
+a:hover{color:white}a[aria-current]{background:#255fec;color:white}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+article{background:#121720;border:1px solid #242c39;border-radius:14px;padding:22px}
+strong{font-size:35px;display:block;margin-top:6px;font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{text-align:right;padding:12px 0;border-bottom:1px solid #242c39}
+td:first-child,th:first-child{text-align:left;overflow-wrap:anywhere;width:52%}
+tr:last-child td{border:none}
+meter{display:block;height:6px;width:92%;margin-top:6px;appearance:none;background:#262e3a;border:none;border-radius:4px}
+meter::-webkit-meter-bar{background:#262e3a;border:none}
+meter::-webkit-meter-optimum-value{background:#4988ff;border-radius:4px}
+meter::-moz-meter-bar{background:#4988ff}
+td.empty{color:#a3afc3;text-align:center;padding:30px 0}
+@media(max-width:800px){section{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}article{padding:16px}section{gap:10px}strong{font-size:28px}a{padding:6px 11px}}
+</style>
+<main>
+<div class="brand"><img src="/assets/bob-work.svg" width="28" height="28" alt="">Bob Work</div>
+<header><div><h1>官网统计</h1><p>{{range}} · 北京时间</p></div><nav aria-label="统计周期">{{periods}}</nav></header>
+<section class="metrics">
+<article><p>独立访客</p><strong>{{visitors}}</strong></article>
+<article><p>页面浏览</p><strong>{{views}}</strong></article>
+<article><p>下载点击</p><strong>{{clicks}}</strong></article>
+<article><p>点击下载的访客</p><strong>{{people}}</strong></article>
+</section>
+<section>
+<article><h2>下载平台</h2>
+<table><thead><tr><th>安装包</th><th>点击次数</th><th>占比</th></tr></thead><tbody>{{platforms}}</tbody></table>
+</article>
+<article><h2>来源渠道</h2>
+<table><thead><tr><th>渠道</th><th>访客</th><th>下载点击</th></tr></thead><tbody>{{sources}}</tbody></table>
+</article>
+</section>
+<p>访客按所选日期范围内的浏览器标识去重。同一访客可能来自多个渠道。下载点击包括国内镜像，无法确认文件是否下载完成。</p>
+</main>
+</html>
