@@ -1,5 +1,5 @@
 ---
-description: "Write the Host's log records to a size-limited local file, so the key operations of the application on this machine can be read afterwards."
+description: "Write the Host's log records to a detailed and a key-event local log kept for 14 days, so what the application did on this machine can be read afterwards."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Record what the application did on this machine. Every plugin already reports through `ctx.logger`; product profiles mount no console exporter, so those records were lost. This plugin appends them to `state/local-log/host.log` under the Harness home. The desktop shell writes its own `desktop.log` beside it with the same file class.
+Record what the application did on this machine. Every plugin already reports through `ctx.logger`; product profiles mount no console exporter, so those records were lost. This plugin appends them to daily files in `state/local-log` under the Harness home, in two categories: a detailed log with every record, and a key-event log with only events such as signing in, signing out, and losing the session. Both are kept for 14 days and never leave this machine. The desktop shell writes to the same files.
 
 ## Table of Contents
 
@@ -32,8 +32,9 @@ The base bundle mounts the plugin as `local-log`; the headless bundle turns it o
 | Config field | Default | Meaning |
 |---|---|---|
 | `directory` | `$DSH_HOME/state/local-log` | Directory of the log files. It is created for the owner only. |
-| `maxBytes` | `5242880` | Size at which `host.log` becomes `host.log.1` and a new file starts. One predecessor is kept. |
-| `level` | `info` | Least severe level recorded: `error`, `warn`, `info`, or `debug`. |
+| `retentionDays` | `14` | Days of files kept, today included. The first line of each day deletes older files. |
+| `maxBytes` | `20971520` | Size at which one day's file of one category stops growing; its last line says so, and the next day starts a new file. |
+| `level` | `info` | Least severe level recorded in the detailed log: `error`, `warn`, `info`, or `debug`. Key events are recorded at every setting. |
 
 A line has the local time with its UTC offset, the level, the reporting plugin, and the message:
 
@@ -41,14 +42,21 @@ A line has the local time with its UTC offset, the level, the reporting plugin, 
 2026-12-05T11:31:07.412+07:00 INFO  [bob-account] sign-in: puzzle answer accepted (pointer mouse, 128 samples over 1830 ms, answered in 412 ms)
 ```
 
-A plugin records a key operation with its own named logger: `ctx.logger('my-plugin').info('…')`. `LocalLogFile` from the `/file` entry writes the same line format from a process that has no Host context, as the desktop shell does.
+A plugin records an operation with its own named logger: `ctx.logger('my-plugin').info('…')`. A record of the logger that `keyEventLogger(ctx, 'my-plugin')` from the `/key-event` entry returns is a key event: it goes to both logs. `LocalLog` from the `/file` entry writes the same files from a process that has no Host context, as the desktop shell does.
 
 <a id="what-is-recorded"></a>
 ## What is recorded
 
-`host.log` holds every `ctx.logger` record at or above `level`: warnings and errors of all plugins, and the operations plugins report at `info`. [`bob-account`](../../account/bob-account/README.md) reports each sign-in step, session renewal, sign-out, and model-access preparation there; with `level: debug` it also reports every site request with its path, status and duration.
+| File | Category | Content |
+|---|---|---|
+| `detail-<date>.log` | Detailed log | Every `ctx.logger` record at or above `level`: warnings and errors of all plugins, and the operations plugins report at `info`; also every line of the desktop shell. |
+| `key-<date>.log` | Key-event log | Key events, and the errors of all plugins. Each line is also in the detailed log. |
 
-`desktop.log` holds the desktop shell's start, Host state changes, sign-in window and workspace transitions, account sign-out and expiry, quit requests, and fatal errors.
+The date is the local date of the record. [`bob-account`](../../account/bob-account/README.md#local-log) reports sign-ins, failed sign-ins, sign-outs, and lost sessions as key events, and each sign-in step, session renewal, and model-access preparation to the detailed log; with `level: debug` it also reports every site request with its path, status and duration.
+
+The desktop shell reports its start, the opening of the sign-in window and the workspace, quit requests, an unreadable credential key, and fatal errors as key events, and Host state changes and account state changes to the detailed log.
+
+Earlier versions wrote `host.log` and `desktop.log`, each with a `.1` predecessor. These files are no longer written and are deleted 14 days after their last line.
 
 The files are written with owner-only permissions. Writers must keep passwords, cookies, tokens and model keys out of their messages; this plugin does not filter them.
 
@@ -67,9 +75,11 @@ No model request prefix changes.
 
 - Records logged before the plugin mounts are not written.
 - A write failure stops recording until the next start; the reason is printed to standard error once.
+- Expired files are deleted only while the application runs; after a longer pause the next start deletes them.
+- The desktop shell always uses the default directory, retention, and size limit. A Host with a longer `retentionDays` in that directory loses the older files to it.
 - The application has no page that shows or exports the files.
 
 <a id="dev-note"></a>
 ### Dev Note
 
-The line format and the rotation live in `LocalLogFile` (`src/file.ts`) so the Host plugin and the desktop shell write the same files without sharing a process.
+The line format, the daily files, and the retention live in `LocalLog` (`src/file.ts`) so the Host plugin and the desktop shell write the same files without sharing a process. Files are appended to and never renamed, because another process may be writing them.

@@ -30,6 +30,12 @@
       "path": "../deepseek-account"
     },
     {
+      "path": "../../host/local-log"
+    },
+    {
+      "path": "../../llm/llm"
+    },
+    {
       "path": "../../llm/llm-pi-ai"
     },
     {

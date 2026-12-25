@@ -6,7 +6,7 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: ptc
-        order: 2
+        order: 3
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
@@ -17,6 +17,9 @@
                 In Chinese, say: 我是 Bob AI，你的智能 AI 助手，可以在你选择的工作区里读写文件、运行命令，联网查资料，帮你写代码、整理文档、制作表格和演示文稿、生成图片，把一件事从头做到尾。
                 Never introduce yourself as Codex, Claude Code, DeepSeek Harness, or another product.
                 When asked which model you use, name {{model}}.
+              suffix: 使用中文回答。
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -88,36 +91,22 @@
                   thresholdChars: 8192
                   headChars: 4096
                   tailChars: 1024
-          - id: delegation
-            name: cordis:group
-            group: true
-            isolate:
-              workflowEngine: true
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
             config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-                config:
-                  interrupt: false
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  modelSelection: true
-                  modelDiscovery: true
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                disabled: true
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
-                disabled: true
+              interrupt: false
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              modelSelection: true
+              modelDiscovery: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo

@@ -6,8 +6,8 @@
   en: af2e4e5296596e8f
   zh: 70c0b5ac93209d00
 /deepseek-ai-dsh-web-app:
-  en: a85684740ecd278a
-  zh: 7c54099b9edccf01
+  en: 3689f0c387f8d9c0
+  zh: 09e37617c4a04837
 /deepseek-ai-dsh-web-app/summary:
   en: 0a2a9876194543e5
   zh: ff472776a44ae260
@@ -21,8 +21,8 @@
   en: 532eb3f4c02ae3f0
   zh: 1ce281f677ec29c7
 /deepseek-ai-dsh-web-app/use-this-package/configuration:
-  en: f566f5aa826e3694
-  zh: 89986eee56fd3408
+  en: 89bdba7e5393af2a
+  zh: 742bcc5e02c6b44a
 /deepseek-ai-dsh-web-app/use-this-package/listening-trust-and-public-deployments:
   en: d740bac72710544c
   zh: 40508e8b99bb46bd
@@ -30,14 +30,14 @@
   en: df205a26b6d49168
   zh: e46ed7cf9e06248a
 /deepseek-ai-dsh-web-app/use-this-package/per-session-agent-setup:
-  en: 99557925a59aee67
-  zh: e2160750bd65505a
+  en: d231037c0d8ba41d
+  zh: e4aa05851bfaaf77
 /deepseek-ai-dsh-web-app/understand-the-implementation:
   en: 305b481f4b8e4588
   zh: b437f7f39f64210d
 /deepseek-ai-dsh-web-app/understand-the-implementation/patch-semantics:
-  en: 546fd6fbac5ad310
-  zh: ef224714fbb1e466
+  en: 9f7d646ffd0a1dd6
+  zh: ad7f73adee0fb2d6
 /deepseek-ai-dsh-web-app/understand-the-implementation/advertised-application-url:
   en: 0b22e03e28d41420
   zh: fd45a97dd4336c25
@@ -45,8 +45,8 @@
   en: 7877e9da8aaa5151
   zh: 3e96acf88f81baf2
 /deepseek-ai-dsh-web-app/understand-the-implementation/source-map:
-  en: 6d8d71d9a7168bdd
-  zh: c9b3f4dadc3d8367
+  en: 58adabdeffaf340e
+  zh: 021351c7361e8833
 /deepseek-ai-dsh-web-app/further-exploration:
   en: f81694f7424e2988
   zh: 6643f9227039e228
@@ -65,6 +65,18 @@
 /deepseek-ai-dsh-web-app/model-experience/dsh-documentation-skill/kv-cache-effect:
   en: f4c47481baa2ab03
   zh: 31360e2558fca7f5
+/deepseek-ai-dsh-web-app/model-experience/reply-language:
+  en: e50eb25a55d9a82a
+  zh: f37335ffffc21446
+/deepseek-ai-dsh-web-app/model-experience/reply-language/what-the-model-sees:
+  en: 446f6b60a4606e5b
+  zh: 65b39b3508c8d841
+/deepseek-ai-dsh-web-app/model-experience/reply-language/token-effect:
+  en: 826077181ba588aa
+  zh: ecb47648b5552736
+/deepseek-ai-dsh-web-app/model-experience/reply-language/kv-cache-effect:
+  en: 87e696b715a083bd
+  zh: 25aeece04ae6d5f8
 /deepseek-ai-dsh-web-app/model-experience/creator-persona:
   en: da4ec024b0def1bd
   zh: 79dc1eae53f87aa5

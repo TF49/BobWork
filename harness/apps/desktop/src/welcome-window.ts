@@ -25,6 +25,7 @@ export function welcomeWindowOptions(platform: NodeJS.Platform, locale: DesktopL
     show: false,
     title: locale.messages.welcomeTitle,
     backgroundColor: platform === 'darwin' || platform === 'win32' ? '#00000000' : '#FFFFFF',
+    ...(platform === 'linux' ? { frame: false, autoHideMenuBar: true } : {}),
     ...(platform === 'darwin' ? {
       titleBarStyle: 'hidden',
       trafficLightPosition: { x: 21, y: 21 },
@@ -97,7 +98,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     for (const channel of [
       WELCOME_IPC.analyticsEnabled, WELCOME_IPC.analytics, WELCOME_IPC.takeNotice, WELCOME_IPC.loginOptions,
       WELCOME_IPC.createCaptcha, WELCOME_IPC.verifyCaptcha, WELCOME_IPC.signIn, WELCOME_IPC.twoFactor,
-      WELCOME_IPC.abandon, WELCOME_IPC.openAccountPage,
+      WELCOME_IPC.abandon, WELCOME_IPC.openAccountPage, WELCOME_IPC.rememberedLogin, WELCOME_IPC.forgetLogin,
     ]) {
       ipcMain.removeHandler(channel)
     }
@@ -124,19 +125,21 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Welco
     } else throw new Error('desktop welcome: invalid analytics event')
   })
   ipcMain.handle(WELCOME_IPC.takeNotice, async (event) => { assertSender(event); return operations.takeNotice() })
+  ipcMain.handle(WELCOME_IPC.rememberedLogin, async (event) => { assertSender(event); return operations.rememberedLogin() })
+  ipcMain.handle(WELCOME_IPC.forgetLogin, async (event) => { assertSender(event); return operations.forgetLogin() })
   ipcMain.handle(WELCOME_IPC.loginOptions, async (event) => { assertSender(event); return operations.loginOptions() })
   ipcMain.handle(WELCOME_IPC.createCaptcha, async (event) => { assertSender(event); return operations.createCaptcha() })
   ipcMain.handle(WELCOME_IPC.verifyCaptcha, async (event, answer: unknown) => {
     assertSender(event)
     return operations.verifyCaptcha(captchaAnswer(answer))
   })
-  ipcMain.handle(WELCOME_IPC.signIn, async (event, username: unknown, password: unknown) => {
+  ipcMain.handle(WELCOME_IPC.signIn, async (event, username: unknown, password: unknown, remember: unknown) => {
     assertSender(event)
     if (typeof username !== 'string' || username === '' || username.length > 256
-      || typeof password !== 'string' || password === '' || password.length > 1024) {
+      || typeof password !== 'string' || password === '' || password.length > 1024 || typeof remember !== 'boolean') {
       throw new Error('desktop welcome: invalid sign-in')
     }
-    return operations.signIn(username, password)
+    return operations.signIn(username, password, remember)
   })
   ipcMain.handle(WELCOME_IPC.twoFactor, async (event, code: unknown) => {
     assertSender(event)

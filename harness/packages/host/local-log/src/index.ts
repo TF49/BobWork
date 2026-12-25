@@ -1,26 +1,23 @@
 /**
- * Write the Host's log records to a local file, so that what the application did on this machine (sign-in steps,
+ * Write the Host's log records to local files, so that what the application did on this machine (sign-in steps,
  * session renewal, model access, warnings and errors of every plugin) can be read after the fact. Plugins keep
- * using `ctx.logger`; this plugin is the only writer of the file.
+ * using `ctx.logger`, and `keyEventLogger` for the records that also belong in the key-event file.
  *
  * @module dsh-local-log
  */
-import { join } from 'node:path'
 import { inspect } from 'node:util'
 import { Logger } from '@deepseek-ai/cordis'
 import type { Context, Exporter } from '@deepseek-ai/cordis'
 import { dshPath } from '@deepseek-ai/dsh-home-paths'
 import z from '@deepseek-ai/schemastery'
-import { LocalLogFile } from './file.ts'
-import type { LocalLogLevel } from './file.ts'
+import { LOCAL_LOG_MAX_BYTES, LOCAL_LOG_RETENTION_DAYS, LocalLog } from './file.ts'
+import type { LocalLogCategory, LocalLogLevel } from './file.ts'
+import type {} from './key-event.ts'
 
 export type { LocalLogLevel } from './file.ts'
 
 /** Cordis function-plugin name. */
 export const name = 'local-log'
-
-/** Name of the Host's log file inside the log directory. */
-const HOST_LOG_FILE = 'host.log'
 
 /**
  * The directory local logs are written to when none is configured: `state/local-log` under the Harness home.
@@ -34,15 +31,18 @@ function defaultLocalLogDirectory(): string {
 export interface Config {
   /** Directory of the log files. */
   readonly directory: string
-  /** Size in bytes at which `host.log` becomes `host.log.1` and a new file starts. */
+  /** Days of log files kept, today included; older files are deleted. */
+  readonly retentionDays: number
+  /** Size in bytes at which one day's file of one category stops growing until the next day. */
   readonly maxBytes: number
-  /** Least severe level recorded. */
+  /** Least severe level recorded in the detailed log; key events are recorded at every setting. */
   readonly level: LocalLogLevel
 }
 
 export const Config: z<Config> = z.object({
   directory: z.string().default(defaultLocalLogDirectory()),
-  maxBytes: z.number().step(1).min(4096).max(1024 * 1024 * 1024).default(5 * 1024 * 1024),
+  retentionDays: z.number().step(1).min(1).max(3650).default(LOCAL_LOG_RETENTION_DAYS),
+  maxBytes: z.number().step(1).min(4096).max(1024 * 1024 * 1024).default(LOCAL_LOG_MAX_BYTES),
   level: z.union(['error', 'warn', 'info', 'debug'] as const).default('info'),
 })
 
@@ -50,20 +50,26 @@ export const Config: z<Config> = z.object({
 const THRESHOLD: Record<LocalLogLevel, number> = { error: 0, warn: 1, info: 2, debug: 3 }
 
 /**
- * Record every log message at or above the configured level until the plugin is disposed.
+ * Record log messages until the plugin is disposed: those at or above the configured level in the detailed log, and
+ * key events and errors in the key-event log as well.
  * @param ctx - Host context whose logger is exported.
- * @param config - directory, size limit and level.
+ * @param config - directory, retention, size limit and level.
  */
 export function apply(ctx: Context, config: Config): void {
-  const file = new LocalLogFile(join(config.directory, HOST_LOG_FILE), config.maxBytes)
+  const log = new LocalLog(config)
+  const threshold = THRESHOLD[config.level]
   const exporter: Exporter = {
     colors: false,
-    levels: { default: THRESHOLD[config.level] },
+    // Key events are reported at `info` or above and must arrive when the detailed log records less than that.
+    levels: { default: Math.max(threshold, THRESHOLD.info) },
     formatters: { o: value => inspect(value, { depth: 4, compact: true, breakLength: Infinity }) },
     export(message) {
-      file.write(new Date(message.ts), message.type, message.name, Logger.format(exporter, message))
+      const categories: LocalLogCategory[] = []
+      if (message.level <= threshold) categories.push('detail')
+      if (message.keyEvent === true || message.type === 'error') categories.push('key')
+      if (categories.length > 0) log.write(new Date(message.ts), message.type, message.name, Logger.format(exporter, message), categories)
     },
   }
   ctx.logger.exporter(exporter)
-  ctx.logger('local-log').info('recording %s and more severe records to %s', config.level, file.path)
+  ctx.logger('local-log').info('recording %s and more severe records to %s, kept for %d days', config.level, config.directory, config.retentionDays)
 }

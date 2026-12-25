@@ -74,6 +74,15 @@ it.each(['plain', 'signature'])('shows completed paragraph first lines with a ri
       await mark.waitFor()
       expect(await mark.locator('animate').count()).toBe(0)
       const animationName = () => markGlyph.evaluate(element => getComputedStyle(element).animationName)
+      const prompt = (await page.locator('[data-chat-flow-kind="user"]').getByText('Show a streamed reasoning preview.', { exact: true }).boundingBox())!
+      const running = (await page.locator('[data-chat-running]').boundingBox())!
+      await page.mouse.move(prompt.x + 1, prompt.y + prompt.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(running.x + running.width - 4, running.y + running.height - 4, { steps: 10 })
+      await page.mouse.up()
+      const selected = await page.evaluate(() => window.getSelection()?.toString() ?? '')
+      expect(selected).toContain('Show a streamed reasoning preview.')
+      expect(selected).not.toContain('Deep diving')
       try {
         await page.emulateMedia({ reducedMotion: 'no-preference' })
         await expect.poll(() => markGlyph.isVisible()).toBe(true)

@@ -13,7 +13,7 @@ export type BobAcceptanceCheckResult = 'met' | 'partial' | 'unmet' | 'unknown'
 
 /** One requirement of the request and what the deliverables show about it. */
 export interface BobAcceptanceCheck {
-  /** The requirement, in the language of the request. */
+  /** The requirement, in Chinese. */
   requirement: string
   /** How well the deliverables meet it. */
   result: BobAcceptanceCheckResult
@@ -31,7 +31,7 @@ export type BobAcceptanceOutcome =
   | {
     kind: 'checked'
     verdict: BobAcceptanceVerdict
-    /** One or two sentences on the whole delivery, in the language of the request. */
+    /** One or two sentences on the whole delivery, in Chinese. */
     summary: string
     checks: BobAcceptanceCheck[]
   }

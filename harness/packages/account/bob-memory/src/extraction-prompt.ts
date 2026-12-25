@@ -39,7 +39,7 @@ export function extractionSystemPrompt(maxMemories: number): string {
     '',
     'The existing memories are listed with their ids. Do not repeat one. When the conversation corrects or contradicts one, write the corrected memory and put the old id in "replaces".',
     '',
-    `Answer with one JSON object and nothing else: {"memories": [{"title": "...", "content": "...", "kind": "preference" | "convention" | "decision" | "fact", "keywords": ["..."], "replaces": ["mem_..."]}]}. Write title and content in the language the user writes in. The title is one line of at most 80 characters; the content is one to three sentences that make sense on their own. Keywords are other words a later search might use, such as synonyms and the English or Chinese name of the same thing. Propose at most ${String(maxMemories)} memories, and answer {"memories": []} when nothing qualifies, which is the usual case.`,
+    `Answer with one JSON object and nothing else: {"memories": [{"title": "...", "content": "...", "kind": "preference" | "convention" | "decision" | "fact", "keywords": ["..."], "replaces": ["mem_..."]}]}. 使用中文回答: write title and content in Chinese, and keep the JSON field names and the listed kind values as given. The title is one line of at most 80 characters; the content is one to three sentences that make sense on their own. Keywords are other words a later search might use, such as synonyms and the English or Chinese name of the same thing. Propose at most ${String(maxMemories)} memories, and answer {"memories": []} when nothing qualifies, which is the usual case.`,
   ].join('\n')
 }
 

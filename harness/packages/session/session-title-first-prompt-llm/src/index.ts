@@ -4,7 +4,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
-import { type LlmResolvedModelInfo, type ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionTitleProviderId } from '@deepseek-ai/dsh-session-title/types'
@@ -13,6 +12,7 @@ import {
   type SessionTitleUserMessage,
 } from '@deepseek-ai/dsh-session-title'
 import {
+  bindSessionTitleModel,
   executeSessionTitleLlm,
   resolveSessionTitleLlmConfig,
   SessionTitleLlmConfigFields,
@@ -22,33 +22,35 @@ import {
 } from '@deepseek-ai/dsh-session-title-llm'
 /* jscpd:ignore-end */
 
-export const name = 'session-title-first-prompt-llm'
+export const name = brandString<SessionTitleProviderId>('session-title-first-prompt-llm')
 export const inject = ['sessionTitle', 'llm', 'sessions']
 
-/* jscpd:ignore-start -- each provider owns its title-length targets and reasoning control. */
+/* jscpd:ignore-start -- each provider owns its title-length targets. */
 /** Required execution controls plus this provider's title-length targets; no defaults. */
 export interface Config extends SessionTitleLlmConfig {
   /** Target word count for non-CJK titles. */
   readonly targetWords: number
   /** Target character count for Chinese, Japanese, or Korean titles. */
   readonly targetCjkCharacters: number
+  /** Instruction that selects the title language; omission follows the language of the messages. */
+  readonly languageInstruction?: string
 }
 
 /** Loader schema for this provider's required execution controls and title-length targets. */
 export const Config: z<Config> = z.object({
   targetWords: z.number().step(1).min(1).required(),
   targetCjkCharacters: z.number().step(1).min(1).required(),
+  languageInstruction: z.string(),
   maxInputBytes: SessionTitleLlmConfigFields.maxInputBytes,
   maxOutputTokens: SessionTitleLlmConfigFields.maxOutputTokens,
   timeoutMs: SessionTitleLlmConfigFields.timeoutMs,
-  provider: SessionTitleLlmConfigFields.provider,
-  model: SessionTitleLlmConfigFields.model,
 })
 
 /** Validated immutable provider policy. */
 interface ResolvedConfig extends ResolvedSessionTitleLlmConfig {
   readonly targetWords: number
   readonly targetCjkCharacters: number
+  readonly languageInstruction: string
 }
 
 /** Validate one positive title-length target. */
@@ -65,17 +67,14 @@ function assertTarget(name: 'targetWords' | 'targetCjkCharacters', value: number
  * @returns immutable provider policy.
  */
 function resolveConfig(config: Config): ResolvedConfig {
-  const { targetWords, targetCjkCharacters, ...execution } = config
+  const { targetWords, targetCjkCharacters, languageInstruction, ...execution } = config
   return {
     ...resolveSessionTitleLlmConfig(execution),
     targetWords: assertTarget('targetWords', targetWords),
     targetCjkCharacters: assertTarget('targetCjkCharacters', targetCjkCharacters),
+    languageInstruction: languageInstruction ?? 'Use the language of the messages.',
   }
 }
-
-/** Select the route's least supported reasoning effort for a title call. */
-const selectReasoningEffort = (model: Readonly<LlmResolvedModelInfo>): ReasoningEffortId | undefined =>
-  model.reasoning?.efforts[0]?.id
 /* jscpd:ignore-end */
 
 /* jscpd:ignore-start -- independent provider strategies share only the execution module, not prompt or parsing policy. */
@@ -84,7 +83,7 @@ function systemPrompt(config: ResolvedConfig): string {
   return [
     'Create a concise title for an AI coding-assistant session from the supplied human messages.',
     'Return only the title on one line, **in plain text of natural language**, with no quotes, prefix, explanation, Markdown, XML, or terminal control codes. No code is allowed.',
-    'Use the language of the messages.',
+    config.languageInstruction,
     `Aim for about ${config.targetWords} words in non-CJK languages or ${config.targetCjkCharacters} CJK characters.`,
     'If the messages give little to name, still return a short best-effort title, such as Greeting, instead of explaining.',
   ].join('\n')
@@ -139,22 +138,22 @@ function titleFromResponse(response: SessionTitleLlmResponse): string {
 /**
  * Register the first-prompt model provider.
  * @param ctx - context exposing session-title, LLM, and session services.
- * @param config - required route, target, byte, token, and timeout policy.
+ * @param config - required target, byte, token, and timeout policy.
  */
 export function apply(ctx: Context, config: Config): void {
   const resolved = resolveConfig(config)
-  const titleProvider = brandString<SessionTitleProviderId>(name)
+  const slot = bindSessionTitleModel(ctx, 'builtin')
   ctx.sessionTitle.register({
-    id: titleProvider,
+    id: name,
     automatic: 'first-prompt',
     async generate(request) {
       const first = request.messages[0]
       if (first === undefined) throw new Error('first-prompt title provider requires one human message')
-      const response = await executeSessionTitleLlm(ctx, resolved, request, titleProvider, {
+      const response = await executeSessionTitleLlm(ctx, resolved, request, name, {
+        slot,
         system: systemPrompt(resolved),
         input: frameMessages([first]),
         messageSeqs: [first.seq],
-        selectReasoningEffort,
       })
       return {
         title: titleFromResponse(response),

@@ -39,6 +39,29 @@ it('uses account Remote commands without returning additional wire fields', asyn
   ])
 })
 
+it('reads and removes the kept account name, and sends the choice with a sign-in', async () => {
+  const requests: unknown[] = []
+  let answer: unknown = { username: 'demo', remember: true, issuer: 'private' }
+  const backend = desktopAccountBackend('http://127.0.0.1:1234', (request) => {
+    requests.push(request)
+    return Promise.resolve(answer)
+  }, '')
+  expect(await backend.rememberedLogin()).toEqual({ username: 'demo', remember: true })
+  answer = { username: null, remember: false }
+  expect(await backend.forgetLogin()).toEqual({ username: null, remember: false })
+  answer = { status: 'signed-in' }
+  expect(await backend.signIn('demo', 'secret', false)).toEqual({ status: 'signed-in' })
+  expect(requests).toEqual([
+    { namespace: 'account', method: 'getRememberedLogin', args: {} },
+    { namespace: 'account', method: 'forgetLogin', args: {} },
+    { namespace: 'account', method: 'signInWithPassword', args: { username: 'demo', password: 'secret', remember: false } },
+  ])
+  answer = { username: 7, remember: true }
+  await expect(backend.rememberedLogin()).rejects.toThrow('invalid remembered sign-in')
+  answer = { username: 'demo' }
+  await expect(backend.rememberedLogin()).rejects.toThrow('invalid remembered sign-in')
+})
+
 it('does not replay an expiry reason from an account snapshot', () => {
   const state = { status: 'signed-out', attempt: null,
     links: { usageUrl: 'https://platform.deepseek.com/usage', topUpUrl: 'https://platform.deepseek.com/top_up' } }

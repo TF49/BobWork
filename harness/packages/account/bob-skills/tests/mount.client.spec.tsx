@@ -55,7 +55,7 @@ async function fixture() {
     userSkills: vi.fn(() => answered({ status: 'listed', skills: [] })),
     exportSkill: vi.fn(() => Promise.resolve<unknown>(FAILED)),
   }
-  ctx.provide('remote.bobSkills', calls as never)
+  ctx.provide('remote:bobSkills', calls as never)
   ctx.provide('locale', new LocaleRuntime(ctx))
   const send = vi.fn(async (_text: string) => {})
   const conversations = new Map<SessionId, { send: typeof send }>([[SESSION, { send }]])

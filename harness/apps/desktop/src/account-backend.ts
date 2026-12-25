@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
 import { parseRemoteStreamServerMessage, REMOTE_STREAM_MUX_PATH } from '@deepseek-ai/dsh-api-gateway/stream-protocol'
 import type {
-  BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaVerification, BobFailure, BobLoginOptions, BobSignInResult,
+  BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaVerification, BobFailure, BobLoginOptions, BobRememberedLogin, BobSignInResult,
 } from '@deepseek-ai/dsh-bob-account/types'
 import type { AccountClientMetadata, AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 
@@ -74,6 +74,15 @@ function bobFailure(value: Record<string, unknown>): BobFailure | undefined {
   return { status: 'failed', code: code as BobFailure['code'], message, ...retryAfterSeconds === undefined ? {} : { retryAfterSeconds } }
 }
 
+/** Decode the kept account name. @param wire - wire value. @returns the name, and whether to offer keeping the next one. */
+export function bobRememberedLogin(wire: unknown): BobRememberedLogin {
+  const { username, remember } = fields(wire)
+  if ((username !== null && typeof username !== 'string') || typeof remember !== 'boolean') {
+    throw /* plain-error: a malformed answer from the Host is a product defect, not an expected failure */ new Error('desktop account: invalid remembered sign-in')
+  }
+  return { username, remember }
+}
+
 /** Decode the site's sign-in requirements. @param wire - wire value. @returns the requirements or the failure. */
 export function bobLoginOptions(wire: unknown): BobLoginOptions | BobFailure {
   const value = fields(wire)
@@ -135,14 +144,23 @@ export function bobSignInResult(wire: unknown): BobSignInResult {
 export interface DesktopAccountBackend {
   /** @returns current account snapshot. */
   state(): Promise<AccountView>
+  /** @returns the account name to fill in, and whether to offer keeping the next one. */
+  rememberedLogin(): Promise<BobRememberedLogin>
+  /** @returns the state after removing the kept account name. */
+  forgetLogin(): Promise<BobRememberedLogin>
   /** @returns what the site requires before a password sign-in. */
   loginOptions(): Promise<BobLoginOptions | BobFailure>
   /** @returns a new slider puzzle for the sign-in being prepared. */
   createCaptcha(): Promise<BobCaptchaChallenge | BobFailure>
   /** @param answer - the person's recorded slider movement. @returns whether the site accepted it. */
   verifyCaptcha(answer: BobCaptchaAnswer): Promise<BobCaptchaVerification>
-  /** @param username - account name as typed. @param password - password as typed; sent once and not kept. @returns the outcome. */
-  signIn(username: string, password: string): Promise<BobSignInResult>
+  /**
+   * @param username - account name as typed.
+   * @param password - password as typed; sent once and not kept.
+   * @param remember - whether a completed sign-in keeps the account name for the next one.
+   * @returns the outcome.
+   */
+  signIn(username: string, password: string, remember: boolean): Promise<BobSignInResult>
   /** @param code - authenticator or backup code. @returns the outcome. */
   submitTwoFactor(code: string): Promise<BobSignInResult>
   /** @returns state after dropping the sign-in being prepared. */
@@ -179,10 +197,12 @@ export function desktopAccountBackend(origin: string, invoke: AccountInvoke, coo
   const raw = (method: string, args: Record<string, unknown> = {}): Promise<unknown> => invoke({ namespace: 'account', method, args })
   return {
     state: () => call('getState'),
+    rememberedLogin: async () => bobRememberedLogin(await raw('getRememberedLogin')),
+    forgetLogin: async () => bobRememberedLogin(await raw('forgetLogin')),
     loginOptions: async () => bobLoginOptions(await raw('getLoginOptions')),
     createCaptcha: async () => bobCaptchaChallenge(await raw('createCaptcha')),
     verifyCaptcha: async answer => bobCaptchaVerification(await raw('verifyCaptcha', { answer })),
-    signIn: async (username, password) => bobSignInResult(await raw('signInWithPassword', { username, password })),
+    signIn: async (username, password, remember) => bobSignInResult(await raw('signInWithPassword', { username, password, remember })),
     submitTwoFactor: async code => bobSignInResult(await raw('submitTwoFactor', { code })),
     abandon: () => call('abandonSignIn'),
     start: client => call('startSignIn', { client, callbackOrigin: new URL(origin).origin, loginSource: 'desktop' }),

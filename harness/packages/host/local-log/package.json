@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-local-log",
-  "description": "Write the Host's log records to a size-limited local file",
-  "version": "0.2.3-alpha.4",
+  "description": "Write the Host's log records to a detailed and a key-event local log, kept for 14 days",
+  "version": "0.4.0-alpha.1",
   "publishConfig": {
     "access": "public"
   },
@@ -21,6 +21,10 @@
     "./file": {
       "types": "./lib/types/file.d.ts",
       "default": "./lib/types/file.js"
+    },
+    "./key-event": {
+      "types": "./lib/types/key-event.d.ts",
+      "default": "./lib/types/key-event.js"
     },
     "./src/*": "./src/*",
     "./package.json": "./package.json",

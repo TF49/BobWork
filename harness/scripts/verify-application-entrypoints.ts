@@ -40,6 +40,7 @@ const EXECUTABLE_SOURCE_ALLOWLIST = new Map<string, string>([
   ['packages/account/bob-notify/tests/fixtures/driver.ts', 'test-only subprocess driver'],
   ['packages/account/bob-skills/tests/fixtures/driver.ts', 'test-only subprocess driver'],
   ['packages/account/bob-usage/tests/fixtures/driver.ts', 'test-only subprocess driver'],
+  ['packages/context/latest-reminder/tests/fixtures/driver.ts', 'test-only subprocess driver'],
   ['packages/context/time-context/tests/fixtures/driver.ts', 'test-only subprocess driver'],
   ['packages/experimental/webworker-packer/bin.js', 'build-only wrapper'],
   ['packages/experimental/webworker-packer/src/bin.ts', 'build-only implementation'],

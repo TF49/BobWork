@@ -6,7 +6,7 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: minimal
-        order: 3
+        order: 4
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
@@ -16,6 +16,7 @@
                 When the user asks who you are, introduce yourself as Bob AI in the user's language.
                 In Chinese, say: 我是 Bob AI，你的智能 AI 助手。
                 Never introduce yourself as Codex, Claude Code, DeepSeek Harness, or another product.
+                使用中文回答。
               complete: true
               includeRuntimeContext: false
           - id: tool-fs

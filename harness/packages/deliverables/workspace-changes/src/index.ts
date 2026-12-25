@@ -1,14 +1,9 @@
 /**
- * Summarizes the files each top-level turn changed from git working-tree
- * snapshots taken at turn start and turn end, plus whole-file captures taken
- * around each file-tool edit for paths git does not cover, and serves each
- * listed file's before-and-after comparison on demand. Each summary is
- * announced by a `workspace/changes` Session event that carries only the turn
- * number; summaries and comparisons are served through the `workspaceChanges`
- * service until the Session is disposed or, with a `storeRoot`, until the
- * Session's store directory is pruned, across Host restarts. The service also
- * restores the files a turn and its later turns changed. Outside a git
- * repository, or without git, the summary lists file-tool edits only.
+ * Combines Git snapshots and file-tool captures for each top-level turn. Only the turn number enters the
+ * Session log. With a `storeRoot`, summaries and comparisons outlive the Session and Host restarts until the
+ * Session's store directory is pruned; without one they expire with the Session. The service also restores the
+ * files a turn and its later turns changed.
+ * @see [Understand the implementation](../README.md#understand-the-implementation)
  */
 import { rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
@@ -251,7 +246,8 @@ export function apply(ctx: Context, config: Config): void {
   }, { prepend: true })
   ctx.on('tools/pre-execute', async (exec, next) => {
     const session = exec.agent?.session
-    const recorder = session === undefined ? undefined : recorders.get(session)
+    // A call bound to a non-local host mutates that host's files, not the Session directory.
+    const recorder = session === undefined || exec.host !== undefined ? undefined : recorders.get(session)
     if (recorder !== undefined) {
       mutations.set(exec, recorder)
       await recorder.settled()

@@ -110,7 +110,7 @@ async function fixture() {
     setLimits: vi.fn(() => Promise.resolve<unknown>({ ok: true, value: {} })),
     watchTask: vi.fn((_sessionId: SessionId, _signal: AbortSignal) => ({})),
   }
-  ctx.provide('remote.bobUsage', calls as never)
+  ctx.provide('remote:bobUsage', calls as never)
   ctx.provide('locale', new LocaleRuntime(ctx))
   await ctx.plugin(SlotRegistry)
   ctx.slots.register({

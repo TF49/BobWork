@@ -43,6 +43,41 @@ export type BobCatalog = Readonly<Record<BobRouteKind, readonly string[]>>
 /** A catalog offering nothing. */
 export const EMPTY_CATALOG: BobCatalog = { claude: [], gpt: [], chat: [] }
 
+/** How a Bob-routed step must end when its provider serves no model. */
+export interface RouteOutage {
+  /** The failure code: the account is signed out, or its key cannot be used. */
+  readonly code: 'ACCOUNT_SIGN_IN_REQUIRED' | 'AUTH'
+  /** English failure text; the chat view shows a localized message keyed by the code. */
+  readonly message: string
+}
+
+/**
+ * Why a step routed to a Bob provider cannot run, when that provider currently offers no model. The routes are torn
+ * down when the account signs out or its key becomes unusable (quota exhausted, disabled, or refused); without this
+ * the step reaches the dispatch and fails with the internal `NO_ADAPTER` ("no adapter registered for provider ...").
+ * @param provider - the provider the step selected.
+ * @param catalog - the models each route kind currently offers.
+ * @param access - the account's model-access status, and its message when it needs attention.
+ * @returns the failure the step should end with, or undefined when the route is live, the provider is not a Bob
+ * route, or model access is still being prepared.
+ */
+export function routeOutage(
+  provider: string,
+  catalog: BobCatalog,
+  access: { readonly status: string; readonly message?: string },
+): RouteOutage | undefined {
+  const kind = BOB_ROUTE_KINDS.find(candidate => BOB_ROUTES[candidate].provider === provider)
+  if (kind === undefined || catalog[kind].length > 0) return undefined
+  if (access.status === 'signed-out') {
+    return { code: 'ACCOUNT_SIGN_IN_REQUIRED', message: 'Sign in to Bob API to run this model.' }
+  }
+  if (access.status === 'needs-attention') {
+    const detail = access.message !== undefined && access.message !== '' ? ` (${access.message})` : ''
+    return { code: 'AUTH', message: `The selected Bob API key cannot be used; choose another key in settings.${detail}` }
+  }
+  return undefined
+}
+
 /** Words in a model id that mark a model no chat route can serve. */
 const NOT_CHAT = ['image', 'audio', 'video', 'embedding', 'asr', 'tts', 'whisper', 'dall-e', 'rerank', 'moderation', 'speech', 'realtime']
 

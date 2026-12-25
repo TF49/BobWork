@@ -114,7 +114,7 @@ async function fixture() {
     signOut: vi.fn(ok({ status: 'signed-out' })),
     follow: vi.fn((_signal: AbortSignal) => ({})),
   }
-  ctx.provide('remote.bobDouyin', calls as never)
+  ctx.provide('remote:bobDouyin', calls as never)
   ctx.provide('locale', new LocaleRuntime(ctx))
   await ctx.plugin(SlotRegistry)
   ctx.slots.register({

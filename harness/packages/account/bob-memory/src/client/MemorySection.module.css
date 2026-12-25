@@ -90,8 +90,10 @@
   cursor: pointer;
 }
 
-.kind:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+@media (hover: hover) {
+  .kind:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 .kind:focus-visible {

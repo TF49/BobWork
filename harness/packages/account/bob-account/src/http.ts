@@ -4,7 +4,7 @@
  *
  * @module dsh-bob-account/http
  */
-import { constants, publicEncrypt } from 'node:crypto'
+import { constants, createPublicKey, publicEncrypt } from 'node:crypto'
 
 /**
  * Cookie proving a solved slider puzzle; one use. The site's stricter policy appends the action, as in
@@ -311,16 +311,26 @@ export function codeOf(response: BobResponse): string {
   return typeof code === 'string' ? code : ''
 }
 
+/** Smallest RSA modulus a password is encrypted with, in bits; the site creates keys of this size. */
+const PASSWORD_KEY_MIN_BITS = 2048
+
 /**
  * Encrypt a password for the login request: RSA-OAEP with SHA-256 for both the digest and MGF1, empty label,
  * standard Base64. The password is encoded as typed, without trimming or normalization.
  * @param publicKeyPem - PEM-wrapped SPKI public key from the site.
  * @param password - the password as the user typed it.
  * @returns the Base64 ciphertext.
+ * @throws when the key is no RSA key of at least {@link PASSWORD_KEY_MIN_BITS} bits.
  */
 export function encryptPassword(publicKeyPem: string, password: string): string {
+  const key = createPublicKey(publicKeyPem)
+  if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength ?? 0) < PASSWORD_KEY_MIN_BITS) {
+    throw /* plain-error: the sign-in catches it and answers with the `protocol` failure */ new Error(
+      `bob-account: a password is encrypted only with an RSA key of at least ${String(PASSWORD_KEY_MIN_BITS)} bits`,
+    )
+  }
   return publicEncrypt(
-    { key: publicKeyPem, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
+    { key, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
     Buffer.from(password, 'utf8'),
   ).toString('base64')
 }

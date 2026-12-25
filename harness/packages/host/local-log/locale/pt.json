@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Registro local",
-    "description": "Grava as principais operações, avisos e erros do aplicativo neste computador em um arquivo de registro local de tamanho limitado, para consulta posterior."
+    "description": "Grava as operações, avisos e erros do aplicativo neste computador em um registro local detalhado e em outro de eventos principais. Ambos são mantidos por 14 dias."
   }
 }

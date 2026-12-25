@@ -34,7 +34,9 @@ it('forwards the documented pnpm purge command through both package scripts to t
   const publisher = join(directory, 'node_modules/@deepseek-ai/dsh-desktop-publisher')
   await mkdir(publisher)
   await writeFile(join(publisher, 'package.json'), JSON.stringify({ type: 'module', exports: { './*': './*' } }))
-  await copyFile(join(root, 'apps/desktop-publisher/src/desktop-auto-update-environment.mjs'), join(publisher, 'desktop-auto-update-environment.mjs'))
+  for (const filename of ['desktop-auto-update-environment.mjs', 'desktop-product.mjs']) {
+    await copyFile(join(root, 'apps/desktop-publisher/src', filename), join(publisher, filename))
+  }
   await writeFile(join(publisher, 'desktop-cos.ts'), "export const createDesktopCos = () => { throw new Error('unexpected COS') }")
   await copyFile(join(root, 'apps/desktop/scripts/upload-target.ts'), join(scripts, 'upload-target.ts'))
   for (const filename of ['desktop-build-paths.mjs']) {
@@ -45,7 +47,6 @@ it('forwards the documented pnpm purge command through both package scripts to t
     'desktop-package-environment.mjs': "export const loadDesktopPackageEnvironment = () => ({ DSH_DESKTOP_AUTO_UPDATE_ENV: 'production' })",
     'desktop-upload-plan.ts': "export const createDesktopUploadPlan = () => { throw new Error('unexpected installer read') }",
     'desktop-upload-run.ts': "export const uploadDesktopRelease = () => { throw new Error('unexpected upload') }",
-    'desktop-release-tag.ts': "export const desktopReleaseTag = () => { throw new Error('unexpected tag') }; export const tagDesktopRelease = desktopReleaseTag",
     'desktop-edgeone.ts': `
       import assert from 'node:assert/strict'
       export class DesktopPurgeError extends Error {}

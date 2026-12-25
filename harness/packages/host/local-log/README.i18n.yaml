@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/host/local-log/README.md
 /:
-  en: 5769a519fc92fcb6
-  zh: 9c3b92f1a7d3d2fb
+  en: 720a08fcf804dfb4
+  zh: 9c501572afd56fe4
 /deepseek-ai-dsh-local-log:
   en: a4372cda64f78ae1
   zh: 81659bc418f31a5b
 /deepseek-ai-dsh-local-log/summary:
-  en: 24b09cb62b265a54
-  zh: 1e64ebcaaf54cfec
+  en: 89c1d1523486b3cf
+  zh: d0c288980e95b26e
 /deepseek-ai-dsh-local-log/table-of-contents:
   en: e89177fa25f8eab6
   zh: 91d0798fdf5993ec
 /deepseek-ai-dsh-local-log/use-this-package:
-  en: 143a76243c99d5cd
-  zh: b1ca79ae988ad0e9
+  en: 989eff661f7e32e9
+  zh: 64c3cdd07ae3974a
 /deepseek-ai-dsh-local-log/what-is-recorded:
-  en: 274356c538442a93
-  zh: 0b2e7ba75f137566
+  en: 46b92fb3fc833bd5
+  zh: a9e7993c15b51fa2
 /deepseek-ai-dsh-local-log/model-experience:
   en: 76c32475988734d7
   zh: a105779805273669
@@ -27,8 +27,8 @@
   en: ca3015e252db0114
   zh: ebca9253cf15e8e9
 /deepseek-ai-dsh-local-log/known-limitations-and-deferred-work:
-  en: 0d82d83a5b708fb3
-  zh: 8344547d599d0732
+  en: b221304cd2e389cf
+  zh: 6c7ec79d03ebcb36
 /deepseek-ai-dsh-local-log/known-limitations-and-deferred-work/dev-note:
-  en: 1f54ae7fd2b472c1
-  zh: 0743ac4114def817
+  en: e03af091b479f826
+  zh: 3ce67e01837e5de0

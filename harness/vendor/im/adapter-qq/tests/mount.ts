@@ -1,4 +1,5 @@
 /** Shared offline mount of the QQ adapter for the mode specs. */
+import { fileURLToPath } from 'node:url'
 import { afterEach } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Http from '@deepseek-ai/cordis-plugin-http'
@@ -31,4 +32,4 @@ export async function mountQQ(input: Partial<QQConfig> = {}) {
 
 export const group: Target = { chat: { id: 'group:FBB1D91204242AAB8B61A0179A6245B0', type: 'group' } }
 export const direct: Target = { chat: { id: 'user:DD8246C68EC19CAF8D2AA76941180EA4', type: 'direct' } }
-export const goldens = new URL('./goldens', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+export const goldens = fileURLToPath(new URL('./goldens', import.meta.url))

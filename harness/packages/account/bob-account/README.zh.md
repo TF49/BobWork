@@ -64,17 +64,19 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 1. `getLoginOptions()` 读取 `GET /api/status`，报告是否开启密码登录，以及站点要求哪种人机验证：`none`、`slide` 或 `unsupported`（本客户端无法展示的验证，例如 Turnstile）。
 2. `createCaptcha()` 读取 `GET /api/captcha/generate?action=login`。拼图图片以 `data:` URL 跨越 Remote 命名空间。响应带有 `pow_salt` 和 `pow_bits` 时，服务在用户拖动期间开始计算工作量证明（`src/pow.ts`）：使 `<拼图 ID>:<salt>:<计数器>` 的 SHA-256 以相应数量的零位开头的最小计数器。
 3. `verifyCaptcha(answer)` 把滑块位置、记录的移动轨迹、滑块的移动方式和工作量证明（`pow_nonce`）提交到 `POST /api/captcha/verify`。用键盘移动滑块时，证明要多 4 位。站点对每个拼图只接受一次回答，其证明 cookie 有效期为 90 秒。拼图、证明 cookie 和登录请求共用一个 cookie 容器，因为站点靠 cookie 把它们关联起来。
-4. `signInWithPassword(username, password)` 提交 `POST /api/user/login`。站点报告 `password_login_encryption_enabled` 时，密码用 `GET /api/user/login/encryption-key` 返回的公钥加密（RSA-OAEP，SHA-256）；否则按站点自己的页面那样通过 HTTPS 发送。
+4. `signInWithPassword(username, password, remember)` 提交 `POST /api/user/login`。站点报告 `password_login_encryption_enabled` 时，密码用 `GET /api/user/login/encryption-key` 返回的公钥加密（RSA-OAEP，SHA-256），公钥不是至少 2048 位的 RSA 时在发送密码之前以 `protocol` 失败；否则按站点自己的页面那样通过 HTTPS 发送。
 5. 第 4 步的响应要求二次验证时，`submitTwoFactor(code)` 提交 `POST /api/user/login/2fa`。
 
 每个操作返回其结果，或返回一个 `BobFailure`，其 `code` 为 `network`、`rate-limited`、`rejected`、`protocol`、`storage`、`busy`、`expired`、`unsupported` 之一。`rejected` 带有站点自己的消息。`abandonSignIn()` 丢弃拼图证明和待完成的二次验证。
+
+带 `remember` 完成的登录把输入的账号名连同站点 origin 保存在 `bob-account/login-name` 凭证记录中；不带 `remember` 时移除已保存的账号名。该记录在退出登录和会话过期后仍然保留，因此欢迎窗口会填好账号名，用户只需输入密码。`getRememberedLogin()` 返回 `{ username, remember }`：为本站点保存的账号名或 null，以及是否默认保存下一次的账号名（用户拒绝过之后为 false）。`forgetLogin()` 立即移除账号名。在此功能之前保存的会话，会在下次启动时留下它的账号名。密码从不保存。
 
 如果站点已经签发会话 cookie 而登录请求的响应丢失，服务会续期一次以找回会话，而不是再次索要密码。
 
 <a id="session"></a>
 ## 会话
 
-会话保存在 `bob-account/session` 凭证记录中：access token、其过期时间、会话 ID 和站点的 cookie。access token 在过期前 60 秒以及启动时通过 `POST /api/user/auth/refresh` 续期。续期是单飞的；续期 cookie 每次使用都会轮换，因此响应丢失的续期会重试 20 秒，之后会话才算过期。续期接口返回 HTTP 401 时在本地退出账号并发出 `deepseek-account/session-expired`，桌面应用随之回到欢迎窗口。使用 Bob 路由的 Agent 不会被取消：它们的下一个模型步骤在 `agent/pre-step` 等待。同一用户重新登录后，被暂停的步骤继续；换了用户登录、退出登录或服务停止时，这些步骤被拒绝；等待期间取消的轮次立即结束。
+会话保存在 `bob-account/session` 凭证记录中：access token、其过期时间、会话 ID 和站点的 cookie。access token 在过期前 60 秒以及启动时通过 `POST /api/user/auth/refresh` 续期。续期是单飞的。续期 cookie 每次使用都会轮换，站点在 30 秒内收到刚换下的 cookie 时会返回同一次续期，因此没有收到响应或收到 HTTP 5xx 的续期会立即再发一次。只有站点拒绝才会结束会话：续期接口返回 HTTP 401 时在本地退出账号并发出 `deepseek-account/session-expired`，桌面应用随之回到欢迎窗口。再发一次仍没有响应时，会话和保存的 cookie 保持不变，下一次会话检查或需要 access token 的请求会再次续期。使用 Bob 路由的 Agent 不会被取消：它们的下一个模型步骤在 `agent/pre-step` 等待。同一用户重新登录后，被暂停的步骤继续；换了用户登录、退出登录或服务停止时，这些步骤被拒绝；等待期间取消的轮次立即结束。
 
 `getState()` 把用量链接到 `/usage-logs`、把充值链接到 `/wallet`，并设置 `openInBrowser`：站点网页会自行续期另一个会话，这会让本服务持有的会话失效，所以 Desktop 在系统浏览器中打开它们。
 
@@ -129,7 +131,20 @@ Bob 路由的请求以 `TRANSPORT`、`TIMEOUT` 或 `STREAM_CLOSED` 失败时计�
 <a id="local-log"></a>
 ## 本地日志
 
-服务通过 `ctx.logger('bob-account')` 把登录、会话、Key 和模型访问的各个步骤写入 Host 日志；[`local-log`](../../host/local-log/README.zh.md) 将其保存在 `$DSH_HOME/state/local-log/host.log`。站点请求以 debug 级别记录方法、路径、HTTP 状态码和耗时。密码、cookie、token、Key 的值和拼图图片绝不写入日志。
+服务通过 `ctx.logger('bob-account')` 把登录、会话、Key 和模型访问的各个步骤写入 Host 日志；[`local-log`](../../host/local-log/README.zh.md) 将其保存在详细日志 `$DSH_HOME/state/local-log/detail-<日期>.log` 中。站点请求以 debug 级别记录方法、路径、HTTP 状态码和耗时。密码、cookie、token、Key 的值和拼图图片绝不写入日志；账号以用户 ID 表示。
+
+以下关键事件还会写入同一目录的 `key-<日期>.log`：
+
+| 行首文字 | 含义 |
+|---|---|
+| `start: signed in as`、`start: not signed in` | 应用启动时是否有已保存的会话，以及该会话何时到期。 |
+| `signed in` | 登录完成。 |
+| `sign-in failed at the password`、`sign-in failed at the second step` | 登录失败，附失败代码和站点的消息。 |
+| `signed out: user #… signed out in the application` | 用户主动退出登录，附站点的 HTTP 状态码，或注明未能连接站点。 |
+| `signed out: the session of user #… ended without a sign-out` | 账号被动掉线：站点拒绝续期（附 HTTP 状态码、代码和消息）、会话到期，或站点把会话续期给了另一个账号。该行还注明此前的续期从何时开始失败。 |
+| `signed out: the credential store no longer has the session`、`signed out: the stored session could not be read` | 已保存的会话消失或无法使用。 |
+| `signed out: the session of user #… is replaced`、`signed out: the stored session … belongs to another site` | 会话被另一次登录或另一个站点 origin 取代。 |
+| `session not renewed`、`session renewed` | 续期失败但账号保持登录；以及之后第一次成功的续期。连续失败的后续几次只写入详细日志。 |
 
 <a id="testing-against-a-local-site"></a>
 ## 对接本地站点测试
@@ -177,7 +192,8 @@ BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm r
 - 站点请求不发送 `Accept-Language`，因此 `rejected` 消息以站点的默认语言返回。
 - `getBalance()` 从 `GET /api/user/self` 报告账号额度；请求日志和每日用量由 [`bob-usage`](../bob-usage/README.zh.md) 读取。
 - `getNotifications()` 始终返回 null；Bob API 不发布账号通知。
-- 本包没有针对服务本身的单元测试；`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明，`tests/expiry-hold.spec.ts` 覆盖会话过期期间暂停的步骤，`tests/pricing.spec.ts` 覆盖每个模型的价格，`tests/nodes.spec.ts` 覆盖站点列出的节点，`tests/http.spec.ts` 覆盖站点应答、NDJSON 行、`Retry-After` 和有字节上限的正文的读取；`bob-skills` 的 `tests/bob-skills.e2e.ts` 对接模拟站点验证技能请求。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过，价格通过桌面应用对接正式站点验证过。
+- 站点已经续期但响应丢失，而立即再发的一次也没有收到响应时，保存的 cookie 已被站点换下；站点 30 秒的重放窗口过后，下一次续期会被拒绝并退出账号。只有站点放宽重放窗口才能消除这种情况。
+- 针对服务本身，只有会话续期和保存的账号名有单元测试：`tests/session-renewal.spec.ts` 用一个具备站点 cookie 轮换、重放窗口和吊销规则的本地站点验证续期。`tests/remembered-login.spec.ts` 覆盖保存的账号名和加密密码所用的公钥，`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明，`tests/expiry-hold.spec.ts` 覆盖会话过期期间暂停的步骤，`tests/pricing.spec.ts` 覆盖每个模型的价格，`tests/nodes.spec.ts` 覆盖站点列出的节点，`tests/http.spec.ts` 覆盖站点应答、NDJSON 行、`Retry-After` 和有字节上限的正文的读取；`bob-skills` 的 `tests/bob-skills.e2e.ts` 对接模拟站点验证技能请求。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过，价格通过桌面应用对接正式站点验证过。
 - `listKeys()` 读到 1000 个 Key 后停止，并报告 `truncated`。
 
 <a id="dev-note"></a>
