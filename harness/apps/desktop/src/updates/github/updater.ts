@@ -1,4 +1,4 @@
-/** Desktop updater for unsigned installers published as GitHub Releases: check, verified download, then open the installer and quit. */
+/** Desktop updater for unsigned installers published as GitHub Releases: check, verified download, and installation. */
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { createReadStream, createWriteStream } from 'node:fs'
@@ -9,6 +9,7 @@ import { pipeline } from 'node:stream/promises'
 import { gt } from 'semver'
 import type { DesktopUpdateCancellation, DesktopUpdateCheckResult, DesktopUpdater } from '../updater.ts'
 import type { GitHubFetch, GitHubReleaseFeed } from './feed.ts'
+import { UpdateIdentityError, type InPlaceInstaller } from './in-place.ts'
 import { findSha256, selectGitHubRelease, type GitHubReleaseAsset, type GitHubReleaseCandidate } from './releases.ts'
 import type { GitHubReleaseSource } from './source.ts'
 
@@ -19,8 +20,14 @@ export interface GitHubReleaseUpdaterOptions {
   /** Transport for checksum lists and installers; redirects to GitHub's asset hosts are followed. */
   readonly fetch: GitHubFetch
   readonly currentVersion: () => string
-  /** Directory that receives the installer, created when missing. */
+  /** Directory that receives an installer the user opens, created when missing. */
   readonly downloadDirectory: () => string
+  /** Replaces the installed copy without user steps; omitted always opens the installer. */
+  readonly inPlace?: {
+    readonly installer: InPlaceInstaller
+    /** Directory owned by this updater for installers it applies itself; the first check of a process empties it. */
+    readonly directory: string
+  }
   /** Opens a file with its default application; resolves to an empty string on success, otherwise an error message. */
   readonly openPath: (path: string) => Promise<string>
   /** Quits the application after the installer opened. */
@@ -68,8 +75,9 @@ async function fileSha256(path: string): Promise<string | undefined> {
 }
 
 /**
- * Provides {@link DesktopUpdater} over GitHub Releases. Unsigned builds cannot be replaced in place, so installation opens
- * the downloaded installer, a DMG on macOS or a setup program on Windows, then quits so the old copy can be replaced.
+ * Provides {@link DesktopUpdater} over GitHub Releases. When {@link GitHubReleaseUpdaterOptions.inPlace} can replace the
+ * installed copy and the release publishes a SHA-256 digest, installation quits, replaces it, and opens it again.
+ * Otherwise it opens the downloaded installer, a DMG on macOS or a setup program on Windows, then quits.
  * The selected `channel` decides whether GitHub prereleases apply (`nightly`) or not (`stable`); drafts never apply.
  */
 export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater {
@@ -80,7 +88,11 @@ export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater
   allowPrerelease = false
   private newest: GitHubReleaseCandidate | undefined
   private checked: GitHubReleaseCandidate | undefined
-  private downloaded: { readonly version: string; readonly path: string } | undefined
+  private downloaded: { readonly version: string; readonly path: string; readonly inPlace?: InPlaceInstaller } | undefined
+  private replaceable = false
+  /** Settles once leftovers of an earlier replacement are removed; false when that replacement failed. */
+  private recovery: Promise<boolean> | undefined
+  private started = false
   private cancellation: DownloadCancellation | undefined
 
   /** @param options - Feed, transport, and platform effects. */
@@ -97,7 +109,14 @@ export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater
     return this.checked?.version === version ? this.checked : undefined
   }
 
+  /** Whether installation replaces the installed copy; false opens the installer for the user. Settled by check and download. */
+  get replacesInPlace(): boolean { return this.replaceable }
+
+  /** Installer waiting for the user to open it, when {@link replacesInPlace} is false after a download. */
+  get installerPath(): string | undefined { return this.downloaded?.inPlace === undefined ? this.downloaded?.path : undefined }
+
   /**
+   * The first check of a process that finds an update also removes the files of an earlier replacement.
    * @returns Whether the newest applicable release is newer than the installed version.
    * @throws {Error} When the release list cannot be read; see {@link GitHubReleaseFeed.releases}.
    */
@@ -114,14 +133,18 @@ export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater
     this.newest = newest
     this.checked = available
     if (this.downloaded?.version !== available?.version) this.downloaded = undefined
+    if (available !== undefined && this.downloaded === undefined) {
+      this.replaceable = await (this.recovery ??= this.recover()) && (await this.options.inPlace?.installer.available() ?? false)
+    }
     this.cancellation = new DownloadCancellation()
     return { isUpdateAvailable: available !== undefined, updateInfo: { version: available?.version ?? current },
       cancellationToken: this.cancellation }
   }
 
   /**
-   * Download the checked installer to the download directory and verify it against GitHub's asset digest, the
-   * release's `SHA256SUMS.txt`, or, when neither exists, the published size. An identical earlier download is reused.
+   * Download the checked installer and verify it against GitHub's asset digest, the release's `SHA256SUMS.txt`, or,
+   * when neither exists, the published size. An identical earlier download is reused. An installer verified by digest is
+   * then prepared to replace the installed copy; if that fails for another reason than its identity, the user opens it.
    * @param cancellationToken - Token returned by the check that found this release.
    * @returns The installer path.
    * @throws {Error} On network, filesystem, or verification failure; partial files are removed.
@@ -133,10 +156,6 @@ export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater
       ? this.cancellation
       : new DownloadCancellation()
     const cancelled = owned.signal
-    const directory = this.options.downloadDirectory()
-    await mkdir(directory, { recursive: true })
-    const target = join(directory, release.installer.name)
-    const partial = `${target}.part`
     const controller = new AbortController()
     const forward = (): void => { controller.abort(cancelled.reason) }
     cancelled.addEventListener('abort', forward, { once: true })
@@ -148,12 +167,20 @@ export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater
         controller.abort(Object.assign(new Error('desktop update: installer download timed out (ETIMEDOUT)'), { code: 'ETIMEDOUT' }))
       }, this.options.idleTimeoutMs ?? 60_000)
     }
+    let partial: string | undefined
     try {
       touch()
       const expected = release.installer.sha256 ?? await this.checksum(release, controller.signal)
+      if (expected === undefined) this.replaceable = false
+      const { inPlace, downloadDirectory } = this.options
+      const directory = this.replaceable && inPlace !== undefined ? inPlace.directory : downloadDirectory()
+      await mkdir(directory, { recursive: true })
+      const target = join(directory, release.installer.name)
+      partial = `${target}.part`
       if (expected !== undefined && await fileSha256(target) === expected) {
         this.emit('download-progress', { percent: 100, transferred: release.installer.size, total: release.installer.size })
-        return this.finish(release, target)
+        clearTimeout(idle)
+        return await this.finish(release, target)
       }
       touch()
       const response = await this.options.fetch(release.installer.url, { cache: 'no-store', signal: controller.signal })
@@ -186,9 +213,9 @@ export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater
       }
       if (reported < 100) this.emit('download-progress', { percent: 100, transferred, total: transferred })
       await rename(partial, target)
-      return this.finish(release, target)
+      return await this.finish(release, target)
     } catch (error) {
-      await rm(partial, { force: true }).catch((cleanupError: unknown) => { console.warn('desktop update: could not remove partial installer', cleanupError) })
+      if (partial !== undefined) await rm(partial, { force: true }).catch((cleanupError: unknown) => { console.warn('desktop update: could not remove partial installer', cleanupError) })
       const reason: unknown = controller.signal.reason
       throw controller.signal.aborted && reason instanceof Error ? reason : error
     } finally {
@@ -197,32 +224,72 @@ export class GitHubReleaseUpdater extends EventEmitter implements DesktopUpdater
     }
   }
 
-  /** Open the downloaded installer, then quit; failures are emitted as `error` without quitting. */
+  /** Start the replacement or open the downloaded installer, then quit; failures are emitted as `error` without quitting. */
   quitAndInstall(): void {
     const downloaded = this.downloaded
     void Promise.resolve().then(async () => {
       if (downloaded === undefined) throw new Error('desktop update: no downloaded installer')
+      if (downloaded.inPlace !== undefined) {
+        this.started = true
+        try { await downloaded.inPlace.start(true) } catch (error) {
+          this.started = false
+          throw error
+        }
+        this.options.quit()
+        return
+      }
       const problem = await this.options.openPath(downloaded.path)
       if (problem !== '') throw new Error(`desktop update: could not open ${downloaded.path}: ${problem}`)
       this.options.quit()
     }).catch((error: unknown) => { this.emit('error', error instanceof Error ? error : new Error(String(error))) })
   }
 
+  /** Apply a prepared update while the application quits, without opening it again. Does nothing after {@link quitAndInstall}. */
+  installOnQuit(): void {
+    const installer = this.downloaded?.inPlace
+    if (installer === undefined || this.started) return
+    this.started = true
+    void installer.start(false).catch((error: unknown) => { console.error('desktop update: could not start the replacement while quitting', error) })
+  }
+
   /**
-   * Retire the checked target before another channel is used; downloaded files stay in the download directory.
-   * @returns After the in-flight download, if any, was asked to stop.
+   * Retire the checked target before another channel is used; installers the user opens stay in the download directory.
+   * @returns After the in-flight download, if any, was asked to stop and a prepared replacement was removed.
    */
-  discard(): Promise<void> {
+  async discard(): Promise<void> {
+    const prepared = this.downloaded?.inPlace
     this.cancellation?.cancel()
     this.cancellation = undefined
     this.checked = undefined
     this.newest = undefined
     this.downloaded = undefined
-    return Promise.resolve()
+    await prepared?.discard()
   }
 
-  private finish(release: GitHubReleaseCandidate, path: string): string[] {
-    this.downloaded = { version: release.version, path }
+  private async recover(): Promise<boolean> {
+    const { inPlace } = this.options
+    if (inPlace === undefined) return true
+    // On Windows the setup program that opened this process may still be running; a later launch removes its file.
+    await rm(inPlace.directory, { recursive: true, force: true })
+      .catch((error: unknown) => { console.warn('desktop update: could not remove an earlier installer', error) })
+    try {
+      if (!await inPlace.installer.recover()) return true
+      console.warn('desktop update: the last replacement failed; the installer opens instead')
+    } catch (error) { console.warn('desktop update: could not remove an earlier replacement', error) }
+    return false
+  }
+
+  private async finish(release: GitHubReleaseCandidate, path: string): Promise<string[]> {
+    const installer = this.replaceable ? this.options.inPlace?.installer : undefined
+    try { await installer?.prepare(path, release.version) } catch (error) {
+      if (error instanceof UpdateIdentityError) {
+        await rm(path, { force: true })
+        throw error
+      }
+      console.warn('desktop update: could not prepare the replacement; the installer opens instead', error)
+      this.replaceable = false
+    }
+    this.downloaded = { version: release.version, path, ...installer === undefined || !this.replaceable ? {} : { inPlace: installer } }
     this.emit('update-downloaded', { version: release.version })
     return [path]
   }

@@ -87,6 +87,16 @@ describe('desktop update coordinator', () => {
     expect(f.quitAndInstall).not.toHaveBeenCalled()
   })
 
+  it('returns an automatic download failure without publishing it, so the release stays available', async () => {
+    const f = fixture()
+    await f.coordinator.check()
+    f.downloadUpdate.mockRejectedValueOnce(new Error('offline'))
+    expect(await f.coordinator.download('1.1.0-rc.2', undefined, true)).toMatchObject({ phase: 'error', failedOperation: 'download' })
+    expect(f.coordinator.state).toEqual({ phase: 'available', version: '1.1.0-rc.2' })
+    expect(f.states.some(state => state.phase === 'error')).toBe(false)
+    expect(await f.coordinator.download('1.1.0-rc.2', undefined, true)).toEqual({ phase: 'ready', version: '1.1.0-rc.2' })
+  })
+
   it('retains an asynchronous installer failure after quitAndInstall returns', async () => {
     const f = fixture()
     await f.coordinator.check()

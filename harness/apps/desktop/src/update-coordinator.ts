@@ -190,9 +190,10 @@ export class DesktopUpdateCoordinator {
   /**
    * @param version - Version shown in the user's download confirmation.
    * @param revision - Revision captured by the download confirmation; omitted uses the current target.
+   * @param automatic - Whether no user asked for this download: a failure is returned, and the published state goes back to `available`.
    * @returns Download readiness or failure, without authorizing installation.
    */
-  async download(version: string, revision = this.generation): Promise<DesktopUpdateState> {
+  async download(version: string, revision = this.generation, automatic = false): Promise<DesktopUpdateState> {
     this.assertLive()
     if (revision !== this.generation || this.configurationError !== undefined || this.switching > 0) return this.current
     if (this.downloaded || this.installOperation !== undefined) return this.current
@@ -215,7 +216,10 @@ export class DesktopUpdateCoordinator {
         if (generation !== this.generation || this.disposed) return this.current
         this.release = { kind: 'checked', version }
         this.downloadResult?.(false, error instanceof DesktopUpdatePreparationError ? error.kind : 'download_failed')
-        return this.setState(this.failure(error, 'download'))
+        const failure = this.failure(error, 'download')
+        if (!automatic) return this.setState(failure)
+        this.setState({ phase: 'available', version })
+        return failure
       }
     }).finally(() => { this.downloadOperation = undefined })
     return this.downloadOperation

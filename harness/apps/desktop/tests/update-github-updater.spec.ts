@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DesktopUpdateState } from '../src/ipc.ts'
 import type { GitHubFetch } from '../src/updates/github/feed.ts'
+import { UpdateIdentityError, type InPlaceInstaller } from '../src/updates/github/in-place.ts'
 import { parseGitHubReleases, type GitHubRelease } from '../src/updates/github/releases.ts'
 import { GitHubReleaseUpdater } from '../src/updates/github/updater.ts'
 
@@ -35,7 +37,12 @@ function release(version: string, options: { sums?: string | null; digest?: stri
     published_at: '2026-12-06T10:00:00Z', body: 'notes', assets }])
 }
 
-async function fixture(releases: GitHubRelease[], options: { sums?: string; body?: Buffer; current?: string } = {}) {
+async function fixture(releases: GitHubRelease[], options: {
+  sums?: string
+  body?: Buffer
+  current?: string
+  inPlace?: { installer: InPlaceInstaller; directory: string }
+} = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'dsh-github-updater-'))
   directories.push(directory)
   const requests: string[] = []
@@ -49,13 +56,24 @@ async function fixture(releases: GitHubRelease[], options: { sums?: string; body
   const quit = vi.fn()
   const releasesCall = vi.fn(async () => releases)
   const updater = new GitHubReleaseUpdater({ source, feed: { releases: releasesCall }, fetch, currentVersion: () => options.current ?? '0.2.3',
-    downloadDirectory: () => directory, openPath, quit, platform: 'darwin', arch: 'arm64' })
+    downloadDirectory: () => directory, openPath, quit, platform: 'darwin', arch: 'arm64',
+    ...options.inPlace === undefined ? {} : { inPlace: options.inPlace } })
   const states: DesktopUpdateState[] = []
   const beforeRestart = vi.fn(async () => true)
   const coordinator = new DesktopUpdateCoordinator((state) => { states.push(state); return state }, beforeRestart, updater,
     () => true, () => options.current ?? '0.2.3', undefined, 'stable', () => updater.discard())
   coordinators.push(coordinator)
   return { directory, requests, fetch, openPath, quit, updater, coordinator, states, beforeRestart, releasesCall }
+}
+
+function inPlaceInstaller() {
+  return {
+    recover: vi.fn(async () => false),
+    available: vi.fn(async () => true),
+    prepare: vi.fn(async (path: string, _version: string) => { await rm(path) }),
+    start: vi.fn(async (_relaunch: boolean) => {}),
+    discard: vi.fn(async () => {}),
+  } satisfies InPlaceInstaller
 }
 
 describe('GitHub Releases updater', () => {
@@ -146,5 +164,114 @@ describe('GitHub Releases updater', () => {
     if (message === 'cancelled') result.cancellationToken?.cancel()
     await expect(downloading).rejects.toThrow(message)
     expect(await readdir(f.directory)).toEqual([])
+  })
+})
+
+describe('GitHub Releases updater with a replaceable installation', () => {
+  async function replaceable(releases = release('0.2.4', { digest }), options: { body?: Buffer } = {}) {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-github-in-place-'))
+    directories.push(root)
+    const directory = join(root, 'updates')
+    const installer = inPlaceInstaller()
+    return { ...await fixture(releases, { ...options, inPlace: { installer, directory } }), installer, own: directory }
+  }
+
+  it('prepares the verified installer, then replaces and reopens the application after confirmation', async () => {
+    const f = await replaceable()
+    await f.coordinator.check()
+    expect(f.updater.replacesInPlace).toBe(true)
+    expect(await f.coordinator.download('0.2.4')).toEqual({ phase: 'ready', version: '0.2.4' })
+    expect(f.installer.prepare.mock.calls).toEqual([[join(f.own, 'BobWork-0.2.4-macos-arm64.dmg'), '0.2.4']])
+    expect(await readdir(f.directory)).toEqual([])
+    expect(f.updater.installerPath).toBeUndefined()
+    await f.coordinator.install('0.2.4')
+    await vi.waitFor(() => { expect(f.quit).toHaveBeenCalledOnce() })
+    f.updater.installOnQuit()
+    expect(f.installer.start.mock.calls).toEqual([[true]])
+    expect(f.openPath).not.toHaveBeenCalled()
+  })
+
+  it('applies a prepared update on quit without reopening, and does nothing when none is prepared', async () => {
+    const f = await replaceable()
+    await f.coordinator.check()
+    f.updater.installOnQuit()
+    expect(f.installer.start).not.toHaveBeenCalled()
+    await f.coordinator.download('0.2.4', undefined, true)
+    f.updater.installOnQuit()
+    f.updater.installOnQuit()
+    expect(f.installer.start.mock.calls).toEqual([[false]])
+  })
+
+  it('empties its own download directory once and opens the installer when the last replacement failed', async () => {
+    const f = await replaceable()
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await mkdir(f.own)
+    await writeFile(join(f.own, 'BobWork-0.2.3-macos-arm64.dmg'), 'old')
+    f.installer.recover.mockResolvedValueOnce(true)
+    await f.coordinator.check()
+    await f.coordinator.check()
+    expect(f.installer.recover).toHaveBeenCalledOnce()
+    expect(existsSync(f.own)).toBe(false)
+    expect(f.updater.replacesInPlace).toBe(false)
+    await f.coordinator.download('0.2.4')
+    expect(f.updater.installerPath).toBe(join(f.directory, 'BobWork-0.2.4-macos-arm64.dmg'))
+    expect(f.installer.prepare).not.toHaveBeenCalled()
+    warning.mockRestore()
+  })
+
+  it('never replaces the application with an installer that has no published digest', async () => {
+    const f = await replaceable(release('0.2.4', { sums: null }))
+    await f.coordinator.check()
+    expect(await f.coordinator.download('0.2.4')).toEqual({ phase: 'ready', version: '0.2.4' })
+    expect(f.updater.replacesInPlace).toBe(false)
+    expect(f.installer.prepare).not.toHaveBeenCalled()
+    expect(await readdir(f.directory)).toEqual(['BobWork-0.2.4-macos-arm64.dmg'])
+  })
+
+  it('opens the kept installer when the replacement cannot be prepared', async () => {
+    const f = await replaceable()
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    f.installer.prepare.mockRejectedValueOnce(new Error('hdiutil failed'))
+    await f.coordinator.check()
+    expect(await f.coordinator.download('0.2.4')).toEqual({ phase: 'ready', version: '0.2.4' })
+    const path = join(f.own, 'BobWork-0.2.4-macos-arm64.dmg')
+    expect(f.updater.installerPath).toBe(path)
+    f.updater.installOnQuit()
+    await f.coordinator.install('0.2.4')
+    await vi.waitFor(() => { expect(f.quit).toHaveBeenCalledOnce() })
+    expect(f.openPath).toHaveBeenCalledWith(path)
+    expect(f.installer.start).not.toHaveBeenCalled()
+    warning.mockRestore()
+  })
+
+  it('discards an installer that holds the wrong application', async () => {
+    const f = await replaceable()
+    f.installer.prepare.mockRejectedValueOnce(new UpdateIdentityError('wrong application'))
+    await f.coordinator.check()
+    expect(await f.coordinator.download('0.2.4', undefined, true)).toMatchObject({ phase: 'error', message: 'wrong application' })
+    expect(f.coordinator.state).toEqual({ phase: 'available', version: '0.2.4' })
+    expect(await readdir(f.own)).toEqual([])
+  })
+
+  it('keeps running when the replacement cannot start, and may still apply it on quit', async () => {
+    const f = await replaceable()
+    f.installer.start.mockRejectedValueOnce(new Error('spawn failed'))
+    await f.coordinator.check()
+    await f.coordinator.download('0.2.4')
+    await f.coordinator.install('0.2.4')
+    await vi.waitFor(() => { expect(f.coordinator.state).toMatchObject({ phase: 'error', failedOperation: 'install', message: 'spawn failed' }) })
+    expect(f.quit).not.toHaveBeenCalled()
+    f.updater.installOnQuit()
+    expect(f.installer.start.mock.calls).toEqual([[true], [false]])
+  })
+
+  it('removes a prepared replacement when the channel changes', async () => {
+    const f = await replaceable()
+    await f.coordinator.check()
+    await f.coordinator.download('0.2.4')
+    await f.updater.discard()
+    expect(f.installer.discard).toHaveBeenCalledOnce()
+    f.updater.installOnQuit()
+    expect(f.installer.start).not.toHaveBeenCalled()
   })
 })

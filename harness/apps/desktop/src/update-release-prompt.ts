@@ -2,7 +2,7 @@
  * Shell-locale copy for GitHub release prompts: the available-release choice, the downloaded-installer confirmation,
  * and the up-to-date detail.
  */
-import { formatDesktopMessage, type DesktopLocale } from './locale.ts'
+import { desktopUpdateReadyConfirmation, formatDesktopMessage, type DesktopLocale } from './locale.ts'
 import { summarizeReleaseNotes, type GitHubReleaseCandidate } from './updates/github/releases.ts'
 
 /** Choices offered for an available release, in button order; closing the dialog means `later`. */
@@ -27,9 +27,10 @@ export function formatReleaseDate(iso: string | undefined, locale: DesktopLocale
  * @param locale - Shell locale.
  * @param release - Checked release newer than the installed version.
  * @param currentVersion - Installed version.
+ * @param inPlace - Whether the application installs the download itself instead of handing the user an installer.
  * @returns Message, detail, and buttons whose indexes follow {@link RELEASE_PROMPT_CHOICES}; the close control is `later`.
  */
-export function releaseAvailablePrompt(locale: DesktopLocale, release: GitHubReleaseCandidate, currentVersion: string): {
+export function releaseAvailablePrompt(locale: DesktopLocale, release: GitHubReleaseCandidate, currentVersion: string, inPlace = false): {
   message: string
   detail: string
   buttons: string[]
@@ -42,7 +43,9 @@ export function releaseAvailablePrompt(locale: DesktopLocale, release: GitHubRel
   return {
     message: formatDesktopMessage(messages.updateAvailable, { version: release.version }),
     detail: notes === '' ? facts : `${facts}\n\n${messages.updateReleaseNotes}\n${notes}`,
-    buttons: [messages.updateDownloadInstaller, messages.updateOpenReleasePage, messages.updateSkipVersion],
+    buttons: [
+      inPlace ? messages.updateDownload : messages.updateDownloadInstaller, messages.updateOpenReleasePage, messages.updateSkipVersion,
+    ],
     cancelId: RELEASE_PROMPT_CHOICES.indexOf('later'),
   }
 }
@@ -53,6 +56,22 @@ export function releaseAvailablePrompt(locale: DesktopLocale, release: GitHubRel
  */
 export function releasePromptChoice(response: number): ReleasePromptChoice {
   return RELEASE_PROMPT_CHOICES[response] ?? 'later'
+}
+
+/**
+ * Confirmation for an update the application installs itself: what the restart does, what happens without it, and the summarized notes.
+ * @param locale - Shell locale.
+ * @param version - Prepared version.
+ * @param release - Details of that version, when the last check still holds them.
+ * @param platform - Operating system presenting the confirmation.
+ * @returns Title and detail.
+ */
+export function updateReadyConfirmation(locale: DesktopLocale, version: string, release: GitHubReleaseCandidate | undefined,
+  platform: NodeJS.Platform): { message: string; detail: string } {
+  const { message, detail } = desktopUpdateReadyConfirmation(locale.messages, version, platform)
+  const notes = release === undefined ? '' : summarizeReleaseNotes(release.notes)
+  return { message, detail: [`${detail}\n${locale.messages.updateOnQuitDetail}`,
+    ...notes === '' ? [] : [`${locale.messages.updateReleaseNotes}\n${notes}`]].join('\n\n') }
 }
 
 /**

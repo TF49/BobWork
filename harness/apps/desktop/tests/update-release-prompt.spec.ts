@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { resolveDesktopLocale } from '../src/locale.ts'
 import {
   applicationBundleName, displayFolder, formatReleaseDate, installerReadyConfirmation, releaseAvailablePrompt, releasePromptChoice,
-  upToDateDetail,
+  updateReadyConfirmation, upToDateDetail,
 } from '../src/update-release-prompt.ts'
 import type { GitHubReleaseCandidate } from '../src/updates/github/releases.ts'
 
@@ -25,6 +25,18 @@ describe('GitHub release prompts', () => {
     })
     expect(releaseAvailablePrompt(en, { ...release, notes: '' }, '0.2.3').detail).toBe('Released: December 6, 2026\nCurrent version: 0.2.3')
     expect([0, 1, 2, 3, 7].map(releasePromptChoice)).toEqual(['download', 'page', 'skip', 'later', 'later'])
+  })
+
+  it('offers a plain download when the application installs it itself', () => {
+    expect(releaseAvailablePrompt(zh, release, '0.2.3', true).buttons).toEqual(['下载更新', '查看发布页', '跳过这个版本'])
+  })
+
+  it('says that a prepared update installs by itself now or on quit, with the notes when known', () => {
+    expect(updateReadyConfirmation(zh, '0.2.4', release, 'darwin')).toEqual({
+      message: '新版本 0.2.4 已准备就绪',
+      detail: '更新期间应用将暂时关闭，完成后会自动打开。\n选择稍后更新时，下次退出应用会自动安装新版本。\n\n更新说明：\n• 新增自动检查更新\n• 修复登录问题',
+    })
+    expect(updateReadyConfirmation(en, '0.2.4', undefined, 'darwin').detail).toBe('The app will close during the update and reopen automatically when it is complete.\nIf you update later, the new version is installed the next time you quit the app.')
   })
 
   it('explains how to replace the application from the downloaded DMG', () => {

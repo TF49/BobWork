@@ -13,7 +13,7 @@ import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-prod
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { adoptMovedAppImage, installLinuxAppImageEntry } from './linux-appimage-entry.ts'
 import { fileURLToPath } from 'node:url'
 import {
@@ -72,9 +72,16 @@ import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
 import { DesktopUpdateSchedule, GITHUB_UPDATE_SCHEDULE_DEFAULTS, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
 import { DesktopUpdateSkip } from './update-skip.ts'
-import { applicationBundleName, displayFolder, installerReadyConfirmation, releaseAvailablePrompt, releasePromptChoice, upToDateDetail } from './update-release-prompt.ts'
+import {
+  applicationBundleName, displayFolder, installerReadyConfirmation, releaseAvailablePrompt, releasePromptChoice, updateReadyConfirmation,
+  upToDateDetail,
+} from './update-release-prompt.ts'
+import { AutomaticUpdate } from './automatic-update.ts'
 import { GitHubReleaseFeed } from './updates/github/feed.ts'
 import { GitHubReleaseUpdater } from './updates/github/updater.ts'
+import type { InPlaceInstaller } from './updates/github/in-place.ts'
+import { MacOSInPlaceInstaller } from './updates/github/macos-in-place.ts'
+import { WindowsInPlaceInstaller } from './updates/github/windows-in-place.ts'
 import { gitHubReleasesUrl, resolveGitHubReleaseSource } from './updates/github/source.ts'
 import { desktopUpdateErrorSummary, presentDesktopUpdate } from './update-presentation.ts'
 import { desktopErrorState } from './startup-error.ts'
@@ -547,7 +554,7 @@ async function main(): Promise<void> {
   const updatePresentation = (state: DesktopUpdateState) => ({
     ...presentDesktopUpdate(state.phase === 'available' && state.version === updateSkip.version ? { phase: 'idle' } : state),
     ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
-  // Assigned once the prompt flow exists; offers a newly found GitHub release once per version and process.
+  // Assigned once the prompt flow exists; downloads or offers a newly found GitHub release.
   let announceUpdate = (): void => {}
   const systemLanguages = app.getPreferredSystemLanguages()
   let locale = windowsLanguage === undefined
@@ -791,7 +798,7 @@ async function main(): Promise<void> {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send(DESKTOP_IPC.updatesPresentation, updatePresentation(state))
     }
-    if (state.phase === 'available') setTimeout(() => { announceUpdate() }, 0)
+    if (state.phase === 'available' || state.phase === 'ready') setTimeout(() => { announceUpdate() }, 0)
     if (state.phase === 'error' && state.failedOperation !== 'check' && state.failedOperation !== 'configuration') {
       if (state.failedOperation === 'install' && fileDragStopped && !quitting) {
         fileDragCleanups.add(installFileDrag())
@@ -870,6 +877,11 @@ async function main(): Promise<void> {
   const githubSource = resolveGitHubReleaseSource(process.env, app.isPackaged,
     typeof manifest === 'object' && manifest !== null && 'bobWorkReleaseRepository' in manifest ? manifest.bobWorkReleaseRepository : undefined)
   const githubFetch = (url: string, init: RequestInit): Promise<Response> => net.fetch(url, init)
+  let inPlaceInstaller: InPlaceInstaller | undefined
+  if (app.isPackaged && process.platform === 'darwin') {
+    inPlaceInstaller = new MacOSInPlaceInstaller({ executable: process.execPath, pid: process.pid })
+  } else if (app.isPackaged && process.platform === 'win32') inPlaceInstaller = new WindowsInPlaceInstaller()
+  const inPlace = inPlaceInstaller && { installer: inPlaceInstaller, directory: join(app.getPath('userData'), 'desktop', 'updates') }
   const githubUpdater = githubSource === undefined ? undefined : new GitHubReleaseUpdater({
     source: githubSource,
     feed: new GitHubReleaseFeed({
@@ -882,9 +894,23 @@ async function main(): Promise<void> {
     fetch: githubFetch,
     currentVersion: () => app.getVersion(),
     downloadDirectory: () => githubSource.downloadDirectory ?? app.getPath('downloads'),
+    ...(inPlace && { inPlace }),
     openPath: path => shell.openPath(path),
     quit: () => { app.quit() },
   })
+  /** Restart confirmation without running work: what the buttons do for this kind of update. */
+  const updateConfirmation = (version: string): { message: string; detail: string; buttons: string[] } => {
+    const { messages } = locale
+    if (githubUpdater === undefined) {
+      return { ...desktopUpdateReadyConfirmation(messages, version, process.platform), buttons: [messages.installAndRestart] }
+    }
+    if (githubUpdater.installerPath === undefined) {
+      return { ...updateReadyConfirmation(locale, version, githubUpdater.release(version), process.platform),
+        buttons: [messages.installAndRestart, messages.updateLater] }
+    }
+    return { ...installerReadyConfirmation(locale, version, displayFolder(dirname(githubUpdater.installerPath), homedir()),
+      applicationBundleName(process.execPath, app.getName()), process.platform), buttons: [messages.updateOpenInstallerAndQuit] }
+  }
   await updateSkip.load()
   const updates = new DesktopUpdateCoordinator(
     publishUpdate,
@@ -898,17 +924,13 @@ async function main(): Promise<void> {
       const parent = currentDialogWindow()
       if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
       const version = updates.state.version ?? ''
-      const ready = githubSource === undefined
-        ? desktopUpdateReadyConfirmation(locale.messages, version, process.platform)
-        : installerReadyConfirmation(locale, version, displayFolder(githubSource.downloadDirectory ?? app.getPath('downloads'), homedir()),
-          applicationBundleName(process.execPath, app.getName()), process.platform)
-      const installNow = githubSource === undefined ? locale.messages.installAndRestart : locale.messages.updateOpenInstallerAndQuit
-      const warningDetail = githubSource === undefined ? warning?.detail : locale.messages.updateInstallerActiveTasksDetail
+      const ready = updateConfirmation(version)
+      const warningDetail = githubUpdater?.installerPath === undefined ? warning?.detail : locale.messages.updateInstallerActiveTasksDetail
       const confirmation: Electron.MessageBoxOptions = {
         type: warning ? 'warning' : 'info', title: locale.messages.updateTitle,
         message: warning?.message ?? ready.message,
         detail: (warning && warningDetail) ?? ready.detail,
-        buttons: warning ? [warning.primary, locale.messages.updateLater] : [installNow],
+        buttons: warning ? [warning.primary, locale.messages.updateLater] : ready.buttons,
         defaultId: 1, cancelId: 1,
       }
       if (isMandatory()) {
@@ -967,15 +989,38 @@ async function main(): Promise<void> {
     return state
   }
 
-  const updateSchedule = new DesktopUpdateSchedule(updates,
-    resolveDesktopUpdateScheduleConfig(process.env, githubUpdater === undefined ? undefined : GITHUB_UPDATE_SCHEDULE_DEFAULTS))
+  const updateScheduleConfig = resolveDesktopUpdateScheduleConfig(process.env,
+    githubUpdater === undefined ? undefined : GITHUB_UPDATE_SCHEDULE_DEFAULTS)
+  const updateSchedule = new DesktopUpdateSchedule(updates, updateScheduleConfig)
   const refreshUpdatePresentation = (): void => {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send(DESKTOP_IPC.updatesPresentation, updatePresentation(updates.state))
     }
   }
 
+  /** Whether an update dialog that nobody asked for would be seen now and would not replace another one. */
+  const canAnnounce = (): boolean => {
+    const window = currentDialogWindow()
+    return window !== undefined && !window.isDestroyed() && window.isVisible() && !updateDialog.isOpen && promptOperation === undefined
+  }
+  const canOfferRestart = (): boolean => canAnnounce() && currentDialogWindow()?.isFullScreen() === false
+  const automaticUpdate = new AutomaticUpdate({
+    updates,
+    allowed: version => version !== updateSkip.version && !quitting && !isMandatory(),
+    canPrompt: async () => {
+      const host = backend.host
+      return host !== undefined && canOfferRestart() && await host.updateTasks('inspect') === null && canOfferRestart()
+    },
+    prompt: () => { void openUpdatePrompt().catch((error: unknown) => { console.error(error) }) },
+    report: (event, version, detail) => {
+      recordKeyEvent(event === 'failed' ? 'warn' : 'info', `update ${version}: ${detail === undefined ? event : `${event}: ${detail.slice(0, 500)}`}`)
+    },
+    retryMs: updateScheduleConfig.retryMs ?? updateScheduleConfig.intervalMs,
+    maxRetryMs: updateScheduleConfig.maxBackoffMs,
+  })
+
   const downloadUpdate = async (version: string, revision = updates.revision): Promise<DesktopUpdateState> => {
+    automaticUpdate.claim(version)
     void track('desktop_upgrade_click', {})
     updateJournal?.action('download-requested')
     const state = await updates.download(version, revision)
@@ -1319,7 +1364,7 @@ async function main(): Promise<void> {
         const release = state.version === undefined ? undefined : githubUpdater?.release(state.version)
         if (release !== undefined) {
           const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
-            ...releaseAvailablePrompt(locale, release, app.getVersion()) })
+            ...releaseAvailablePrompt(locale, release, app.getVersion(), githubUpdater?.replacesInPlace) })
           if (revision !== updates.revision) return
           const choice = releasePromptChoice(result.response)
           if (choice === 'page') {
@@ -1362,12 +1407,11 @@ async function main(): Promise<void> {
   let announcedVersion: string | undefined
   // The sign-in window also receives the prompt, so a release that repairs signing in reaches signed-out users.
   announceUpdate = () => {
+    if (githubUpdater === undefined) return
     const state = updates.state
-    const window = currentDialogWindow()
-    if (githubUpdater === undefined || state.phase !== 'available' || state.version === undefined
-      || state.version === announcedVersion || state.version === updateSkip.version || quitting || isMandatory()
-      || window === undefined || window.isDestroyed() || !window.isVisible()
-      || updateDialog.isOpen || promptOperation !== undefined) return
+    if (state.phase === 'ready' || githubUpdater.replacesInPlace) { automaticUpdate.announce(); return }
+    if (state.phase !== 'available' || state.version === undefined || state.version === announcedVersion
+      || state.version === updateSkip.version || quitting || isMandatory() || !canAnnounce()) return
     announcedVersion = state.version
     void openUpdatePrompt().catch((error: unknown) => { console.error(error) })
   }
@@ -1431,8 +1475,11 @@ async function main(): Promise<void> {
   powerMonitor.on('resume', automaticCheck)
   app.on('will-quit', () => {
     updateSchedule.dispose()
+    automaticUpdate.dispose()
     powerMonitor.off('resume', automaticCheck)
     updates.dispose()
+    // The operating system may stop the replacement halfway while the user logs out or shuts down.
+    if (!sessionEnding) githubUpdater?.installOnQuit()
   })
 
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
