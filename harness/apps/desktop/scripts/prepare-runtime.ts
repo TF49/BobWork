@@ -4,8 +4,9 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
-import { downloadArtifact } from '@electron/get'
+import { downloadArtifact, HTTPError } from '@electron/get'
 import extractZip from 'extract-zip'
 import { readPrimaryRuntime } from '../../../packages/skill/tool-workspace-dependencies/src/index.ts'
 import { desktopTargetPlatform, preparedElectronExecutable, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
@@ -19,12 +20,31 @@ const RUNTIME_ROOT = BUILD_PATHS.runtime
 
 type DesktopTarget = ReturnType<typeof desktopTargetPlatform>
 
+/** Download the Electron distribution, retrying timeouts, dropped connections, and server errors twice. */
+async function downloadElectron(version: string, { platform, arch }: DesktopTarget): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads,
+        downloadOptions: { signal: AbortSignal.timeout(300_000) } })
+    } catch (error) {
+      const transient = error instanceof HTTPError
+        ? error.response.status === 408 || error.response.status === 429 || error.response.status >= 500
+        : (error instanceof TypeError && ['fetch failed', 'terminated'].includes(error.message))
+          || (error instanceof Error && error.name === 'TimeoutError')
+      if (!transient || attempt === 3) {
+        throw new Error(`Electron download: v${version} ${platform}-${arch} (attempt ${String(attempt)})`, { cause: error })
+      }
+      await delay(attempt * 1000)
+    }
+  }
+}
+
 /** Extract the target Electron distribution and return its embedded Node version. */
 async function prepareElectron({ platform, arch }: DesktopTarget): Promise<string> {
   const require = createRequire(import.meta.url)
   const { version } = require('electron/package.json') as { version: string }
   const archive = await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'download:electron',
-    () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads }))
+    () => downloadElectron(version, { platform, arch }))
   rmSync(BUILD_PATHS.electron, { recursive: true, force: true })
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', () => extractZip(archive, { dir: BUILD_PATHS.electron }))
   const executable = preparedElectronExecutable(BUILD_PATHS.electron, platform)

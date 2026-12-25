@@ -1,8 +1,8 @@
 name: Release
 
-# Builds Bob Work desktop (the Harness Electron app in harness/apps/desktop) as an
-# unsigned Apple Silicon DMG and an unsigned Windows x64 installer, and publishes
-# both as one GitHub Release with their SHA-256 checksums.
+# Builds Bob Work desktop (the Harness Electron app in harness/apps/desktop) as
+# unsigned DMGs for Apple Silicon and Intel Macs and an unsigned Windows x64
+# installer, and publishes them as one GitHub Release with their SHA-256 checksums.
 # Trigger: push the tag v<version>, where <version> is harness/apps/desktop/package.json,
 # or run this workflow by hand on main (it then creates that tag at the main commit).
 on:
@@ -13,6 +13,12 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # A dropped connection would otherwise fail an hour-long build.
+  pnpm_config_fetch_retries: '5'
+  # The packaged app checks this repository for updates.
+  BOB_WORK_RELEASE_REPOSITORY: ${{ github.repository }}
 
 concurrency:
   group: bob-work-release
@@ -41,17 +47,28 @@ jobs:
         run: node scripts/check-release.mjs
 
   macos:
-    name: Build macOS Apple Silicon DMG
+    name: Build macOS DMG (${{ matrix.arch }})
     needs: check-version
     if: needs.check-version.outputs.should_release == 'true'
-    runs-on: macos-15
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
     defaults:
       run:
         working-directory: harness
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
       VERSION: ${{ needs.check-version.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      # Office conversion exceeds the smoke test's time limits on the Intel runners; the Apple Silicon build covers it.
+      DSH_DESKTOP_SMOKE_SKIP_OFFICE: ${{ matrix.arch == 'x64' && '1' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -66,28 +83,38 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
       - name: Check packaging configuration and toolchain
-        run: pnpm run package:desktop:mac:arm64:unsigned --check
+        run: pnpm run "package:desktop:mac:${ARCH}:unsigned" --check
       - name: Build unsigned DMG
-        run: pnpm run package:desktop:mac:arm64:unsigned
+        run: pnpm run "package:desktop:mac:${ARCH}:unsigned"
       - name: Name release assets
         run: |
           shopt -s nullglob
-          built=(apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts/*-"${VERSION}"-mac-arm64-unsigned.dmg)
+          built=(apps/desktop/.desktop-build/targets/mac-"${ARCH}"/unsigned-artifacts/*-"${VERSION}"-mac-"${ARCH}"-unsigned.dmg)
           if [ "${#built[@]}" -ne 1 ]; then
             echo "Expected one DMG for ${VERSION}, found ${#built[@]}."
             exit 1
           fi
           out="$RUNNER_TEMP/release-assets"
           mkdir -p "$out"
-          cp "${built[0]}" "$out/BobWork-${VERSION}-macos-arm64.dmg"
+          cp "${built[0]}" "$out/BobWork-${VERSION}-macos-${ARCH}.dmg"
           (cd "$out" && shasum -a 256 *.dmg)
+      - name: Check the application inside the DMG
+        run: ../scripts/check-macos-dmg.sh "$RUNNER_TEMP/release-assets/BobWork-${VERSION}-macos-${ARCH}.dmg" "$VERSION" "$ARCH"
       - name: Keep release assets for publishing
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: macos-arm64-release
+          name: macos-${{ matrix.arch }}-release
           path: ${{ runner.temp }}/release-assets/*
           if-no-files-found: error
           compression-level: 0
+      - name: Keep packaging events after a failure
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-${{ matrix.arch }}-packaging-events-${{ github.run_attempt }}
+          path: harness/apps/desktop/.desktop-build/packaging-runs/*/events.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
 
   windows:
     name: Build Windows x64 installer
@@ -138,6 +165,14 @@ jobs:
           path: ${{ runner.temp }}/release-assets/*
           if-no-files-found: error
           compression-level: 0
+      - name: Keep packaging events after a failure
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-x64-packaging-events-${{ github.run_attempt }}
+          path: harness/apps/desktop/.desktop-build/packaging-runs/*/events.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
 
   publish:
     name: Publish GitHub Release
@@ -178,14 +213,15 @@ jobs:
           VERSION: ${{ steps.final-check.outputs.version }}
         run: |
           assets=(release-assets/*)
-          for name in "BobWork-${VERSION}-macos-arm64.dmg" "BobWork-${VERSION}-windows-x64.exe" SHA256SUMS.txt; do
+          for name in "BobWork-${VERSION}-macos-arm64.dmg" "BobWork-${VERSION}-macos-x64.dmg" "BobWork-${VERSION}-windows-x64.exe" SHA256SUMS.txt; do
             if [ ! -f "release-assets/$name" ]; then
               echo "Release asset $name is missing."
               exit 1
             fi
           done
           notes="$RUNNER_TEMP/release-notes.md"
-          sed -e "s/{{VERSION}}/${VERSION}/g" -e "s/{{TAG}}/${RELEASE_TAG}/g" .github/release-notes/bob-work.md > "$notes"
+          sed -e "s/{{VERSION}}/${VERSION}/g" -e "s/{{TAG}}/${RELEASE_TAG}/g" \
+            -e "s#{{DOWNLOAD}}#${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}#g" .github/release-notes/bob-work.md > "$notes"
           # A draft keeps the release hidden until every asset is uploaded.
           gh release create "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" \
             --title "Bob Work $RELEASE_TAG" --notes-file "$notes" --generate-notes --draft

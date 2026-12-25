@@ -163,6 +163,8 @@ export default defineConfig({
   // Relative asset URLs: preview.html mounts the same output under any base
   // directory, and the served index resolves identically from the site root.
   base: './',
+  // The repository root has a PostCSS config for another application; Vite would search parent folders and load it.
+  css: { postcss: { plugins: [] } },
   plugins: [
     // React reaches the page only through the module table, from the ui-react
     // Client row; a `react` or `react-dom` import anywhere in the shell graph

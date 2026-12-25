@@ -116,6 +116,70 @@ it('uses the private readiness Cookie for every packaged runtime HTTP probe', as
   expect(existsSync(smokeHome!)).toBe(false)
 })
 
+it('skips Office conversion probes when DSH_DESKTOP_SMOKE_SKIP_OFFICE=1', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-smoke-skip-office-'))
+  const ctx = new Context()
+  onTestFinished(async () => {
+    await ctx.fiber.dispose()
+    if (!isAbsolute(root) || dirname(root) !== resolve(tmpdir()) || !basename(root).startsWith('dsh-smoke-skip-office-')) {
+      throw new Error(`refusing unexpected fixture cleanup path: ${root}`)
+    }
+    await rm(root, { recursive: true, force: true })
+  })
+  const runtime = runtimeFixture(join(root, 'payload'))
+  const resources = join(root, 'runtime')
+  const primary = join(resources, 'primary-runtime')
+  mkdirSync(primary, { recursive: true })
+  writeFileSync(join(primary, 'runtime.json'), JSON.stringify({
+    desktopVersion: '1.0.0', platform: process.platform, arch: process.arch,
+    python: '3.12.0', pythonPackages: {},
+  }))
+  const secret = Buffer.alloc(32, 7).toString('base64url')
+  const cookie = `dsh-desktop-session=${secret}`
+  await ctx.plugin(WebServer, { host: '127.0.0.1', port: 0 }).await()
+  await ctx.plugin(Connection).await()
+  await ctx.plugin(DesktopAuthentication, { readSecret: () => secret }).await()
+  const requests: string[] = []
+  ctx.on('webserver/request', async (request, _response, next) => {
+    requests.push(request.url ?? '')
+    await next()
+  })
+  ctx.effect(() => ctx.webServer.registerFallback({
+    handler(request, response) {
+      const path = request.url
+      if (path === '/') response.end('<html>packaged fixture</html>')
+      else if (path === '/desktop-smoke') response.end('plugin route ready')
+      else if (path === '/desktop-smoke-install') response.end('{}')
+      else if (path === '/desktop-smoke-installed') response.end('installed plugin ready')
+      else if (path === '/desktop-smoke-skills') response.end(JSON.stringify(loadedSkills))
+      else response.writeHead(404).end()
+    },
+  }))
+  boundary.start.mockResolvedValue({ url: ctx.webServer.getOrigin(), injections: [], authenticationCookie: cookie })
+  let smokeHome: string | undefined
+  boundary.run.mockImplementation(async (_executable, args, options) => {
+    if (options.cwd === undefined) {
+      const home = args.at(-1)!
+      for (const extension of ['docx', 'xlsx', 'pptx']) writeFileSync(join(home, `input.${extension}`), 'fixture')
+    } else {
+      const home = options.cwd
+      smokeHome = home
+      const installed = join(home, 'profiles', 'desktop', 'node_modules', 'desktop-installed-smoke-plugin')
+      if (args.includes('add')) cpSync(join(home, 'desktop-installed-smoke-plugin'), installed, { recursive: true })
+      else rmSync(installed, { recursive: true })
+    }
+    return { stdout: '', stderr: '' }
+  })
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  await smokeDesktopRuntime(join(root, 'payload'), process.execPath, runtime, { DSH_DESKTOP_SMOKE_SKIP_OFFICE: '1' }, resources)
+  expect(requests).toEqual([
+    '/', '/desktop-smoke', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
+  ])
+  expect(boundary.stop).toHaveBeenCalledOnce()
+  expect(smokeHome).toBeDefined()
+  expect(existsSync(smokeHome!)).toBe(false)
+})
+
 describe('assertOfficeSkillsLoadable', () => {
   it('accepts the office skill with a nonempty body and no path', () => {
     expect(() => { assertOfficeSkillsLoadable(loadedSkills) }).not.toThrow()

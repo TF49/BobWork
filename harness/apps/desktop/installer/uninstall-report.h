@@ -58,7 +58,7 @@ inline UINT Width(HWND parent) {
 }
 inline bool Save(HWND parent, Session& session, LPCWSTR caption, LPCWSTR failed) {
     for (;;) {
-        WCHAR filename[32768] = L"DeepSeek-Harness-uninstall-report.txt";
+        WCHAR filename[32768] = L"Bob-Work-uninstall-report.txt";
         OPENFILENAMEW picker{};
         picker.lStructSize = sizeof(picker);
         picker.hwndOwner = parent;

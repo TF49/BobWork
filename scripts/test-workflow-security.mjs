@@ -129,9 +129,9 @@ function validate(snapshot) {
   require(Boolean(macosRegression) && /runner\.os\s*==\s*'macOS'/.test(String(macosRegression.if)),
     "ci-macos-artifacts", "macOS CI must validate actual DMG mounting and metadata");
 
-  // Bob Work desktop release: one tag publisher, a preflight, an Apple Silicon
-  // Harness DMG build, a Windows x64 installer build, and a final recheck before
-  // an immutable release is created.
+  // Bob Work desktop release: one tag publisher, a preflight, Harness DMG builds
+  // for Apple Silicon and Intel, a Windows x64 installer build, and a final
+  // recheck before an immutable release is created.
   const release = workflows["release.yml"] ?? {};
   const jobs = release.jobs ?? {};
   require(array(release.on?.push?.tags).some((tag) => tag === "v*.*.*") && owns(release.on, "workflow_dispatch"),
@@ -151,12 +151,18 @@ function validate(snapshot) {
     require(array(job?.needs).includes("check-version") && /^needs\.check-version\.outputs\.should_release\s*==\s*'true'$/.test(condition),
       "release-gate", `${name} must skip work when the version already exists`);
   }
-  require(/^macos-(?:1[4-9]|[2-9]\d)$/.test(String(jobs.macos?.["runs-on"])), "release-platforms",
-    "the Apple Silicon DMG requires an arm64 macOS runner");
+  const macTargets = array(jobs.macos?.strategy?.matrix?.include);
+  const macRunner = (arch) => String(macTargets.find((target) => target?.arch === arch)?.runner);
+  require(jobs.macos?.["runs-on"] === "${{ matrix.runner }}" && macTargets.length === 2
+    && /^macos-(?:1[4-9]|[2-9]\d)$/.test(macRunner("arm64")) && /^macos-\d+-intel$/.test(macRunner("x64")), "release-platforms",
+  "each DMG requires a GitHub-hosted macOS runner of its own processor type");
   require(jobs.macos?.defaults?.run?.["working-directory"] === "harness"
     && runs(jobs.macos, /\bpnpm\s+install\b[^\n]*--frozen-lockfile\b/)
-    && steps(jobs.macos).some((step) => step.if === undefined && /^\s*pnpm\s+run\s+package:desktop:mac:arm64(?::unsigned)?\s*$/m.test(code(step))),
-  "release-packaging", "the macOS job must install the locked Harness workspace and build its Apple Silicon DMG");
+    && jobs.macos?.env?.ARCH === "${{ matrix.arch }}"
+    && steps(jobs.macos).some((step) => step.if === undefined && /^\s*pnpm\s+run\s+"package:desktop:mac:\$\{ARCH\}(?::unsigned)?"\s*$/m.test(code(step))),
+  "release-packaging", "the macOS job must install the locked Harness workspace and build the DMG of its matrix target");
+  require(steps(jobs.macos).some((step) => step.if === undefined && /\bscripts\/check-macos-dmg\.sh\b/.test(code(step))),
+    "release-dmg-check", "the macOS job must check the application inside each DMG");
   require(/^windows-20(?:2[2-9]|[3-9]\d)$/.test(String(jobs.windows?.["runs-on"])), "release-platforms",
     "the Windows installer requires a GitHub-hosted Windows x64 runner");
   require(jobs.windows?.defaults?.run?.["working-directory"] === "harness"
@@ -164,7 +170,7 @@ function validate(snapshot) {
     && steps(jobs.windows).some((step) => step.if === undefined && /^\s*pnpm\s+run\s+package:desktop:win:x64(?::unsigned)?\s*$/m.test(code(step))),
   "release-packaging", "the Windows job must install the locked Harness workspace and build its x64 installer");
   require(["macos", "windows"].every((name) => array(jobs.publish?.needs).includes(name)), "release-join",
-    "publishing must wait for the macOS DMG and the Windows installer");
+    "publishing must wait for the macOS DMGs and the Windows installer");
   const publishSteps = steps(jobs.publish);
   const download = publishSteps.findIndex((step) => String(step.uses).startsWith("actions/download-artifact@"));
   const finalCheck = publishSteps.findIndex((step) => step.id === "final-check" && /\bnode\s+scripts\/check-release\.mjs\b/.test(code(step)));
@@ -206,7 +212,15 @@ function rejectsMutation(name, mutate, rule) {
 
 rejectsMutation("mutable action tag", (copy) => { copy.workflows["ci.yml"].jobs.frontend.steps.find((step) => step.uses).uses = "actions/checkout@v7"; }, "action-pin");
 rejectsMutation("missing macOS build", (copy) => { delete copy.workflows["release.yml"].jobs.macos; }, "release-platforms");
-rejectsMutation("Intel runner", (copy) => { copy.workflows["release.yml"].jobs.macos["runs-on"] = "macos-13"; }, "release-platforms");
+rejectsMutation("one runner for both Macs", (copy) => { copy.workflows["release.yml"].jobs.macos["runs-on"] = "macos-15"; }, "release-platforms");
+rejectsMutation("Apple Silicon DMG on an Intel runner", (copy) => {
+  copy.workflows["release.yml"].jobs.macos.strategy.matrix.include.find((target) => target.arch === "arm64").runner = "macos-15-intel";
+}, "release-platforms");
+rejectsMutation("missing Intel DMG", (copy) => { copy.workflows["release.yml"].jobs.macos.strategy.matrix.include.pop(); }, "release-platforms");
+rejectsMutation("unchecked DMG", (copy) => {
+  const job = copy.workflows["release.yml"].jobs.macos;
+  job.steps = job.steps.filter((step) => !/check-macos-dmg/.test(code(step)));
+}, "release-dmg-check");
 rejectsMutation("missing Windows build", (copy) => { delete copy.workflows["release.yml"].jobs.windows; }, "release-platforms");
 rejectsMutation("self-hosted Windows runner", (copy) => { copy.workflows["release.yml"].jobs.windows["runs-on"] = "dsh-win-package-trial"; }, "release-platforms");
 rejectsMutation("conditional Windows package", (copy) => {
@@ -214,7 +228,7 @@ rejectsMutation("conditional Windows package", (copy) => {
   step.if = "false";
 }, "release-packaging");
 rejectsMutation("non-Harness package", (copy) => {
-  const step = copy.workflows["release.yml"].jobs.macos.steps.find((candidate) => /package:desktop:mac:arm64/.test(code(candidate)) && !/--check/.test(code(candidate)));
+  const step = copy.workflows["release.yml"].jobs.macos.steps.find((candidate) => /package:desktop:mac:/.test(code(candidate)) && !/--check/.test(code(candidate)));
   step.run = "pnpm tauri build --bundles dmg";
 }, "release-packaging");
 rejectsMutation("asset overwrite", (copy) => { copy.workflows["release.yml"].jobs.publish.steps.push({ run: "gh release upload v1.0.0 file.dmg --clobber" }); }, "immutable-release");
