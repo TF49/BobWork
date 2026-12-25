@@ -50,15 +50,32 @@ Install any of the four bundled skills from the skills catalog (技能广场). S
 
 ## Download
 
-The [Releases page](https://github.com/d100000/BobWork/releases/tag/macos-0.2.3-alpha.3) has an installer for the Harness desktop workspace, `BobWork-<version>-macos-arm64.dmg`. Only Apple silicon Macs (M1 and later) are supported for now.
+The current version is **0.4.0-alpha.1**. The [Releases page](https://github.com/d100000/BobWork/releases) lists every version.
 
-1. Open the DMG and drag **Bob Work** into Applications.
-2. The app is not yet signed or notarized by Apple, so macOS blocks the first launch. Open System Settings → Privacy & Security, find the message about this app near the bottom, and click **Open Anyway**.
-3. Sign in with your Bob API account.
+| System | Installer |
+| --- | --- |
+| macOS 13 or later, Apple silicon (M1 and later) | [BobWork-0.4.0-alpha.1-macos-arm64.dmg](https://github.com/d100000/BobWork/releases/download/v0.4.0-alpha.1/BobWork-0.4.0-alpha.1-macos-arm64.dmg) |
+| macOS 13 or later, Intel | [BobWork-0.4.0-alpha.1-macos-x64.dmg](https://github.com/d100000/BobWork/releases/download/v0.4.0-alpha.1/BobWork-0.4.0-alpha.1-macos-x64.dmg) |
+| Windows 10/11, 64-bit | [BobWork-0.4.0-alpha.1-windows-x64.exe](https://github.com/d100000/BobWork/releases/download/v0.4.0-alpha.1/BobWork-0.4.0-alpha.1-windows-x64.exe) |
+| Checksums | [SHA256SUMS.txt](https://github.com/d100000/BobWork/releases/download/v0.4.0-alpha.1/SHA256SUMS.txt) |
 
-The installed app does not update itself; download the new DMG when a later release comes out. To check a download, put the release's `SHA256SUMS.txt` next to the DMG and run `shasum -a 256 -c SHA256SUMS.txt`.
+**macOS**
 
-To publish a release, push the version in `harness/apps/desktop/package.json` as a tag (for example `v0.2.3-alpha.3`), or run the Release workflow on `main` from GitHub Actions. [Workflow](./.github/workflows/release.yml)
+1. Open the DMG, drag **Bob Work** into Applications, and open it from there.
+2. The app is not yet signed or notarized by Apple, so macOS blocks the first launch. Open System Settings → Privacy & Security, find the message about Bob Work near the bottom, and click **Open Anyway**.
+3. If macOS asks for access to “Bob Work Safe Storage”, enter your login password and choose **Always Allow**. Bob Work uses it to encrypt your sign-in.
+4. Sign in with your Bob API account.
+
+**Windows**
+
+1. Run the `.exe`. It is not code-signed yet; if Windows shows “Windows protected your PC”, click **More info**, then **Run anyway**.
+2. Sign in with your Bob API account.
+
+**Automatic updates**: from 0.4.0-alpha.1 on, the app downloads new versions in the background and then offers **Install and Restart**. If you choose **Update Later**, it installs the new version the next time you quit. macOS asks for the keychain permission again after each update. Version 0.2.3-alpha.3 does not update itself, so install the new version by hand once.
+
+To check a download, put `SHA256SUMS.txt` next to the DMG and run `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`.
+
+To publish a release, rewrite the first section of `.github/release-notes/bob-work.md`, then push the version in `harness/apps/desktop/package.json` as a tag (for example `v0.4.0-alpha.1`), or run the Release workflow on `main` from GitHub Actions. [Workflow](./.github/workflows/release.yml)
 
 <a name="from-source"></a>
 

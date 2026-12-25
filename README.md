@@ -50,15 +50,32 @@ Bob Work 的工作起点是一个文件夹。做代码审查时，可以直接�
 
 ## 下载安装
 
-[Releases 页面](https://github.com/d100000/BobWork/releases/tag/macos-0.2.3-alpha.3)提供 Harness 桌面工作区的安装包 `BobWork-<版本号>-macos-arm64.dmg`。目前只有 Apple 芯片（M1 及以后）的 Mac 版本。
+当前版本 **0.4.0-alpha.1**，全部版本见 [Releases 页面](https://github.com/d100000/BobWork/releases)。
 
-1. 打开 DMG，把 **Bob Work** 拖进「应用程序」文件夹。
-2. 安装包还没有 Apple 签名和公证，第一次打开时 macOS 会拦截。打开「系统设置 → 隐私与安全性」，在页面下方找到这款应用的提示，点「仍要打开」。
-3. 启动后用 Bob API 账号登录。
+| 系统 | 安装包 |
+| --- | --- |
+| macOS 13 及以上，Apple 芯片（M1 及以后） | [BobWork-0.4.0-alpha.1-macos-arm64.dmg](https://github.com/d100000/BobWork/releases/download/v0.4.0-alpha.1/BobWork-0.4.0-alpha.1-macos-arm64.dmg) |
+| macOS 13 及以上，Intel 芯片 | [BobWork-0.4.0-alpha.1-macos-x64.dmg](https://github.com/d100000/BobWork/releases/download/v0.4.0-alpha.1/BobWork-0.4.0-alpha.1-macos-x64.dmg) |
+| Windows 10/11，64 位 | [BobWork-0.4.0-alpha.1-windows-x64.exe](https://github.com/d100000/BobWork/releases/download/v0.4.0-alpha.1/BobWork-0.4.0-alpha.1-windows-x64.exe) |
+| 校验值 | [SHA256SUMS.txt](https://github.com/d100000/BobWork/releases/download/v0.4.0-alpha.1/SHA256SUMS.txt) |
 
-安装包不会自动更新，新版本发布后请重新下载。同一 Release 里的 `SHA256SUMS.txt` 可以核对下载文件：和 DMG 放在同一目录，执行 `shasum -a 256 -c SHA256SUMS.txt`。
+**macOS**
 
-发布新版本：把 `harness/apps/desktop/package.json` 的版本号推送成标签（例如 `v0.2.3-alpha.3`），或在 GitHub Actions 里对 `main` 手动运行 Release 工作流。[查看工作流](./.github/workflows/release.yml)
+1. 打开 DMG，把 **Bob Work** 拖进「应用程序」文件夹，再从「应用程序」里打开。
+2. 安装包还没有 Apple 签名和公证，第一次打开时 macOS 会拦截。打开「系统设置 → 隐私与安全性」，在页面下方找到 Bob Work 的提示，点「仍要打开」。
+3. 如果弹出钥匙串提示「Bob Work Safe Storage」，输入开机密码并点「始终允许」。Bob Work 用它加密保存登录状态。
+4. 用 Bob API 账号登录。
+
+**Windows**
+
+1. 运行 `.exe`。安装包还没有代码签名，如果提示「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」。
+2. 用 Bob API 账号登录。
+
+**自动更新**：从 0.4.0-alpha.1 开始，应用会在后台下载新版本，准备好后提示「安装并重启」；选「稍后更新」，会在下次退出时自动装好。macOS 上每次更新后会再问一次钥匙串权限。0.2.3-alpha.3 不会自动更新，需要手动安装一次新版。
+
+核对下载文件：把 `SHA256SUMS.txt` 和 DMG 放在同一目录，执行 `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`。
+
+发布新版本：先改写 `.github/release-notes/bob-work.md` 的“更新内容”，再把 `harness/apps/desktop/package.json` 的版本号推送成标签（例如 `v0.4.0-alpha.1`），或在 GitHub Actions 里对 `main` 手动运行 Release 工作流。[查看工作流](./.github/workflows/release.yml)
 
 <a name="from-source"></a>
 
