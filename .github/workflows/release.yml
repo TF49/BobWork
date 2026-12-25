@@ -57,7 +57,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-15
+            runner: macos-26
           - arch: x64
             runner: macos-15-intel
     defaults:
@@ -120,7 +120,8 @@ jobs:
     name: Build Windows x64 installer
     needs: check-version
     if: needs.check-version.outputs.should_release == 'true'
-    runs-on: windows-2025
+    # The app-cast helper needs Visual Studio 2022; windows-2025 now has a newer compiler that rejects its headers.
+    runs-on: windows-2022
     timeout-minutes: 180
     defaults:
       run:
