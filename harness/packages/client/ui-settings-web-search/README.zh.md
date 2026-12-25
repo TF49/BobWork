@@ -1,5 +1,5 @@
 ---
-description: "dsh Web 客户端插件页上的网页搜索与获取设置页：联网搜索开关、Search 与 Fetch 提供方下拉框、本机搜索的搜索引擎、DeepSeek Search API 的结果数、DeepSeek Search 与 Fetch API 的计费方式，以及旧版 Messages 搜索的设置。"
+description: "dsh Web 客户端插件页上的网页搜索与获取设置页：联网搜索开关、Search 与 Fetch 提供方下拉框、本机搜索的搜索引擎、Firecrawl 的 API Key、DeepSeek Search API 的结果数、DeepSeek Search 与 Fetch API 的计费方式，以及旧版 Messages 搜索的设置。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-在侧栏打开**插件**，在官方分组里选择**网页搜索与获取**，即可关闭联网搜索，选择网页搜索和网页获取使用的提供方以及本机搜索尝试的搜索引擎，设置 Search API 的结果数，或配置旧版 Messages 搜索。DeepSeek Search 与 Fetch API 不填写密钥，而是各选一种**计费方式**。页面只在保存时写入；旧版搜索的密钥经凭据域写入。页面在 Host 服务 `web` 命名空间期间存在；各提供方的控件只在 Host 服务该提供方命名空间时显示。
+在侧栏打开**插件**，在官方分组里选择**网页搜索与获取**，即可关闭联网搜索，选择网页搜索和网页获取使用的提供方以及本机搜索尝试的搜索引擎，填写 Firecrawl API Key，设置 Search API 的结果数，或配置旧版 Messages 搜索。DeepSeek Search 与 Fetch API 不填写密钥，而是各选一种**计费方式**。页面只在保存时写入；Firecrawl 和旧版搜索的密钥经凭据域写入。页面在 Host 服务 `web` 命名空间期间存在；各提供方的控件只在 Host 服务该提供方命名空间时显示。
 
 ## 目录
 
@@ -33,6 +33,8 @@ kind: "package-reference"
 
 Host 服务 `tool-web` 时，**网页搜索提供方**一节以**联网搜索**开关开头，写入 `tool-web.search`。关闭后模型不再有 `web_search` 工具，网页获取不受影响。开关下方的说明随状态变化，已保存的值带**已覆盖**标签；切回组合配置的状态会清除它。Search 下拉框选中**本机搜索**（`local`）且 Host 服务 `web-search-local` 时，面板列出**搜索引擎**：百度、必应、搜狗和 DuckDuckGo，每个一个复选框，写入 `web-search-local.browserEngines`。搜索引擎按勾选的先后顺序尝试：取消勾选一个时其余的顺序不变，新勾选的排到最后。列表为空时不能保存。**恢复默认**清除已保存的列表；组合配置没有列表时，页面显示提供方的默认值：百度、必应和搜狗。该列表在应用提供浏览器时生效（桌面版即如此）；通过 HTTP 搜索时仍使用配置中的 `httpEngines`。
 
+Search 下拉框选中 **Firecrawl**（`firecrawl`）且 Host 服务 `web-search-firecrawl` 时，说明之后显示 Firecrawl 密钥页面的链接，面板中是一个 **API Key** 字段。密钥写入 `web-search-firecrawl.apiKeyEnv` 指向的引用（默认 `FIRECRAWL_API_KEY`）。选中 Firecrawl 而没有密钥时，模型没有 `web_search` 工具，字段下方的提示会说明这一点。切换其他提供方会丢弃未保存的密钥。API 基础地址只能在 YAML 中设置（[web-search-firecrawl](../../web/web-search-firecrawl/README.zh.md#use-this-package)）。
+
 数值字段显示生效值，一旦被覆盖就带**已覆盖**标签和**恢复默认**，清空后保存等于重置；填写部署默认值则作为覆盖值保存。暂存了无效编辑或保存失败时提供方下拉框不可用，以免切换后隐藏的字段不再可见。
 
 对已隐藏提供方字段的暂存编辑会被保留并保存。一次保存先写入提供方设置再写入选择，因此某一节被拒绝时选择不会保存。点击**保存**之前不会写入任何内容；离开页面即丢弃草稿。API 行为见 [web-deepseek-api](../../web/web-deepseek-api/README.zh.md#use-this-package)。
@@ -45,7 +47,7 @@ Host 服务 `tool-web` 时，**网页搜索提供方**一节以**联网搜索**�
 <details>
 <summary>实现细节——点击展开</summary>
 
-宿主半侧是一个空的 `apply`，只为让本包占一条 Loader 行，客户端模块系统据此送出浏览器半侧。浏览器半侧通过 `ctx.configForms.get` 绑定 `web`、`web-search-deepseek` 和 `web-deepseek-api` 命名空间，在 `WebSearchCardController` 里为每个命名空间维护一个 `ui-primitives` 共享的 `SettingsFormModel`。下拉框在 `web` 中暂存 `searchProvider` 和 `fetchProvider`；目标值等于组合值时改为暂存重置；组合的 `base` 对该字段没有值时，下拉框提供**自动选择**项，选中它同样暂存重置。提供方列表来自 `remote.web.listProviders`，该列表保持注册顺序；控制器把已注册的官方提供方按固定顺序移到最前，其余保持 Host 顺序。列表在构造时、每次 `web/providers-changed` 事件、`connection/reset` 以及 `web` 命名空间开始被服务时读取；只有最新一次读取会发布，读取失败时保留上一份列表，并在快照中设置 `providersFailed`，直到之后某次读取成功；首次成功应答前下拉框只包含已选 id。面上的 `retryProviders` 沿用同一套序号与释放检查重新读取。`web-deepseek-api` 表单暂存 `count`、`searchBilling` 和 `fetchBilling`；快照只在对应 API 被选中时携带其计费方式，未设置的计费方式读作 `auto`，并把所服务配置段中该能力非空的 `*BaseURL` 与 `*ApiKeyEnv` 列为 `advancedOverride`（不暂存这些字段）；目标等于组合 `base` 的计费方式（没有时为 `auto`）时，`selectBilling` 暂存重置。选择表单的密文控件为 `legacyApiKey`，使用 `web-search-deepseek.apiKeyEnv` 引用。草稿记录输入时控件所使用的引用；每次重新发布时，页面不再显示该控件或引用已变化时丢弃草稿。保存在选择表单规划写入时固定草稿的引用，因此在提供方消失前已规划的密钥写入仍写到该引用。写入走 `remote.credentials.set`，是否成功由 `remote.credentials.describe` 回读判定，一次读取同时询问当前引用和刚写入的引用。控制器把同步发布的 scope 更新和引用切换合并成下一个微任务中的一次凭据读取；连接重置后的 scope 刷新也会重新同步凭据。引用变化会立即清除旧凭据状态。Host 对所监视引用发出 `credentials/reference-updated` 事件以及写入时，都会独立触发读取，即使此前的读取仍未完成。只有最新一次读取会更新卡片，且只在其引用未变时更新；保存使用自身的回读结果。释放控制器后不再执行排队的读取，也不再发布迟到的响应。`WebSearchCard` 用基于 `Menu` 基础组件的同一个本地下拉按钮渲染提供方下拉框，用同一个本地下拉按钮渲染计费方式下拉框，用 `SettingsSecretField` 和 `SettingsValueField` 渲染旧版搜索的字段。页面通过 `ctx.configForms.whileServed([web])` 把 `WebSearchCard` 注册进插件页的 `plugins.item` slot。
+宿主半侧是一个空的 `apply`，只为让本包占一条 Loader 行，客户端模块系统据此送出浏览器半侧。浏览器半侧通过 `ctx.configForms.get` 绑定 `web`、`web-search-deepseek`、`web-deepseek-api`、`tool-web`、`web-search-local` 和 `web-search-firecrawl` 命名空间，在 `WebSearchCardController` 里为每个命名空间维护一个 `ui-primitives` 共享的 `SettingsFormModel`。下拉框在 `web` 中暂存 `searchProvider` 和 `fetchProvider`；目标值等于组合值时改为暂存重置；组合的 `base` 对该字段没有值时，下拉框提供**自动选择**项，选中它同样暂存重置。提供方列表来自 `remote.web.listProviders`，该列表保持注册顺序；控制器把已注册的官方提供方按固定顺序移到最前，其余保持 Host 顺序。列表在构造时、每次 `web/providers-changed` 事件、`connection/reset` 以及 `web` 命名空间开始被服务时读取；只有最新一次读取会发布，读取失败时保留上一份列表，并在快照中设置 `providersFailed`，直到之后某次读取成功；首次成功应答前下拉框只包含已选 id。面上的 `retryProviders` 沿用同一套序号与释放检查重新读取。`web-deepseek-api` 表单暂存 `count`、`searchBilling` 和 `fetchBilling`；快照只在对应 API 被选中时携带其计费方式，未设置的计费方式读作 `auto`，并把所服务配置段中该能力非空的 `*BaseURL` 与 `*ApiKeyEnv` 列为 `advancedOverride`（不暂存这些字段）；目标等于组合 `base` 的计费方式（没有时为 `auto`）时，`selectBilling` 暂存重置。选择表单同一时刻只有一个密文控件：选中 DeepSeek 服务端搜索时为 `legacyApiKey`，使用 `web-search-deepseek.apiKeyEnv` 引用；选中 Firecrawl 时为 `firecrawlApiKey`，使用 `web-search-firecrawl.apiKeyEnv` 引用。草稿记录输入时控件所使用的引用；每次重新发布时，页面不再显示该控件或引用已变化时丢弃草稿。保存在选择表单规划写入时固定草稿的引用，因此在提供方消失前已规划的密钥写入仍写到该引用。写入走 `remote.credentials.set`，是否成功由 `remote.credentials.describe` 回读判定，一次读取同时询问当前引用和刚写入的引用。控制器把同步发布的 scope 更新和引用切换合并成下一个微任务中的一次凭据读取；连接重置后的 scope 刷新也会重新同步凭据。引用变化会立即清除旧凭据状态。Host 对所监视引用发出 `credentials/reference-updated` 事件以及写入时，都会独立触发读取，即使此前的读取仍未完成。只有最新一次读取会更新卡片，且只在其引用未变时更新；保存使用自身的回读结果。释放控制器后不再执行排队的读取，也不再发布迟到的响应。`WebSearchCard` 用基于 `Menu` 基础组件的同一个本地下拉按钮渲染提供方下拉框，用同一个本地下拉按钮渲染计费方式下拉框，用 `SettingsSecretField` 和 `SettingsValueField` 渲染旧版搜索的字段。页面通过 `ctx.configForms.whileServed([web])` 把 `WebSearchCard` 注册进插件页的 `plugins.item` slot。
 
 </details>
 
@@ -57,8 +59,9 @@ Host 服务 `tool-web` 时，**网页搜索提供方**一节以**联网搜索**�
 - [ui-plugin-manager](../ui-plugin-manager/README.zh.md)——插件页以及本页注册进去的 `plugins.item` slot。
 - [ui-settings](../ui-settings/README.zh.md)——本页依赖的设置 scope 与"命名空间被服务期间"的监视。
 - [ui-primitives](../ui-primitives/README.zh.md)——本页渲染的设置表单模型与字段。
-- [credentials](../../credentials/README.zh.md)——旧版搜索密钥写入所经的凭据引用 seam。
+- [credentials](../../credentials/README.zh.md)——API Key 写入所经的凭据引用 seam。
 - [web-deepseek-api](../../web/web-deepseek-api/README.zh.md)——本页编辑其结果数与计费方式的 Search 与 Fetch API 提供方。
+- [web-search-firecrawl](../../web/web-search-firecrawl/README.zh.md)——本页保存其 API Key 的 Firecrawl 提供方。
 - [web](../../web/web/README.zh.md)——下拉框使用的提供方选择与提供方列表。
 
 -----

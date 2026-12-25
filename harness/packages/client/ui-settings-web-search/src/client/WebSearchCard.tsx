@@ -4,8 +4,9 @@
  * switch that gives the model web search or takes it away. The selected
  * provider's settings below the menu sit in one gray panel: the result count
  * and billing for the DeepSeek Search API, the engines for local search,
- * billing for the DeepSeek Fetch API, and the key, endpoint, and search limit
- * for legacy Messages search. A provider with no settings here shows no panel.
+ * the API key for Firecrawl search, billing for the DeepSeek Fetch API, and the
+ * key, endpoint, and search limit for legacy Messages search. A provider with
+ * no settings here shows no panel.
  */
 
 import { useCallback, useRef, useState, type ReactNode } from 'react'
@@ -18,9 +19,9 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import { formLabels, type WebSearchSettingsLocaleKey } from './locales.ts'
 import styles from './WebSearchCard.module.css'
 import {
-  LOCAL_SEARCH_ENGINES, PROVIDER_IDS, type LocalSearchEngine, type WebBilling, type WebBillingState, type WebProviderOption,
-  type WebProviderSelection, type WebSearchCardFace, type WebSearchCardState, type WebSearchEnginesState,
-  type WebSearchSwitchState,
+  LOCAL_SEARCH_ENGINES, PROVIDER_IDS, type LocalSearchEngine, type WebApiKeyState, type WebBilling, type WebBillingState,
+  type WebProviderOption, type WebProviderSelection, type WebSearchCardFace, type WebSearchCardState,
+  type WebSearchEnginesState, type WebSearchSwitchState,
 } from './web-search-card-controller.ts'
 
 /** Props the renderer binds for the web search and fetch page. */
@@ -63,6 +64,7 @@ export function WebSearchCard(props: WebSearchCardProps) {
   const editCount = useCallback((text: string) => { edit('count', text) }, [edit])
   const resetCount = useCallback(() => { resetField('count') }, [resetField])
   const editLegacyKey = useCallback((text: string) => { edit('legacyApiKey', text) }, [edit])
+  const editFirecrawlKey = useCallback((text: string) => { edit('firecrawlApiKey', text) }, [edit])
   const editMessagesBaseUrl = useCallback((text: string) => { edit('messagesBaseURL', text) }, [edit])
   const resetMessagesBaseUrl = useCallback(() => { resetField('messagesBaseURL') }, [resetField])
   const editMaxUses = useCallback((text: string) => { edit('maxUses', text) }, [edit])
@@ -89,9 +91,7 @@ export function WebSearchCard(props: WebSearchCardProps) {
           section={search} disabled={menuDisabled} field="searchProvider" onSelect={props.selectProvider}
           providersFailed={state.providersFailed} providersRetrying={state.providersRetrying} onRetry={props.retryProviders}
           description={searchAuto ? t('searchAutoHint') : describe(search)}
-          hint={search.kind === 'deepseek' || searchAuto
-            ? <a className={styles.link} href={t('searchGuideUrl')} target="_blank" rel="noopener noreferrer">{t('searchGuide')}</a>
-            : search.kind === 'plugin' ? t('pluginProviderHint') : undefined} />
+          hint={searchHint(t, searchAuto ? 'deepseek' : search.kind)} />
         {search.kind === 'deepseek' && (
           <div className={styles.panel}>
             <SettingsValueField id="plugin-config-web-search-count" label={t('count')} hint={t('countHint')} numeric
@@ -110,20 +110,16 @@ export function WebSearchCard(props: WebSearchCardProps) {
               onReset={props.resetEngines} />
           </div>
         )}
+        {state.firecrawlKey !== undefined && (
+          <div className={styles.panel}>
+            <KeyField id="plugin-config-web-search-firecrawl-key" t={t} credential={state.firecrawlKey} saving={state.saving}
+              hint={t('firecrawlKeyHint')} onEdit={editFirecrawlKey} />
+          </div>
+        )}
         {search.kind === 'legacy' && state.legacyKey !== undefined && (
           <div className={styles.panel}>
-            <SettingsSecretField id="plugin-config-web-search-key" label={t('credential')}
-              hint={t('legacyKeyHint', { ref: state.legacyKey.ref })}
-              // The credentials domain accepts a key even when the settings document
-              // itself is read-only; they are separate stores with separate refusals,
-              // so the settings document's writability does not disable this control.
-              // The key's own writability does (a key sourced from the process
-              // environment cannot be written from here), and so does a save in
-              // flight, which would discard an edit made before it settles.
-              disabled={!state.legacyKey.writable || state.saving} text={state.legacyKey.text}
-              configured={state.legacyKey.configured}
-              stateLabel={state.legacyKey.configured ? t('apiKeySet') : t('apiKeyUnsetApi')}
-              onEdit={editLegacyKey} />
+            <KeyField id="plugin-config-web-search-key" t={t} credential={state.legacyKey} saving={state.saving}
+              hint={t('legacyKeyHint', { ref: state.legacyKey.ref })} onEdit={editLegacyKey} />
             <SettingsValueField id="plugin-config-web-search-endpoint" label={t('baseUrl')} hint={t('baseUrlHint', { path: '/messages' })}
               overriddenLabel={t('overridden')} resetLabel={t('reset')} invalidLabel={t('invalidNumber')} disabled={disabled}
               {...state.messagesBaseURL}
@@ -149,6 +145,59 @@ export function WebSearchCard(props: WebSearchCardProps) {
         )}
       </section>
     </SettingsForm>
+  )
+}
+
+/** Page of the Firecrawl dashboard that issues API keys. */
+const FIRECRAWL_KEYS_URL = 'https://www.firecrawl.dev/app/api-keys'
+
+/**
+ * The page's own line under the Search menu.
+ * @param t - the page's locale reader.
+ * @param kind - what the Search section shows for its selected provider.
+ * @returns the DeepSeek guide link, the Firecrawl key link, the pointer to a plugin's own settings, or nothing.
+ */
+function searchHint(t: T, kind: WebSearchCardState['search']['kind']): ReactNode {
+  switch (kind) {
+    case 'deepseek':
+      return <a className={styles.link} href={t('searchGuideUrl')} target="_blank" rel="noopener noreferrer">{t('searchGuide')}</a>
+    case 'firecrawl':
+      return <a className={styles.link} href={FIRECRAWL_KEYS_URL} target="_blank" rel="noopener noreferrer">{t('firecrawlKeyLink')}</a>
+    case 'plugin':
+      return t('pluginProviderHint')
+    case 'legacy':
+    case 'local':
+    case 'none':
+      return undefined
+  }
+}
+
+/**
+ * The write-only API key control of the selected provider.
+ * @param props - the control id, locale copy, the credential state, whether a save runs, the hint, and the edit callback.
+ * @returns the labelled key control.
+ */
+function KeyField(props: {
+  id: string
+  t: T
+  credential: WebApiKeyState
+  saving: boolean
+  hint: string
+  onEdit: (text: string) => void
+}) {
+  const { t, credential } = props
+  return (
+    <SettingsSecretField id={props.id} label={t('credential')} hint={props.hint}
+      // The credentials domain accepts a key even when the settings document
+      // itself is read-only; they are separate stores with separate refusals,
+      // so the settings document's writability does not disable this control.
+      // The key's own writability does (a key sourced from the process
+      // environment cannot be written from here), and so does a save in
+      // flight, which would discard an edit made before it settles.
+      disabled={!credential.writable || props.saving} text={credential.text}
+      configured={credential.configured}
+      stateLabel={credential.configured ? t('apiKeySet') : t('apiKeyUnsetApi')}
+      onEdit={props.onEdit} />
   )
 }
 

@@ -6921,6 +6921,26 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-deepseek -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web-search-firecrawl -->
+<a id="deepseek-aidsh-web-search-firecrawl"></a>
+
+## `@deepseek-ai/dsh-web-search-firecrawl`
+
+- `inject`: `web`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
+- `source`: [`packages/web/web-search-firecrawl/src/index.ts`](../packages/web/web-search-firecrawl/src/index.ts)
+
+```ts config-catalog
+/** Plugin config; every field has a default. */
+export interface Config {
+  /** Credential reference of the Firecrawl API key, read for each search. Defaults to `FIRECRAWL_API_KEY`. */
+  apiKeyEnv: Volatile<string>
+  /** API base including its version prefix; `/search` is appended. Set it for a self-hosted Firecrawl. */
+  baseURL: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-web-search-firecrawl -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web-search-local -->
 <a id="deepseek-aidsh-web-search-local"></a>
 

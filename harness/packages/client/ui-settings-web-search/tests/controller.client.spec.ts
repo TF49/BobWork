@@ -3,7 +3,8 @@ import type { SettingsPathOpView } from '@deepseek-ai/dsh-api-remotes/client'
 import { RemoteError, stubConfigForm, type StubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import {
   WebSearchCardController,
-  type WebApiSettings, type WebLegacySettings, type WebLocalSearchSettings, type WebProviderSelection, type WebToolSettings,
+  type WebApiSettings, type WebFirecrawlSettings, type WebLegacySettings, type WebLocalSearchSettings, type WebProviderSelection,
+  type WebToolSettings,
 } from '../src/client/web-search-card-controller.ts'
 
 /** Make the stub behave like a Host that accepts every write. */
@@ -74,20 +75,23 @@ function bench(options: { accept?: boolean; configured?: boolean | Record<string
   const legacy = stubConfigForm<WebLegacySettings>()
   const tools = stubConfigForm<WebToolSettings>()
   const local = stubConfigForm<WebLocalSearchSettings>()
+  const firecrawl = stubConfigForm<WebFirecrawlSettings>()
   if (options.accept === true) {
     acceptWrites(web)
     acceptWrites(api)
     acceptWrites(legacy)
     acceptWrites(tools)
     acceptWrites(local)
+    acceptWrites(firecrawl)
   }
   const remote = remoteApi(options.configured ?? true)
   const controller = new WebSearchCardController({
     web: web.scope, api: api.scope, legacy: legacy.scope, tools: tools.scope, local: local.scope,
+    firecrawl: firecrawl.scope,
   }, options.ctx ?? remote.ctx)
   const face = controller.inject()
   return {
-    web, api, legacy, tools, local, credentials: remote, controller, face, state: () => face.hooks.webSearchCard.getSnapshot(),
+    web, api, legacy, tools, local, firecrawl, credentials: remote, controller, face, state: () => face.hooks.webSearchCard.getSnapshot(),
   }
 }
 
@@ -418,6 +422,7 @@ describe('WebSearchCardController legacy key', () => {
     const controller = new WebSearchCardController({
       web: web.scope, api: api.scope, legacy: legacy.scope,
       tools: stubConfigForm<WebToolSettings>().scope, local: stubConfigForm<WebLocalSearchSettings>().scope,
+      firecrawl: stubConfigForm<WebFirecrawlSettings>().scope,
     }, remote.ctx)
     try {
       expect(remote.describe).toHaveBeenCalledExactlyOnceWith(['SERVED_KEY'])
@@ -498,6 +503,72 @@ describe('WebSearchCardController legacy key drafts', () => {
       first.resolve({ ok: true, value: undefined })
       b.controller.dispose()
     }
+  })
+})
+
+/** Firecrawl search with local HTTP fetch, the selection that shows the Firecrawl key control. */
+const FIRECRAWL_SELECTION = { searchProvider: 'firecrawl', fetchProvider: 'http' }
+
+/** Mount a Host that serves and registers Firecrawl search, with `selection` stored. */
+async function firecrawlBench(selection: WebProviderSelection, section: WebFirecrawlSettings = { apiKeyEnv: 'FIRECRAWL_API_KEY' }) {
+  const b = bench({ accept: true })
+  b.credentials.listProviders.mockResolvedValue({
+    ok: true, value: { ...SHIPPED_PROVIDERS, search: [...SHIPPED_PROVIDERS.search, { id: 'firecrawl', title: 'Firecrawl' }] },
+  })
+  b.controller.refreshProviders()
+  serve(b, { value: selection })
+  b.firecrawl.publish({ status: 'ready', writable: true, value: section, base: section, user: {} })
+  await vi.waitFor(() => { expect(b.state().search.options).toHaveLength(3) })
+  return b
+}
+
+describe('WebSearchCardController Firecrawl key', () => {
+  it('writes the key under the Firecrawl reference together with the selection', async () => {
+    const b = await firecrawlBench(SHIPPED_SELECTION)
+    try {
+      expect(b.state().firecrawlKey).toBeUndefined()
+      b.face.selectProvider('searchProvider', 'firecrawl')
+      expect(b.state()).toMatchObject({ search: { kind: 'firecrawl' }, legacyKey: undefined, firecrawlKey: { ref: 'FIRECRAWL_API_KEY' } })
+      await vi.waitFor(() => { expect(b.credentials.describe).toHaveBeenLastCalledWith(['FIRECRAWL_API_KEY']) })
+      b.face.edit('firecrawlApiKey', ' fc-secret ')
+      b.face.save()
+      await vi.waitFor(() => { expect(b.credentials.set.mock.calls).toEqual([['FIRECRAWL_API_KEY', 'fc-secret']]) })
+      expect(b.web.mutate).toHaveBeenCalledWith([{ op: 'set', path: ['searchProvider'], value: 'firecrawl' }], undefined)
+      expect(b.firecrawl.mutate).not.toHaveBeenCalled()
+      await vi.waitFor(() => { expect(b.state()).toMatchObject({ dirty: false, firecrawlKey: { text: '', configured: true } }) })
+    } finally { b.controller.dispose() }
+  })
+
+  it('never carries a key draft from one provider to the other', async () => {
+    const b = await firecrawlBench(FIRECRAWL_SELECTION)
+    try {
+      b.face.edit('legacyApiKey', 'ds-secret')
+      expect(b.state().dirty).toBe(false)
+      b.face.edit('firecrawlApiKey', 'fc-secret')
+      expect(b.state().firecrawlKey?.text).toBe('fc-secret')
+      b.face.selectProvider('searchProvider', 'deepseek-official')
+      expect(b.state()).toMatchObject({ firecrawlKey: undefined, legacyKey: { text: '', ref: LEGACY_KEY } })
+      b.face.save()
+      await vi.waitFor(() => { expect(b.state()).toMatchObject({ dirty: false, saving: false }) })
+      expect(b.credentials.set).not.toHaveBeenCalled()
+    } finally { b.controller.dispose() }
+  })
+
+  it('addresses the reference the Firecrawl section names, and the default when it names none', async () => {
+    const b = await firecrawlBench(FIRECRAWL_SELECTION, { apiKeyEnv: 'TEAM_FIRECRAWL_KEY' })
+    try {
+      expect(b.state().firecrawlKey?.ref).toBe('TEAM_FIRECRAWL_KEY')
+      b.firecrawl.publish({ value: {} })
+      expect(b.state().firecrawlKey?.ref).toBe('FIRECRAWL_API_KEY')
+    } finally { b.controller.dispose() }
+  })
+
+  it('shows no key control while the Host does not serve the Firecrawl section', async () => {
+    const b = bench()
+    try {
+      serve(b, { value: FIRECRAWL_SELECTION })
+      expect(b.state()).toMatchObject({ search: { kind: 'none' }, firecrawlKey: undefined })
+    } finally { b.controller.dispose() }
   })
 })
 

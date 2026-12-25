@@ -9,7 +9,7 @@ export type WebSearchSettingsLocaleKey =
   | 'providerLegacy' | 'legacyKeyHint' | 'maxUses' | 'maxUsesHint' | 'invalidMaxUses'
   | 'providersFailed' | 'providersLoading' | 'retry'
   | 'pluginProviderHint' | 'searchGuide' | 'searchGuideUrl'
-  | 'credential' | 'apiKeySet' | 'apiKeyUnsetApi'
+  | 'credential' | 'apiKeySet' | 'apiKeyUnsetApi' | 'firecrawlKeyHint' | 'firecrawlKeyLink'
   | 'baseUrl' | 'baseUrlHint'
   | 'count' | 'countHint'
   | 'overridden' | 'reset' | 'readOnly' | 'unavailable'
@@ -48,6 +48,8 @@ export const en: Record<WebSearchSettingsLocaleKey, string> = {
   searchGuide: 'Search & Fetch guide',
   searchGuideUrl: 'https://api-docs.deepseek.com/guides/search',
   apiKeySet: 'A key is configured.',
+  firecrawlKeyHint: 'Without a key, the model cannot search the web while Firecrawl is selected. Leave blank to keep the saved key.',
+  firecrawlKeyLink: 'Get a Firecrawl API key',
   count: 'Results per search',
   countHint: 'Results returned per search: 1 to 50, default 10.',
   overridden: 'Overridden',
@@ -108,6 +110,8 @@ export const zh: Record<WebSearchSettingsLocaleKey, string> = {
   searchGuide: '网页搜索与获取指南',
   searchGuideUrl: 'https://api-docs.deepseek.com/zh-cn/guides/search',
   apiKeySet: '已配置密钥。',
+  firecrawlKeyHint: '选用 Firecrawl 但没有密钥时，模型无法联网搜索。留空会保留已保存的密钥。',
+  firecrawlKeyLink: '获取 Firecrawl API Key',
   count: '每次搜索结果数',
   countHint: '每次搜索返回的结果条数，1–50，默认 10。',
   overridden: '已覆盖',
@@ -177,6 +181,8 @@ export const ja = {
   'searchGuide': '検索と取得のガイド',
   'searchGuideUrl': 'https://api-docs.deepseek.com/guides/search',
   'apiKeySet': 'キーが設定されています。',
+  'firecrawlKeyHint': 'Firecrawl を選択していてもキーがない場合、モデルは Web を検索できません。空欄にすると保存済みのキーを保持します。',
+  'firecrawlKeyLink': 'Firecrawl API キーを取得',
   'count': '検索あたりの結果数',
   'countHint': '検索ごとに返す結果数です。1〜50、既定値は 10 です。',
   'overridden': '上書き済み',
@@ -237,6 +243,8 @@ export const es = {
   searchGuide: 'Guía de búsqueda y recuperación',
   searchGuideUrl: 'https://api-docs.deepseek.com/guides/search',
   apiKeySet: 'Se configura una clave.',
+  firecrawlKeyHint: 'Sin una clave, el modelo no puede buscar en la web mientras Firecrawl esté seleccionado. Deja el campo vacío para conservar la clave guardada.',
+  firecrawlKeyLink: 'Obtener una clave de API de Firecrawl',
   count: 'Resultados por búsqueda',
   countHint: 'Resultados devueltos por búsqueda: de 1 a 50, predeterminado 10.',
   overridden: 'Anulado',
@@ -297,6 +305,8 @@ export const fr = {
   searchGuide: 'Guide de recherche et de récupération',
   searchGuideUrl: 'https://api-docs.deepseek.com/guides/search',
   apiKeySet: 'Une clé est configurée.',
+  firecrawlKeyHint: 'Sans clé, le modèle ne peut pas effectuer de recherche web tant que Firecrawl est sélectionné. Laissez vide pour conserver la clé enregistrée.',
+  firecrawlKeyLink: 'Obtenir une clé API Firecrawl',
   count: 'Résultats par recherche',
   countHint: 'Résultats renvoyés par recherche : de 1 à 50, 10 par défaut.',
   overridden: 'Remplacé',
@@ -357,6 +367,8 @@ export const de = {
   searchGuide: 'Leitfaden zum Suchen und Abrufen',
   searchGuideUrl: 'https://api-docs.deepseek.com/guides/search',
   apiKeySet: 'Ein Schlüssel ist konfiguriert.',
+  firecrawlKeyHint: 'Ohne Schlüssel kann das Modell nicht im Web suchen, solange Firecrawl ausgewählt ist. Leer lassen, um den gespeicherten Schlüssel zu behalten.',
+  firecrawlKeyLink: 'Firecrawl-API-Schlüssel erhalten',
   count: 'Ergebnisse pro Suche',
   countHint: 'Ergebnisse pro Suche: 1 bis 50, Standard 10.',
   overridden: 'Überschrieben',
@@ -417,6 +429,8 @@ export const ru = {
   searchGuide: 'Руководство по веб-поиску и загрузке страниц',
   searchGuideUrl: 'https://api-docs.deepseek.com/guides/search',
   apiKeySet: 'Ключ настроен.',
+  firecrawlKeyHint: 'Без ключа модель не может искать в интернете, пока выбран Firecrawl. Оставьте поле пустым, чтобы сохранить текущий ключ.',
+  firecrawlKeyLink: 'Получить ключ API Firecrawl',
   count: 'Результатов на поиск',
   countHint: 'Число результатов на поиск: от 1 до 50, по умолчанию 10.',
   overridden: 'Переопределено',
@@ -477,6 +491,8 @@ export const pt = {
   searchGuide: 'Guia de pesquisa e busca',
   searchGuideUrl: 'https://api-docs.deepseek.com/guides/search',
   apiKeySet: 'Uma chave está configurada.',
+  firecrawlKeyHint: 'Sem uma chave, o modelo não pode pesquisar na web enquanto o Firecrawl estiver selecionado. Deixe em branco para manter a chave salva.',
+  firecrawlKeyLink: 'Obter uma chave de API do Firecrawl',
   count: 'Resultados por pesquisa',
   countHint: 'Resultados retornados por pesquisa: de 1 a 50, padrão 10.',
   overridden: 'Substituído',

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Firecrawl 联网搜索",
+    "description": "使用你的 Firecrawl API Key，通过 Firecrawl 搜索 API 联网搜索。每次搜索会消耗 Firecrawl 额度，搜索内容会发送给 Firecrawl。"
+  }
+}

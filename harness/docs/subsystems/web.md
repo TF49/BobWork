@@ -2,7 +2,7 @@
 
 English | [中文](web.zh.md)
 
-The web access seam — a [capability seam](../glossary.md#capability-seam) that spans **two operations** (search and fetch) on one `ctx.web` service, split across packages: Service Definition ([dsh-web](../../packages/web/web), `ctx.web` + the provider registries), Service Providers ([dsh-web-search-deepseek](../../packages/web/web-search-deepseek), [dsh-web-deepseek-api](../../packages/web/web-deepseek-api), [dsh-web-fetch-http](../../packages/web/web-fetch-http), [dsh-web-search-local](../../packages/web/web-search-local)), and Consumer ([dsh-tool-web](../../packages/web/tool-web), the `web_search`/`web_fetch` tool schemas). Web is **one optional capability**, not part of the agent-loop spine — so its vocabulary lives here, not in [core.md](core.md). A search-provider swap does not change how the model asks for a query, and a fetch-provider swap does not change how the model asks for a URL.
+The web access seam — a [capability seam](../glossary.md#capability-seam) that spans **two operations** (search and fetch) on one `ctx.web` service, split across packages: Service Definition ([dsh-web](../../packages/web/web), `ctx.web` + the provider registries), Service Providers ([dsh-web-search-deepseek](../../packages/web/web-search-deepseek), [dsh-web-deepseek-api](../../packages/web/web-deepseek-api), [dsh-web-fetch-http](../../packages/web/web-fetch-http), [dsh-web-search-local](../../packages/web/web-search-local), [dsh-web-search-firecrawl](../../packages/web/web-search-firecrawl)), and Consumer ([dsh-tool-web](../../packages/web/tool-web), the `web_search`/`web_fetch` tool schemas). Web is **one optional capability**, not part of the agent-loop spine — so its vocabulary lives here, not in [core.md](core.md). A search-provider swap does not change how the model asks for a query, and a fetch-provider swap does not change how the model asks for a URL.
 
 Source: [`packages/web/web/src/types.ts`](../../packages/web/web/src/types.ts)
 
@@ -150,6 +150,8 @@ The HTTP provider does not restrict destination addresses: `web_fetch` reaches l
 `WebRuntime` registers search and fetch providers, rejects duplicate ids with `WEB_DUPLICATE_PROVIDER`, and resolves providers at execution time with structured selection errors. The local fetch backend accepts only HTTP(S), rejects credentials, sends each request through the installed proxy policy, repeats URL validation for every same-origin redirect hop, caps redirects, bytes, characters, and time, and decodes the body; the tool owns presentation.
 
 The `local` search provider ([dsh-web-search-local](../../packages/web/web-search-local/README.md)) reads search engines' result pages without a credential. An application with a browser provides `ctx.webSearchBrowser`, which loads a page in a hidden window and shows an engine's human verification to the user; without it the provider requests pages over HTTP. Desktop Host provides it by forwarding each request to Electron Main.
+
+The `firecrawl` search provider ([dsh-web-search-firecrawl](../../packages/web/web-search-firecrawl/README.md)) searches through the Firecrawl search API with a Firecrawl API key, resolved per search from the credential reference `apiKeyEnv`. It is ready only while that key is configured, and it asks for web results without scraping the pages.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

@@ -615,6 +615,9 @@
     - id: web-search-local
       name: '@deepseek-ai/dsh-web-search-local'
 
+    - id: web-search-firecrawl
+      name: '@deepseek-ai/dsh-web-search-firecrawl'
+
     - id: tool-web
       name: '@deepseek-ai/dsh-tool-web'
       config:

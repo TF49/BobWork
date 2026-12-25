@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Веб-поиск Firecrawl",
+    "description": "Ищет в интернете через поисковый API Firecrawl с вашим ключом API Firecrawl. Каждый поиск расходует кредиты Firecrawl, а текст запроса отправляется в Firecrawl."
+  }
+}

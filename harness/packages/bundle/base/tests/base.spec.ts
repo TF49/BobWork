@@ -48,6 +48,7 @@ describe('dsh-base bundle', () => {
     expect(rows.find(row => row.id === 'web-search-deepseek')).toMatchObject({
       name: '@deepseek-ai/dsh-web-search-deepseek', config: { apiKeyEnv: 'DEEPSEEK_API_KEY' },
     })
+    expect(rows.find(row => row.id === 'web-search-firecrawl')).toEqual({ id: 'web-search-firecrawl', name: '@deepseek-ai/dsh-web-search-firecrawl' })
     expect(rows.find(row => row.id === 'tool-web')?.config).toMatchObject({ fetch: true })
     expect(manifest.dependencies).not.toHaveProperty('@deepseek-ai/dsh-subagent-codex')
     expect(manifest.dependencies).not.toHaveProperty('@deepseek-ai/dsh-subagent-claude-code')

@@ -383,6 +383,7 @@ flowchart LR
   svc_web["ctx.web<br/>Web access provider registry"]
   pkg_web_fetch_http["web-fetch-http"]
   pkg_web_search_local["web-search-local"]
+  pkg_web_search_firecrawl["web-search-firecrawl"]
   svc_webSearchBrowser["ctx.webSearchBrowser<br/>Local web search browser"]
   pkg_site_browser["site-browser"]
   svc_siteBrowser["ctx.siteBrowser<br/>Signed-in site browser"]
@@ -625,6 +626,7 @@ flowchart LR
   pkg_web_deepseek_api --> svc_web
   pkg_web_fetch_http --> svc_web
   pkg_web_search_deepseek --> svc_web
+  pkg_web_search_firecrawl --> svc_web
   pkg_web_search_local --> svc_web
   pkg_web_search_local --> svc_webSearchBrowser
   pkg_webhook --> svc_webhookRuntime
@@ -995,7 +997,7 @@ flowchart LR
 | `ctx.claudeCodeMods` | `core` | [`experimental-claude-code-mods`](../packages/experimental/claude-code-mods) | - | - | - | 加载 defineMod 插件添加的模组，从 harness 扩展点触发其钩子链，并通过其 Remote 绘制提示框上方的横幅。 |
 | `ctx.inspector` | `core` | `inspector` | - | - | - | 负责 Worker 托管的 CDP target，以及独立于传输的 Host 和 Client observation 与 Cordis tree query API。 |
 | `ctx.jobs` | `seam` | [`jobs`](../packages/jobs/jobs) | [`jobs-local`](../packages/jobs/jobs-local) | [`tool-bash`](../packages/shell/tool-bash), [`tool-pwsh`](../packages/shell/tool-pwsh), [`tool-terminal`](../packages/experimental/tool-terminal), [`tool-jobs`](../packages/jobs/tool-jobs), [`api-job-controller`](../packages/api/job-controller) | - | 生产方（后台 bash/pwsh 与 PTY 发送）登记正在运行的工作；声明 record 的 job 还为非消费观察者流式提供原始输出；tool-jobs 是面向模型的控制器，用于读取、列出和终止这些工作；jobs-local 是进程本地注册表。 |
-| `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-fetch-http`](../packages/web/web-fetch-http), [`web-search-local`](../packages/web/web-search-local) | [`tool-web`](../packages/web/tool-web) | - | 搜索和抓取提供方注册到同一个 ctx.web seam；tool-web 负责稳定的面向模型名称。 |
+| `ctx.web` | `seam` | [`web`](../packages/web/web) | [`web-search-deepseek`](../packages/web/web-search-deepseek), [`web-deepseek-api`](../packages/web/web-deepseek-api), [`web-fetch-http`](../packages/web/web-fetch-http), [`web-search-local`](../packages/web/web-search-local), [`web-search-firecrawl`](../packages/web/web-search-firecrawl) | [`tool-web`](../packages/web/tool-web) | - | 搜索和抓取提供方注册到同一个 ctx.web seam；tool-web 负责稳定的面向模型名称。 |
 | `ctx.webSearchBrowser` | `seam` | [`web-search-local`](../packages/web/web-search-local) | - | [`web-search-local`](../packages/web/web-search-local) | - | 拥有浏览器的应用（例如 Desktop Host）提供它，用隐藏窗口加载搜索引擎结果页并显示人机验证；没有它时，本地提供方通过 HTTP 请求页面。 |
 | `ctx.siteBrowser` | `seam` | [`site-browser`](../packages/browser-use/site-browser) | - | [`bob-douyin`](../packages/account/bob-douyin) | - | Bob Work 桌面 Host 提供它：在按配置文件隔离的隐藏窗口里用用户自己的登录读取网站，并显示可见窗口供用户登录；插件以可选方式注入它。 |
 | `ctx.spillStore` | `seam` | [`spill`](../packages/spill/spill) | [`spill-local`](../packages/spill/spill-local) | [`spill-policy`](../packages/spill/spill-policy) | - | 后端保存过大的工具文本，并返回面向模型的定位信息和取回提示；spill-policy 是 tools/post-execute 消费方，负责决定何时 spill。 |

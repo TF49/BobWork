@@ -2,7 +2,7 @@
 
 [English](web.md) | 中文
 
-Web 访问 seam 是一个[能力 seam](../glossary.zh.md#capability-seam)，在同一个 `ctx.web` 服务上横跨**两项操作**（search 与 fetch），并拆分到多个包：Service Definition（[dsh-web](../../packages/web/web)，`ctx.web` + 提供方注册表）、Service Provider（[dsh-web-search-deepseek](../../packages/web/web-search-deepseek)、[dsh-web-deepseek-api](../../packages/web/web-deepseek-api)、[dsh-web-fetch-http](../../packages/web/web-fetch-http)、[dsh-web-search-local](../../packages/web/web-search-local)）与 Consumer（[dsh-tool-web](../../packages/web/tool-web)，即 `web_search`/`web_fetch` 工具 schema）。Web 是**一项可选能力**，不属于 agent loop（智能体循环）主干，因此其词汇定义在此而非 [core.md](core.zh.md) 中。更换 search 提供方不会改变模型提交查询的方式，更换 fetch 提供方也不会改变模型请求 URL 的方式。
+Web 访问 seam 是一个[能力 seam](../glossary.zh.md#capability-seam)，在同一个 `ctx.web` 服务上横跨**两项操作**（search 与 fetch），并拆分到多个包：Service Definition（[dsh-web](../../packages/web/web)，`ctx.web` + 提供方注册表）、Service Provider（[dsh-web-search-deepseek](../../packages/web/web-search-deepseek)、[dsh-web-deepseek-api](../../packages/web/web-deepseek-api)、[dsh-web-fetch-http](../../packages/web/web-fetch-http)、[dsh-web-search-local](../../packages/web/web-search-local)、[dsh-web-search-firecrawl](../../packages/web/web-search-firecrawl)）与 Consumer（[dsh-tool-web](../../packages/web/tool-web)，即 `web_search`/`web_fetch` 工具 schema）。Web 是**一项可选能力**，不属于 agent loop（智能体循环）主干，因此其词汇定义在此而非 [core.md](core.zh.md) 中。更换 search 提供方不会改变模型提交查询的方式，更换 fetch 提供方也不会改变模型请求 URL 的方式。
 
 源码：[`packages/web/web/src/types.ts`](../../packages/web/web/src/types.ts)
 
@@ -150,6 +150,8 @@ HTTP 提供方不限制目的地址：`web_fetch` 会像访问其他主机一样
 `WebRuntime` 注册搜索与抓取提供方，以 `WEB_DUPLICATE_PROVIDER` 拒绝重复 id，并在执行时以结构化的选择错误解析提供方。本地抓取后端仅接受 HTTP(S)、拒绝凭证、经已安装的代理策略发送每个请求、对每一次同源重定向跳转重复 URL 校验、限制重定向次数、字节数、字符数和时间，并解码正文；展示由工具负责。
 
 `local` 搜索提供方（[dsh-web-search-local](../../packages/web/web-search-local/README.zh.md)）无需凭据即可读取搜索引擎的结果页。拥有浏览器的应用提供 `ctx.webSearchBrowser`，它在隐藏窗口中加载页面，并向用户显示引擎的人机验证；没有它时，提供方通过 HTTP 请求页面。Desktop Host 通过把每个请求转发给 Electron Main 来提供它。
+
+`firecrawl` 搜索提供方（[dsh-web-search-firecrawl](../../packages/web/web-search-firecrawl/README.zh.md)）使用 Firecrawl API Key 通过 Firecrawl 搜索 API 搜索，每次搜索从凭据引用 `apiKeyEnv` 解析密钥。只有配置了该密钥时它才就绪；它只请求网页结果，不抓取页面。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

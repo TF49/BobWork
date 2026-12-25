@@ -60,6 +60,7 @@ function shipped(): WebSearchCardState {
     messagesBaseURL: field(''),
     maxUses: field('5'),
     legacyKey: undefined,
+    firecrawlKey: undefined,
     searchSwitch: undefined,
     engines: undefined,
   }
@@ -81,6 +82,20 @@ function legacy(key: Partial<NonNullable<WebSearchCardState['legacyKey']>> = {})
     search: { ...base.search, selected: 'deepseek-official', kind: 'legacy' },
     searchBilling: undefined,
     legacyKey: { ...field(''), ref: 'DEEPSEEK_API_KEY', configured: false, writable: true, ...key },
+  }
+}
+
+/** Firecrawl search selected, with its key control. */
+function firecrawl(key: Partial<NonNullable<WebSearchCardState['firecrawlKey']>> = {}): WebSearchCardState {
+  const base = shipped()
+  return {
+    ...base,
+    search: {
+      selected: 'firecrawl', kind: 'firecrawl', auto: false,
+      options: [{ id: 'firecrawl', title: 'Firecrawl', description: { en: 'Firecrawl search.', zh: 'Firecrawl 搜索' }, missing: false }],
+    },
+    searchBilling: undefined,
+    firecrawlKey: { ...field(''), ref: 'FIRECRAWL_API_KEY', configured: false, writable: true, ...key },
   }
 }
 
@@ -204,6 +219,34 @@ describe('WebSearchCard billing', () => {
       'Uses the API key from the Models page; set one first.',
       'Overridden by {fields}',
     ])
+  })
+})
+
+describe('WebSearchCard Firecrawl search', () => {
+  it('shows the provider description, where to get a key, and the key control alone', () => {
+    const { actions } = renderPage(firecrawl())
+    expect(searchMenu().textContent).toBe('Firecrawl')
+    expect(paragraphs(en.searchSection)).toEqual(['Firecrawl 搜索', en.firecrawlKeyLink, en.firecrawlKeyHint])
+    const link = screen.getByRole('link', { name: en.firecrawlKeyLink })
+    expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')])
+      .toEqual(['https://www.firecrawl.dev/app/api-keys', '_blank', 'noopener noreferrer'])
+    for (const label of [en.count, en.baseUrl, en.maxUses]) expect(screen.queryByLabelText(label)).toBeNull()
+    const key = region(en.searchSection).getByLabelText(en.credential)
+    expect(key).toHaveProperty('type', 'password')
+    fireEvent.change(key, { target: { value: 'fc-new' } })
+    expect(actions.edit.mock.calls).toEqual([['firecrawlApiKey', 'fc-new']])
+  })
+
+  it('states whether a key is configured, and locks a key set outside the page or being saved', () => {
+    renderPage(firecrawl())
+    expect(region(en.searchSection).getByText(en.apiKeyUnsetApi)).toBeTruthy()
+    cleanup()
+    renderPage(firecrawl({ configured: true, writable: false }))
+    expect(region(en.searchSection).getByText(en.apiKeySet)).toBeTruthy()
+    expect(screen.getByLabelText(en.credential)).toHaveProperty('disabled', true)
+    cleanup()
+    renderPage({ ...firecrawl(), saving: true })
+    expect(screen.getByLabelText(en.credential)).toHaveProperty('disabled', true)
   })
 })
 

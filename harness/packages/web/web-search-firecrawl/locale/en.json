@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Firecrawl web search",
+    "description": "Searches the web through the Firecrawl search API with your Firecrawl API key. Each search uses Firecrawl credits, and search text goes to Firecrawl."
+  }
+}

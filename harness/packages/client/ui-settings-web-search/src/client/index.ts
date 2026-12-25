@@ -3,7 +3,8 @@
  * capability, which writes the `web` provider selection, the Search API result
  * count over the `web-deepseek-api` namespace, legacy Messages search's key,
  * endpoint, and search limit over `web-search-deepseek`, the web search switch
- * over `tool-web`, and local search's engines over `web-search-local`. The page
+ * over `tool-web`, local search's engines over `web-search-local`, and the
+ * Firecrawl API key whose reference `web-search-firecrawl` names. The page
  * registers into the Plugins page's `plugins.item` slot while the Host serves
  * `web`; a provider's own controls appear only while the Host serves its
  * namespace.
@@ -22,14 +23,14 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { WebSearchCard } from './WebSearchCard.tsx'
 import {
-  LOCAL_SEARCH_NS, TOOL_WEB_NS, WEB_API_NS, WEB_NS, WEB_SEARCH_NS, WebSearchCardController,
+  FIRECRAWL_NS, LOCAL_SEARCH_NS, TOOL_WEB_NS, WEB_API_NS, WEB_NS, WEB_SEARCH_NS, WebSearchCardController,
 } from './web-search-card-controller.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type WebSearchSettingsLocaleKey } from './locales.ts'
 
 export type { WebSearchCardProps } from './WebSearchCard.tsx'
 export type {
-  LocalSearchEngine, WebApiSettings, WebLegacySettings, WebLocalSearchSettings, WebProviderSelection, WebSearchCardFace,
-  WebSearchCardScopes, WebSearchCardState, WebToolSettings,
+  LocalSearchEngine, WebApiSettings, WebFirecrawlSettings, WebLegacySettings, WebLocalSearchSettings, WebProviderSelection,
+  WebSearchCardFace, WebSearchCardScopes, WebSearchCardState, WebToolSettings,
 } from './web-search-card-controller.ts'
 export type { WebSearchSettingsLocaleKey } from './locales.ts'
 
@@ -56,6 +57,7 @@ export function apply(ctx: ClientContext): void {
   const card = new WebSearchCardController({
     web: ctx.configForms.get(WEB_NS), api: ctx.configForms.get(WEB_API_NS), legacy: ctx.configForms.get(WEB_SEARCH_NS),
     tools: ctx.configForms.get(TOOL_WEB_NS), local: ctx.configForms.get(LOCAL_SEARCH_NS),
+    firecrawl: ctx.configForms.get(FIRECRAWL_NS),
   }, ctx)
   ctx.effect(() => () => { card.dispose() }, 'ui-settings-web-search: form subscription')
   // The credentials the page reports are not part of any settings section, so
