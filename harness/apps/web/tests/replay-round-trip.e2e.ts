@@ -240,7 +240,8 @@ describe('web e2e: fresh round trip through the real assembly', () => {
     if (system === undefined) throw new Error('the settled Web request has no system prompt')
     const paragraphs = system.split('\n\n')
     expect(paragraphs[0]).toBe('You are an AI agent powered by Bob Work.')
-    expect(paragraphs[1]).toMatch(/^You are Bob AI, the AI assistant in Bob Work, powered by the deepseek-v4-flash model\. .+ When asked which model you use, name deepseek-v4-flash\.$/u)
+    expect(paragraphs[1]).toMatch(/^You are Bob Work, the user's AI assistant, powered by the deepseek-v4-flash model\. /u)
+    expect(paragraphs[1]).toMatch(/ When asked which model you use, name deepseek-v4-flash\.$/u)
     const cwd = agent.session.header.cwd
     if (cwd === undefined) throw new Error('the Web session has no working directory')
     expect(system).not.toContain(cwd)

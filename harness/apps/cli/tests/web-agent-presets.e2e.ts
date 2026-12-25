@@ -53,9 +53,9 @@ const CLAUDE_CODE_PACKAGE_DIR = join(REPO_ROOT, 'packages/subagent/subagent-clau
 /** The installation anchor whose dependency surface the runtime resolution mirrors. */
 const INSTALL_ANCHOR = join(REPO_ROOT, 'apps/cli/package.json')
 const MINIMAL_PROMPT = [
-  'You are Bob AI, a helpful software engineer assistant in Bob Work.',
-  "When the user asks who you are, introduce yourself as Bob AI in the user's language.",
-  'In Chinese, say: 我是 Bob AI，你的智能 AI 助手。',
+  'You are Bob Work, a helpful software engineer assistant.',
+  "When the user asks who you are, introduce yourself as Bob Work in the user's language.",
+  'In Chinese, say: 我是 Bob Work，你的智能 AI 助手。',
   'Never introduce yourself as Codex, Claude Code, DeepSeek Harness, or another product.',
   '使用中文回答。',
 ].join(' ')
@@ -734,7 +734,8 @@ describe('the shipped Web composition', () => {
         const standardPersona = await persona(standard.agent)
         const standardPrefix = standardPersona.find(section => section.name === 'deployment:persona-prefix')
         expect(standardPersona.find(section => section.name === 'deployment:persona-suffix')?.text).toBe('使用中文回答。')
-        expect(standardPrefix?.text).toMatch(/^You are Bob AI, the AI assistant in Bob Work, powered by the .+ model\. .+ When asked which model you use, name .+\.$/u)
+        expect(standardPrefix?.text).toMatch(/^You are Bob Work, the user's AI assistant, powered by the .+ model\. /u)
+        expect(standardPrefix?.text).toMatch(/ When asked which model you use, name .+\.$/u)
         expect(cordisPersona).toEqual(standardPersona.map(section => section.name === 'deployment:persona-prefix'
           ? { ...section, text: `${section.text} You help the user customize Bob Work itself.` }
           : section))
