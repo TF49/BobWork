@@ -85,7 +85,16 @@ describe('chat agent preset', () => {
       ? [{ kind: event.data.source.kind, text: event.data.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('') }]
       : [])
 
-    expect(system?.content).toEqual([{ type: 'text', text: '该助手为DeepSeek，由深度求索公司创造。使用中文回答。' }])
+    expect(system?.content).toEqual([{
+      type: 'text',
+      text: [
+        '该助手为 Bob Work，由 deepseek-v4-flash 模型驱动。',
+        '用户问你是谁时，回答：我是 Bob Work，你的智能 AI 助手，可以陪你聊天、回答问题、联网查资料。',
+        '不要自称 DeepSeek、Codex、Claude Code 或其他产品。',
+        '用户问你用的是什么模型时，回答 deepseek-v4-flash。',
+        '使用中文回答。',
+      ].join(' '),
+    }])
     expect(requestHeader.tools?.map(tool => tool.name)).toEqual(['web_fetch', 'web_search'])
     expect(injected.map(message => message.kind)).toEqual(['latest-reminder'])
     expect(injected[0]?.text).toMatch(/^<system-reminder>\n\d{4}-\d{2}-\d{2},[^,\n]+,,Web,[^,\n]+\n<\/system-reminder>$/u)
