@@ -84,9 +84,7 @@ export function WebSearchCard(props: WebSearchCardProps) {
     <SettingsForm flushStart labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
       <section className={styles.section} aria-labelledby="plugin-config-web-search-section">
         <h4 id="plugin-config-web-search-section" className={styles.sectionTitle}>{t('searchSection')}</h4>
-        {state.searchSwitch !== undefined && (
-          <SearchSwitch t={t} state={state.searchSwitch} disabled={disabled} onChange={props.setSearchEnabled} />
-        )}
+        <SearchSwitch t={t} state={state.searchSwitch} disabled={disabled} onChange={props.setSearchEnabled} />
         <ProviderSelect id="plugin-config-web-search-provider" labelledBy="plugin-config-web-search-section" t={t}
           section={search} disabled={menuDisabled} field="searchProvider" onSelect={props.selectProvider}
           providersFailed={state.providersFailed} providersRetrying={state.providersRetrying} onRetry={props.retryProviders}
@@ -228,6 +226,23 @@ const ENGINE_LABELS = {
 } as const satisfies Record<LocalSearchEngine, WebSearchSettingsLocaleKey>
 
 /**
+ * The checkbox of one search engine.
+ * @param props - the engine, its label and state, the settings lock, and the toggle callback.
+ * @returns the labelled checkbox.
+ */
+function EngineCheckbox(props: {
+  engine: LocalSearchEngine
+  label: string
+  checked: boolean
+  disabled: boolean
+  onToggle: WebSearchCardFace['toggleEngine']
+}) {
+  const { engine, onToggle } = props
+  const change = useCallback((checked: boolean) => { onToggle(engine, checked) }, [engine, onToggle])
+  return <Checkbox label={props.label} checked={props.checked} disabled={props.disabled} onChange={change} />
+}
+
+/**
  * The engines local search tries, one checkbox each, with the reset of an overridden list.
  * @param props - locale copy, the engine state, the settings lock, and the toggle and reset callbacks.
  * @returns the labelled engine group.
@@ -254,8 +269,8 @@ function EngineField(props: {
       </div>
       <div role="group" aria-labelledby={labelId} className={styles.engines}>
         {LOCAL_SEARCH_ENGINES.map(engine => (
-          <Checkbox key={engine} label={t(ENGINE_LABELS[engine])} checked={engines.selected.includes(engine)}
-            disabled={props.disabled} onChange={(checked) => { props.onToggle(engine, checked) }} />
+          <EngineCheckbox key={engine} engine={engine} label={t(ENGINE_LABELS[engine])}
+            checked={engines.selected.includes(engine)} disabled={props.disabled} onToggle={props.onToggle} />
         ))}
       </div>
       <p className={styles.hint}>{t('enginesHint')}</p>

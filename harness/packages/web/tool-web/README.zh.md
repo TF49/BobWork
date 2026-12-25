@@ -75,12 +75,12 @@ web_fetch({ url: 'https://example.com' })
 
 ### 稳定注册
 
-工具注册遵循产品启用状态，而非后端可用性：即使选中的提供方缺失、错误配置、存在歧义或暂时不可用，工具仍保持可见。执行随后以结构化 `WebError` 失败——例如 `WEB_PROVIDER_UNAVAILABLE` 或 `WEB_PROVIDER_AMBIGUOUS`——它变成模型可读、钩子或 UI 可路由的错误工具结果。要移除 web 工具，请在此处通过配置将其禁用。选中的提供方对某个模型请求尚未[就绪](#search-readiness)时，该请求仍不会获得 `web_search`。
+工具注册遵循产品启用状态，而非后端可用性：即使选中的提供方缺失、错误配置、存在歧义或暂时不可用，工具仍保持可见。执行随后以结构化 `WebError` 失败——例如 `WEB_PROVIDER_UNAVAILABLE` 或 `WEB_PROVIDER_AMBIGUOUS`——它变成模型可读、钩子或 UI 可路由的错误工具结果。要移除 web 工具，请在此处通过配置将其禁用；Web 服务的 [`searchEnabled`](../web/README.zh.md) 设置无需改动这里的配置，即可不再向任何 Agent 提供 `web_search`。选中的提供方对某个模型请求尚未[就绪](#search-readiness)时，该请求仍不会获得 `web_search`。
 
 <a id="search-readiness"></a>
 ### 搜索与抓取就绪
 
-本包就 Agent 下一个步骤的对话路由（`agent.model.current()`）询问 `ctx.web.searchReady()` 与 `ctx.web.fetchReady()`，只在它们回答 true 时才向该 Agent 提供 `web_search` 与 `web_fetch`；每个步骤恰好声明、描述并派发它开始时所提供的工具。服务只询问 `search()` 或 `fetch()` 会选中的那个提供方；未实现就绪判断的提供方视为就绪，选择失败同样回答 true，因此上文稳定注册所述的错误仍会到达模型。操作没有凭据时，[`dsh-web-search-deepseek`](../web-search-deepseek/README.zh.md#authentication) 与 [`dsh-web-deepseek-api`](../web-deepseek-api/README.zh.md#authentication) 报告未就绪。随附的 HTTP 抓取提供方不需要凭据，因此选中它时始终提供 `web_fetch`。检查在以下时机运行：Agent 创建或恢复时，该过程会等待检查完成；其会话记录模型选择、另一路由上的请求或预设变化时；已存储的凭据或账号登录状态变化时；已注册的 Web 提供方变化时。插件加载时也会检查已存在的 Agent。在检查运行期间开始的步骤使用先前的回答。检查抛出错误时，插件会对该 Agent 隐藏该工具，并为每个提供方记录一条警告（指明该 Session，并提示检查该提供方的 Web 凭据与设置），直到针对该提供方的某次检查成功为止。不含某个工具的步骤，PTC 程序也绑定不到它，对它的调用以 `UNKNOWN_TOOL` 失败。在原生根注册表下，`ctx.tools.get('web_search', agent)` 在该 Agent 最新一次检查结算后反映其结果，较晚结算的较旧检查会被丢弃；在首次检查之前，它为 undefined。这些工具不带作用域的视图列出这两个工具，因此限制与 `toolOrder` 可以指名它们。不带 Agent 的调用没有模型路由，会在发出任何提供方请求之前以 `TOOL_CONTEXT_UNAVAILABLE` 失败。
+本包就 Agent 下一个步骤的对话路由（`agent.model.current()`）询问 `ctx.web.searchReady()` 与 `ctx.web.fetchReady()`，只在它们回答 true 时才向该 Agent 提供 `web_search` 与 `web_fetch`；每个步骤恰好声明、描述并派发它开始时所提供的工具。服务只询问 `search()` 或 `fetch()` 会选中的那个提供方；未实现就绪判断的提供方视为就绪，选择失败同样回答 true，因此上文稳定注册所述的错误仍会到达模型。操作没有凭据时，[`dsh-web-search-deepseek`](../web-search-deepseek/README.zh.md#authentication) 与 [`dsh-web-deepseek-api`](../web-deepseek-api/README.zh.md#authentication) 报告未就绪。随附的 HTTP 抓取提供方不需要凭据，因此选中它时始终提供 `web_fetch`。检查在以下时机运行：Agent 创建或恢复时，该过程会等待检查完成；其会话记录模型选择、另一路由上的请求或预设变化时；已存储的凭据或账号登录状态变化时；已注册的 Web 提供方或 Web 服务的设置变化时。插件加载时也会检查已存在的 Agent。在检查运行期间开始的步骤使用先前的回答。检查抛出错误时，插件会对该 Agent 隐藏该工具，并为每个提供方记录一条警告（指明该 Session，并提示检查该提供方的 Web 凭据与设置），直到针对该提供方的某次检查成功为止。不含某个工具的步骤，PTC 程序也绑定不到它，对它的调用以 `UNKNOWN_TOOL` 失败。在原生根注册表下，`ctx.tools.get('web_search', agent)` 在该 Agent 最新一次检查结算后反映其结果，较晚结算的较旧检查会被丢弃；在首次检查之前，它为 undefined。这些工具不带作用域的视图列出这两个工具，因此限制与 `toolOrder` 可以指名它们。不带 Agent 的调用没有模型路由，会在发出任何提供方请求之前以 `TOOL_CONTEXT_UNAVAILABLE` 失败。
 
 ### 失败与恢复
 

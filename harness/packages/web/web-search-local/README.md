@@ -42,7 +42,7 @@ Choose this backend when a deployment must search without a search API key or a 
 
 | Field | Default | Meaning |
 |---|---|---|
-| `browserEngines` | `[baidu, bing, sogou]` | Engines tried in order while the application provides a browser |
+| `browserEngines` | `[baidu, bing, sogou]` | Engines tried in order while the application provides a browser; a saved change applies to the next search |
 | `httpEngines` | `[bing, duckduckgo]` | Engines tried in order over HTTP |
 | `minResults` | `5` | Sources after which no further engine is tried; a smaller request bound wins |
 | `pageTimeoutMs` | `15,000` | Deadline of one page load |
@@ -53,7 +53,7 @@ Choose this backend when a deployment must search without a search API key or a 
 | `maxPageBytes` | `3,000,000` | Bytes of an HTTP page body read at most |
 | `maxRedirects` | `3` | Redirects an HTTP page request follows, each to an engine address |
 
-An empty engine list fails at load. The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web-search-local) is the exhaustive source for every accepted field.
+An empty engine list fails at load, and saving one is refused. The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-web-search-local) is the exhaustive source for every accepted field.
 
 ### What a search returns
 

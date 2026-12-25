@@ -2,8 +2,8 @@
  * Stages provider, billing and API key changes together. Selecting a deployment default clears the
  * override. Endpoint overrides are read-only here. Never save a key draft after its credential
  * reference changes or its control disappears.
- * `tool-web`'s `search` switch decides whether the model gets the `web_search` tool, and `web-search-local` holds
- * the engines local search tries.
+ * The web service's `searchEnabled` switch decides whether the model gets the `web_search` tool, and
+ * `web-search-local` holds the engines local search tries.
  * @see [Understand the implementation](../../README.md#understand-the-implementation)
  */
 
@@ -24,10 +24,8 @@ import {
 export const WEB_SEARCH_NS = 'web-search-deepseek'
 /** Namespace of the DeepSeek Search and Fetch API providers. */
 export const WEB_API_NS = 'web-deepseek-api'
-/** Namespace of the web service's provider selection. */
+/** Namespace of the web service's search switch and provider selection. */
 export const WEB_NS = 'web'
-/** Namespace of the model-facing web tools. */
-export const TOOL_WEB_NS = 'tool-web'
 /** Namespace of the local search provider. */
 export const LOCAL_SEARCH_NS = 'web-search-local'
 /** Namespace of the Firecrawl search provider. */
@@ -90,6 +88,12 @@ export interface WebProviderSelection {
   fetchProvider?: string
 }
 
+/** The web service fields this page edits. */
+export interface WebServiceSettings extends WebProviderSelection {
+  /** Whether searches run, and with them whether the model gets the `web_search` tool. */
+  searchEnabled?: boolean
+}
+
 /** The Messages search fields this page edits. */
 export interface WebLegacySettings {
   /** Credential reference naming the environment key. */
@@ -104,12 +108,6 @@ export interface WebLegacySettings {
 export interface WebFirecrawlSettings {
   /** Credential reference naming the Firecrawl API key. */
   apiKeyEnv?: string
-}
-
-/** The model-facing web tool field this page edits. */
-export interface WebToolSettings {
-  /** Whether the model gets the `web_search` tool. */
-  search?: boolean
 }
 
 /** The local search field this page edits. */
@@ -239,8 +237,8 @@ export interface WebSearchCardState extends SettingsFormShell {
   legacyKey: WebApiKeyState | undefined
   /** Firecrawl key control, present only while Firecrawl search is selected. */
   firecrawlKey: WebApiKeyState | undefined
-  /** The web search switch, present while the Host serves the web tools' namespace. */
-  searchSwitch: WebSearchSwitchState | undefined
+  /** The web search switch. */
+  searchSwitch: WebSearchSwitchState
   /** Local search engines, present only while the Search section selects local search. */
   engines: WebSearchEnginesState | undefined
 }
@@ -284,14 +282,12 @@ function isBilling(text: string): text is WebBilling {
 
 /** Settings scopes for the namespaces the page edits. */
 export interface WebSearchCardScopes {
-  /** The web service's provider selection. */
-  web: SettingsFormScope<WebProviderSelection>
+  /** The web service's search switch and provider selection. */
+  web: SettingsFormScope<WebServiceSettings>
   /** Search and Fetch API settings. */
   api: SettingsFormScope<WebApiSettings>
   /** Legacy Messages search settings. */
   legacy: SettingsFormScope<WebLegacySettings>
-  /** The model-facing web tools. */
-  tools: SettingsFormScope<WebToolSettings>
   /** Local search settings. */
   local: SettingsFormScope<WebLocalSearchSettings>
   /** Firecrawl search settings. */
@@ -313,10 +309,9 @@ type CredentialViews = Readonly<Record<string, { configured: boolean; writable: 
 
 /** Bridges the settings scopes, the provider lists, and the credentials domain onto the page. */
 export class WebSearchCardController {
-  private readonly selection: SettingsFormModel<WebProviderSelection>
+  private readonly selection: SettingsFormModel<WebServiceSettings>
   private readonly api: SettingsFormModel<WebApiSettings>
   private readonly legacy: SettingsFormModel<WebLegacySettings>
-  private readonly tools: SettingsFormModel<WebToolSettings>
   private readonly local: SettingsFormModel<WebLocalSearchSettings>
   private readonly firecrawl: SettingsFormModel<WebFirecrawlSettings>
   private readonly store: SnapshotStore<WebSearchCardState>
@@ -347,6 +342,12 @@ export class WebSearchCardController {
     private readonly ctx: ClientContext,
   ) {
     this.selection = new SettingsFormModel(scopes.web, [
+      {
+        field: 'searchEnabled',
+        format: value => value === false ? 'false' : 'true',
+        // Drafts come only from setSearchEnabled, which stages `true` or `false`.
+        parse: text => ({ kind: 'set', value: text !== 'false' }),
+      },
       settingsTextField('searchProvider'), settingsTextField('fetchProvider'),
     ], [{ field: API_KEY_FIELD, write: text => this.writeKey(text) }])
     this.api = new SettingsFormModel(scopes.api, [
@@ -369,12 +370,6 @@ export class WebSearchCardController {
         return Number.isInteger(value) && value >= 1 ? { kind: 'set', value } : undefined
       } },
     ])
-    this.tools = new SettingsFormModel(scopes.tools, [{
-      field: 'search',
-      format: value => value === false ? 'false' : 'true',
-      // Drafts come only from setSearchEnabled, which stages `true` or `false`.
-      parse: text => ({ kind: 'set', value: text !== 'false' }),
-    }])
     this.local = new SettingsFormModel(scopes.local, [{
       field: 'browserEngines',
       format: value => Array.isArray(value) ? value.filter(item => typeof item === 'string').join(',') : '',
@@ -425,7 +420,7 @@ export class WebSearchCardController {
 
   /** Every form the page stages, in save order: the selection last. */
   private forms(): readonly SettingsFormModel<unknown>[] {
-    return [this.api, this.legacy, this.firecrawl, this.local, this.tools, this.selection] as readonly SettingsFormModel<unknown>[]
+    return [this.api, this.legacy, this.firecrawl, this.local, this.selection] as readonly SettingsFormModel<unknown>[]
   }
 
   /** The provider id a selection field stages. */
@@ -568,9 +563,10 @@ export class WebSearchCardController {
       maxUses: this.legacy.field('maxUses'),
       legacyKey: this.key('legacyApiKey'),
       firecrawlKey: this.key('firecrawlApiKey'),
-      searchSwitch: this.tools.shell().available
-        ? { enabled: this.tools.field('search').text !== 'false', overridden: this.tools.field('search').overridden }
-        : undefined,
+      searchSwitch: {
+        enabled: this.selection.field('searchEnabled').text !== 'false',
+        overridden: this.selection.field('searchEnabled').overridden,
+      },
       engines: this.searchKind() === 'local' ? this.engines() : undefined,
     }
   }
@@ -754,9 +750,9 @@ export class WebSearchCardController {
    * @param enabled - whether the model gets the `web_search` tool.
    */
   private setSearchEnabled(enabled: boolean): void {
-    const composed = (this.scopes.tools.getSnapshot().base as WebToolSettings | undefined)?.search ?? true
-    if (composed === enabled) this.tools.actions().resetField('search')
-    else this.tools.actions().edit('search', String(enabled))
+    const composed = (this.scopes.web.getSnapshot().base as WebServiceSettings | undefined)?.searchEnabled ?? true
+    if (composed === enabled) this.selection.actions().resetField('searchEnabled')
+    else this.selection.actions().edit('searchEnabled', String(enabled))
   }
 
   /**
@@ -781,7 +777,7 @@ export class WebSearchCardController {
   private async save(): Promise<void> {
     const state = this.projection()
     if (!state.available || state.invalid || state.saving) return
-    for (const form of [this.api, this.legacy, this.local, this.tools]) {
+    for (const form of [this.api, this.legacy, this.local]) {
       if (!form.shell().available || !form.shell().dirty) continue
       await form.save()
       if (form.shell().failed) return

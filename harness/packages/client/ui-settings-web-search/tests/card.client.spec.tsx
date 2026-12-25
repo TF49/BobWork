@@ -61,7 +61,7 @@ function shipped(): WebSearchCardState {
     maxUses: field('5'),
     legacyKey: undefined,
     firecrawlKey: undefined,
-    searchSwitch: undefined,
+    searchSwitch: { enabled: true, overridden: false },
     engines: undefined,
   }
 }
@@ -226,7 +226,7 @@ describe('WebSearchCard Firecrawl search', () => {
   it('shows the provider description, where to get a key, and the key control alone', () => {
     const { actions } = renderPage(firecrawl())
     expect(searchMenu().textContent).toBe('Firecrawl')
-    expect(paragraphs(en.searchSection)).toEqual(['Firecrawl 搜索', en.firecrawlKeyLink, en.firecrawlKeyHint])
+    expect(paragraphs(en.searchSection)).toEqual([en.searchSwitchOnHint, 'Firecrawl 搜索', en.firecrawlKeyLink, en.firecrawlKeyHint])
     const link = screen.getByRole('link', { name: en.firecrawlKeyLink })
     expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')])
       .toEqual(['https://www.firecrawl.dev/app/api-keys', '_blank', 'noopener noreferrer'])
@@ -341,7 +341,7 @@ describe('WebSearchCard', () => {
     expect(guide.getAttribute('target')).toBe('_blank')
     expect(guide.getAttribute('rel')).toBe('noopener noreferrer')
     // The description comes first; the guide link is the page's own line after it.
-    expect(paragraphs(en.searchSection).slice(0, 2)).toEqual([DESCRIPTIONS['deepseek-search-api']!.zh, en.searchGuide])
+    expect(paragraphs(en.searchSection).slice(1, 3)).toEqual([DESCRIPTIONS['deepseek-search-api']!.zh, en.searchGuide])
   })
 
   it('shows no settings while neither provider takes them', () => {
@@ -381,7 +381,7 @@ describe('WebSearchCard', () => {
       search: { ...base.search, options: [{ id: 'exa', title: 'Exa', description: { en: 'Exa search.', zh: 'Exa 搜索' }, missing: false }] },
       fetch: { ...base.fetch, selected: 'jina', kind: 'plugin', options: [{ id: 'jina', description: { en: 'Jina.', zh: '' }, missing: false }] },
     })
-    expect(paragraphs(en.searchSection)).toEqual(['Exa 搜索', en.pluginProviderHint])
+    expect(paragraphs(en.searchSection)).toEqual([en.searchSwitchOnHint, 'Exa 搜索', en.pluginProviderHint])
     // An empty translation shows no paragraph.
     expect(paragraphs(en.fetchSection)).toEqual([en.pluginProviderHint])
   })
@@ -550,14 +550,13 @@ describe('WebSearchCard', () => {
   })
 })
 
-/** Local search selected with the web search switch served, as Bob Work composes it. */
+/** Local search selected, as Bob Work composes it. */
 function localSearch(state: Partial<WebSearchCardState> = {}): WebSearchCardState {
   const base = shipped()
   return {
     ...base,
     search: { selected: 'local', kind: 'local', auto: false, options: [...SEARCH_OPTIONS, { id: 'local', missing: false }] },
     searchBilling: undefined,
-    searchSwitch: { enabled: true, overridden: false },
     engines: { selected: ['baidu', 'bing', 'sogou'], overridden: false, invalid: false },
     ...state,
   }

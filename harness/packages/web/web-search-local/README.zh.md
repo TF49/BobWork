@@ -42,7 +42,7 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `browserEngines` | `[baidu, bing, sogou]` | 应用提供浏览器时依次尝试的引擎 |
+| `browserEngines` | `[baidu, bing, sogou]` | 应用提供浏览器时依次尝试的引擎；保存后对下一次搜索生效 |
 | `httpEngines` | `[bing, duckduckgo]` | 通过 HTTP 依次尝试的引擎 |
 | `minResults` | `5` | 收集到这么多来源后不再尝试下一个引擎；请求的上限更小时以请求为准 |
 | `pageTimeoutMs` | `15,000` | 单个页面加载的截止时间 |
@@ -53,7 +53,7 @@ kind: "package-reference"
 | `maxPageBytes` | `3,000,000` | HTTP 页面正文最多读取的字节数 |
 | `maxRedirects` | `3` | HTTP 页面请求最多跟随的重定向次数，每次都必须指向引擎地址 |
 
-引擎列表为空时加载即失败。生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-web-search-local)是全部可接受字段的完整来源。
+引擎列表为空时加载即失败，也不能保存为空列表。生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-web-search-local)是全部可接受字段的完整来源。
 
 ### 搜索返回什么
 

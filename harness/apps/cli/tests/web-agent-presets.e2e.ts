@@ -443,6 +443,29 @@ describe('the shipped Web composition', () => {
     }
   })
 
+  it('serves the fields the web search settings page edits, and turns web search off for every preset', async () => {
+    const served = (ns: string) => ctx.settings.describe().find(row => row.ns === ns)?.value
+    expect(served('web')).toEqual({ searchEnabled: true, searchProvider: 'local', fetchProvider: 'http' })
+    expect(served('web-search-local')).toEqual({ browserEngines: ['baidu', 'bing', 'sogou'] })
+    expect(served('web-search-firecrawl')).toEqual({ apiKeyEnv: 'FIRECRAWL_API_KEY' })
+    const handles = await Promise.all((['standard', 'cordis', 'ptc'] as const).map(preset => ctx.agents.create({
+      sessionId: brandString<SessionId>(`preset-web-search-switch-${preset}`),
+      setup: agentCtx => ctx.agentPresets.mount(agentCtx, preset).then(() => undefined),
+    })))
+    const webTools = () => Promise.all(handles.map(async ({ agent }) => (await toolNames(ctx, agent)).filter(name => name.startsWith('web_'))))
+    try {
+      expect(await webTools()).toEqual(handles.map(() => ['web_fetch', 'web_search']))
+      await ctx.settings.mutate('web', [{ op: 'set', path: ['searchEnabled'], value: false }])
+      await vi.waitFor(async () => { expect(await webTools()).toEqual(handles.map(() => ['web_fetch'])) })
+      await expect(ctx.web.search({ query: 'q' })).rejects.toMatchObject({ code: 'WEB_SEARCH_DISABLED' })
+      await ctx.settings.mutate('web', [{ op: 'unset', path: ['searchEnabled'] }])
+      await vi.waitFor(async () => { expect(await webTools()).toEqual(handles.map(() => ['web_fetch', 'web_search'])) })
+    } finally {
+      await ctx.settings.replace('web', {})
+      for (const handle of handles) await handle.dispose()
+    }
+  })
+
   it.each(['standard', 'ptc'] as const)('retains delegation tools after repeated preset round trips ending in %s', async (target) => {
     const adapter = new MinimalCompactionAdapter()
     const unregister = ctx.llm.registerAdapter(['preset-round-trip'], adapter)

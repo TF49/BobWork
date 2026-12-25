@@ -33,8 +33,28 @@ describe('web-search-local plugin', () => {
 
   it('rejects an empty engine list at load', async () => {
     const ctx = await webContext()
-    await expect(ctx.plugin(localSearch, { httpEngines: [] })).rejects.toThrow('httpEngines must name at least one search engine')
-    await expect(ctx.plugin(localSearch, { browserEngines: [] })).rejects.toThrow('browserEngines must name at least one search engine')
+    await expect(ctx.plugin(localSearch, { httpEngines: [] })).rejects.toThrow('expected array length >= 1 but got 0')
+    await expect(ctx.plugin(localSearch, { browserEngines: [] })).rejects.toThrow('expected array length >= 1 but got 0')
+  })
+
+  it('reads saved browser engines for the next search without remounting, and refuses an empty list', async () => {
+    const { liveConfig } = await import('../../../settings/settings/tests/live-config.ts')
+    const ctx = await webContext()
+    const loaded: string[] = []
+    ctx.provide('webSearchBrowser', {
+      load: async ({ url }) => { loaded.push(new URL(url).hostname); return { url, html: '' } },
+      verify: async () => false,
+    } satisfies WebSearchBrowser)
+    const live = await liveConfig(ctx, localSearch, { engineIntervalMs: 0 })
+    await ctx.web.search({ query: 'q' })
+    expect(loaded.splice(0)).toEqual(['www.baidu.com', 'www.bing.com', 'www.sogou.com'])
+    await live.update({ browserEngines: ['duckduckgo', 'bing'] })
+    await ctx.web.search({ query: 'q' })
+    expect(loaded.splice(0)).toEqual(['html.duckduckgo.com', 'www.bing.com'])
+    await expect(live.update({ browserEngines: [] })).rejects.toThrow('expected array length >= 1 but got 0')
+    await ctx.web.search({ query: 'q' })
+    expect(loaded).toEqual(['html.duckduckgo.com', 'www.bing.com'])
+    expect(live.transitions).toEqual([])
   })
 
   it('requests pages over HTTP with the configured headers when no browser is provided', async () => {

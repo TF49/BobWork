@@ -6639,7 +6639,7 @@ export interface ReminderConfig {
 ```ts config-catalog
 /** Plugin config: which web tools to register, search bounds, per-tool budgets, and the fetch output cap. */
 export interface Config {
-  /** Register `web_search`. Defaults to true. */
+  /** Register `web_search`. Defaults to true. The web service's `searchEnabled` setting withholds a registered tool. */
   search?: boolean
   /** Register `web_fetch`. Defaults to true. */
   fetch?: boolean
@@ -6762,7 +6762,8 @@ export type ApprovalPolicy = 'ask' | 'never'
 
 ```ts config-catalog
 /**
- * Config for the web seam. `searchProvider` / `fetchProvider` pin which provider
+ * Config for the web seam. `searchEnabled` turns search on or off for every
+ * consumer. `searchProvider` / `fetchProvider` pin which provider
  * wins for each capability; both are optional (a single registered usable
  * provider auto-selects). Each operation reads the current value, so a settings
  * change applies to the next search or fetch without remounting the service.
@@ -6770,6 +6771,8 @@ export type ApprovalPolicy = 'ask' | 'never'
  * fields rather than introduce a hidden priority chain.
  */
 export interface WebRuntimeConfig {
+  /** Whether searches run. While false, `search()` fails and `searchReady()` answers false. Defaults to true. */
+  readonly searchEnabled: Volatile<boolean>
   /**
    * Explicit search provider id. Omitted = the usable DeepSeek provider assigned to the route of the model
    * request, and otherwise auto-select when exactly one usable.
@@ -6947,31 +6950,32 @@ export interface Config {
 ## `@deepseek-ai/dsh-web-search-local`
 
 - `inject`: `web`
+- `refs`: `Volatile` (`@deepseek-ai/cordis`)
 - `source`: [`packages/web/web-search-local/src/index.ts`](../packages/web/web-search-local/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config; every field has a default. */
 export interface Config {
-  /** Engines tried in order while the application provides a browser. Defaults to Baidu, Bing, then Sogou. */
-  browserEngines?: SearchEngineId[]
+  /** Engines tried in order while the application provides a browser, read for each search. Defaults to Baidu, Bing, then Sogou. */
+  browserEngines: Volatile<SearchEngineId[]>
   /** Engines tried in order over HTTP, where Baidu and Sogou answer with verifications. Defaults to Bing, then DuckDuckGo. */
-  httpEngines?: SearchEngineId[]
+  httpEngines: SearchEngineId[]
   /** Sources after which no further engine is tried; a smaller source bound of the request wins. Defaults to 5. */
-  minResults?: number
+  minResults: number
   /** Deadline of one page load, in milliseconds. Defaults to 15,000. */
-  pageTimeoutMs?: number
+  pageTimeoutMs: number
   /** Least time between two page loads from one engine, in milliseconds. Defaults to 1,000. */
-  engineIntervalMs?: number
+  engineIntervalMs: number
   /** How long an engine that showed a human verification is skipped, in milliseconds. Defaults to 30 minutes. */
-  verificationPauseMs?: number
+  verificationPauseMs: number
   /** `User-Agent` header of HTTP page requests. */
-  userAgent?: string
+  userAgent: string
   /** `Accept-Language` header of HTTP page requests. Defaults to Simplified Chinese, then English. */
-  acceptLanguage?: string
+  acceptLanguage: string
   /** Bytes of an HTTP page body read at most. Defaults to 3,000,000. */
-  maxPageBytes?: number
+  maxPageBytes: number
   /** Redirects an HTTP page request follows at most, each to an engine address. Defaults to 3. */
-  maxRedirects?: number
+  maxRedirects: number
 }
 
 /** Search engines whose result pages the provider reads. */

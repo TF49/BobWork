@@ -8,6 +8,8 @@
  */
 
 import { Context, type Volatile } from '@deepseek-ai/cordis'
+// Type-only: the Loader's `loader/volatile-update` event.
+import type {} from '@deepseek-ai/cordis-plugin-loader'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import z from '@deepseek-ai/schemastery'
 import type {
@@ -67,7 +69,8 @@ const DEEPSEEK_ROUTE_SEARCH_PROVIDER = 'deepseek-official'
 const OTHER_ROUTE_SEARCH_PROVIDER = 'deepseek-search-api'
 
 /**
- * Config for the web seam. `searchProvider` / `fetchProvider` pin which provider
+ * Config for the web seam. `searchEnabled` turns search on or off for every
+ * consumer. `searchProvider` / `fetchProvider` pin which provider
  * wins for each capability; both are optional (a single registered usable
  * provider auto-selects). Each operation reads the current value, so a settings
  * change applies to the next search or fetch without remounting the service.
@@ -75,6 +78,8 @@ const OTHER_ROUTE_SEARCH_PROVIDER = 'deepseek-search-api'
  * fields rather than introduce a hidden priority chain.
  */
 export interface WebRuntimeConfig {
+  /** Whether searches run. While false, `search()` fails and `searchReady()` answers false. Defaults to true. */
+  readonly searchEnabled: Volatile<boolean>
   /**
    * Explicit search provider id. Omitted = the usable DeepSeek provider assigned to the route of the model
    * request, and otherwise auto-select when exactly one usable.
@@ -87,6 +92,8 @@ export interface WebRuntimeConfig {
 /**
  * The web access service. Registered as `ctx.web` (one instance per context)
  * and exposed to Clients as the `web` Remote namespace (`listProviders`).
+ *
+ * While `searchEnabled` is false, every search fails with `WEB_SEARCH_DISABLED` before a provider is selected.
  *
  * Selection semantics (resolved at execution time, never order-dependent):
  * - A configured id that is registered and `available()` → that provider.
@@ -108,6 +115,7 @@ export class WebRuntime extends TypertRemoteService {
    * `searchProvider` / `fetchProvider` and are NOT a hidden priority chain.
    */
   static Config = z.object({
+    searchEnabled: z.boolean().default(true).volatile(),
     searchProvider: z.string().volatile(),
     fetchProvider: z.string().volatile(),
   })
@@ -121,6 +129,7 @@ export class WebRuntime extends TypertRemoteService {
     super(ctx, 'web')
     this.searchProviderEnv = process.env.DSH_WEB_SEARCH_PROVIDER
     this.fetchProviderEnv = process.env.DSH_WEB_FETCH_PROVIDER
+    ctx.on('loader/volatile-update', () => { this.emitProvidersChanged() })
   }
 
   /**
@@ -198,13 +207,15 @@ export class WebRuntime extends TypertRemoteService {
   /**
    * Run one search through the selected provider. Resolves the provider at call
    * time with the selection rules above; throws {@link WebError} when the
-   * capability cannot run. The seam enforces `request.maxResults` on the result:
+   * capability cannot run, with `WEB_SEARCH_DISABLED` while search is turned off.
+   * The seam enforces `request.maxResults` on the result:
    * if the provider over-returns, `sources[]` is truncated and `truncated` set.
    * @param request - the query, the optional result limit, and the route of the model request the search serves.
    * @param signal - optional cancellation signal forwarded to the provider.
    * @returns the provider's results, capped to `request.maxResults`.
    */
   async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
+    if (!this.config.searchEnabled.get()) throw new WebError('web search is turned off in the settings', 'WEB_SEARCH_DISABLED')
     const result = await this.selectSearchProvider(request.llmProvider).search(request, signal)
     return capSources(result, request.maxResults)
   }
@@ -215,10 +226,10 @@ export class WebRuntime extends TypertRemoteService {
    * one without `ready()` counts as ready. Makes no network calls. A selection failure
    * answers true, because `search()` reports that failure as a structured `WebError`.
    * @param llmProvider - the provider route id of the model request, when known.
-   * @returns false only when the selected provider reports that it cannot authenticate.
+   * @returns false only while search is turned off or when the selected provider reports that it cannot authenticate.
    */
   async searchReady(llmProvider?: string): Promise<boolean> {
-    return await selectedProviderReady(() => this.selectSearchProvider(llmProvider), llmProvider)
+    return this.config.searchEnabled.get() && await selectedProviderReady(() => this.selectSearchProvider(llmProvider), llmProvider)
   }
 
   /**

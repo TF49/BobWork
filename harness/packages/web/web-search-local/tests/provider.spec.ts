@@ -78,7 +78,7 @@ function provider(
   http: Pick<WebSearchBrowser, 'load'>, browser?: WebSearchBrowser, settings: Partial<LocalSearchSettings> = {},
   warn: (message: string, error: unknown) => void = () => {},
 ) {
-  return new LocalSearchProvider({ settings: { ...SETTINGS, ...settings }, browser: () => browser, http, warn })
+  return new LocalSearchProvider({ settings: () => ({ ...SETTINGS, ...settings }), browser: () => browser, http, warn })
 }
 
 /** The provider's rejected WebError. */

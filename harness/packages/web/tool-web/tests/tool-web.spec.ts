@@ -1392,6 +1392,29 @@ describe('web tools offered by route readiness', () => {
     expect((await step()).tools).toEqual(expect.arrayContaining(['web_search', 'web_fetch']))
   })
 
+  it('withdraws web_search from existing Agents while the web service turns search off', async () => {
+    const { liveConfig } = await import('../../../settings/settings/tests/live-config.ts')
+    const ctx = new Context()
+    mounted.push(ctx)
+    await mountAgentLoopTestDependencies(ctx)
+    const live = await liveConfig(ctx, WebRuntime)
+    ctx.web.registerSearchProvider(routeProvider('deepseek', ['deepseek-account']))
+    ctx.web.registerFetchProvider(fetchRouteProvider('deepseek-fetch', ['deepseek-account']))
+    await ctx.plugin(ToolWeb, {})
+    const loop = await mountAgentLoopTestHarness(ctx)
+    const agent = await loop.create(brandString<SessionId>('web-search-switch'), { provider: 'deepseek-account', model: 'deepseek-v4-flash' })
+    const step = async () => {
+      await settle()
+      const assembly = await ctx.systemPrompt.assemble({ scope: agent, agent, toolStep: ToolStep.capture(ctx.tools, agent) })
+      return { tools: assembly.tools.map(tool => tool.name).filter(tool => tool.startsWith('web_')), guided: renderPrompt(assembly).includes(searchGuidance) }
+    }
+    expect(await step()).toEqual({ tools: ['web_fetch', 'web_search'], guided: true })
+    await live.update({ searchEnabled: false })
+    expect(await step()).toEqual({ tools: ['web_fetch'], guided: false })
+    await live.update({ searchEnabled: true })
+    expect(await step()).toEqual({ tools: ['web_fetch', 'web_search'], guided: true })
+  })
+
   it('checks again after a preset change and for Agents that exist when tool-web loads', async () => {
     const asked: (string | undefined)[] = []
     const { ctx, agent, fiber, step } = await compose({ providers: [routeProvider('deepseek', ['deepseek-account'], asked)], route: 'deepseek-account' })
