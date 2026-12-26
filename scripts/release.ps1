@@ -111,10 +111,48 @@ if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
 Write-Host ""
 Write-Host "==== Step 5: git push ====" -ForegroundColor Cyan
 $branch = (& git rev-parse --abbrev-ref HEAD).Trim()
+
+# GitHub Actions only evaluates the first 300 changed files for on.push.paths.
+# Check the push diff before pushing so we can fall back to pushing the tag only
+# when neither watched manifest appears early enough in the diff.
+$needsTagFallback = $false
+try {
+    $changedFiles = @(& git diff --name-only "origin/$branch...HEAD" 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $changedFiles.Count -gt 0) {
+        $windowLimit = [Math]::Min(250, $changedFiles.Count)
+        $firstFiles = $changedFiles[0..($windowLimit - 1)]
+        if (-not ($firstFiles -ccontains 'package.json') -and -not ($firstFiles -ccontains 'harness/apps/desktop/package.json')) {
+            $needsTagFallback = $true
+        }
+    }
+} catch {
+    $needsTagFallback = $false
+}
+
 & git push origin $branch
 if ($LASTEXITCODE -ne 0) { throw "git push failed" }
 
-Write-Host ""
-Write-Host "Done! $tag committed and pushed to origin/$branch." -ForegroundColor Green
-Write-Host "GitHub Actions (update-release.yml -> release.yml) will build Windows x64, macOS arm64, macOS x64 and publish $tag automatically." -ForegroundColor Green
+if ($needsTagFallback) {
+    Write-Host "  Watched package manifests are beyond the first 250 changed files; pushing tag $tag to trigger release.yml directly..." -ForegroundColor Yellow
+    $existingTag = (& git tag -l $tag | Out-String).Trim()
+    if (-not $existingTag) {
+        & git tag $tag HEAD
+        if ($LASTEXITCODE -ne 0) { throw "git tag $tag failed" }
+    } else {
+        $tagCommit = (& git rev-list -n 1 $tag).Trim()
+        $headCommit = (& git rev-parse HEAD).Trim()
+        if ($tagCommit -ne $headCommit) {
+            throw "Local tag $tag already exists and points to $tagCommit instead of HEAD ($headCommit)."
+        }
+    }
+    & git push origin "refs/tags/$tag"
+    if ($LASTEXITCODE -ne 0) { throw "git push origin refs/tags/$tag failed" }
+    Write-Host ""
+    Write-Host "Done! $tag committed and pushed with fallback tag trigger." -ForegroundColor Green
+    Write-Host "GitHub Actions (release.yml) will build Windows x64, macOS arm64, macOS x64 and publish $tag automatically." -ForegroundColor Green
+} else {
+    Write-Host ""
+    Write-Host "Done! $tag committed and pushed to origin/$branch." -ForegroundColor Green
+    Write-Host "GitHub Actions (update-release.yml -> release.yml) will build Windows x64, macOS arm64, macOS x64 and publish $tag automatically." -ForegroundColor Green
+}
 Write-Host "Once published, existing desktop clients can check for updates and install $tag automatically." -ForegroundColor Green

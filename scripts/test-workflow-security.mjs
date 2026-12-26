@@ -114,10 +114,13 @@ function validate(snapshot) {
     "immutable-release", "release creation must not upload into an existing release");
 
   const wrapper = workflows["update-release.yml"] ?? {};
-  requireCheck(array(wrapper.on?.push?.branches).includes("main") && array(wrapper.on?.push?.paths).includes("package.json")
+  const wrapperPaths = array(wrapper.on?.push?.paths);
+  requireCheck(array(wrapper.on?.push?.branches).includes("main")
+    && wrapperPaths.includes("package.json")
+    && wrapperPaths.includes("harness/apps/desktop/package.json")
     && !owns(wrapper.on?.push, "tags") && !owns(wrapper.on?.push, "tags-ignore") && owns(wrapper.on, "workflow_dispatch")
     && Object.keys(wrapper.on ?? {}).every((event) => ["push", "workflow_dispatch"].includes(event)),
-    "wrapper-trigger", "version changes on main and manual runs must delegate without a second tag trigger");
+    "wrapper-trigger", "version changes on main (including desktop manifest within GitHub's 300-file paths cap) and manual runs must delegate without a second tag trigger");
   const wrapperJobs = Object.values(wrapper.jobs ?? {});
   requireCheck(wrapperJobs.length === 1 && wrapperJobs[0].uses === "./.github/workflows/release.yml"
     && wrapperJobs[0].secrets === "inherit" && !owns(wrapperJobs[0], "steps") && !owns(wrapperJobs[0], "runs-on"),
@@ -156,6 +159,10 @@ rejectsMutation("missing final tag check", (copy) => {
   job.steps = job.steps.filter((step) => step.id !== "final-check");
 }, "release-final-check");
 rejectsMutation("second tag publisher", (copy) => { copy.workflows["update-release.yml"].on.push.tags = ["v*"]; }, "wrapper-trigger");
+rejectsMutation("missing desktop manifest trigger", (copy) => {
+  copy.workflows["update-release.yml"].on.push.paths = array(copy.workflows["update-release.yml"].on.push.paths)
+    .filter((entry) => entry !== "harness/apps/desktop/package.json");
+}, "wrapper-trigger");
 assert.throws(() => yaml.load("jobs: {}\njobs: {}\n", { json: false }), /duplicated mapping key/);
 
 const identity = { version: "0.0.5", desktopVersion: "0.0.5", refType: "tag", refName: "v0.0.5" };

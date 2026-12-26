@@ -3,7 +3,9 @@ name: Update Release
 on:
   push:
     branches: [main]
-    paths: ['package.json']
+    paths:
+      - 'package.json'
+      - 'harness/apps/desktop/package.json'
   workflow_dispatch:
 
 permissions:
