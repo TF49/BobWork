@@ -125,6 +125,7 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         target: [mac-arm64, mac-x64]
     steps:
