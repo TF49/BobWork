@@ -52,8 +52,9 @@ const PNPM_BUILD_STATE = BUILD_PATHS.dshPnpm
 const PACKAGE_SET_ROOT = BUILD_PATHS.packageSet
 const TARGET = desktopTargetPlatform(resolveDesktopBuildTarget())
 const NODE = preparedElectronExecutable(BUILD_PATHS.electron, TARGET.platform)
-// A Windows host may not run the target CPU, so pnpm runs under the workspace Electron of the same release.
-const BUILD_NODE = TARGET.platform === 'win32' ? createRequire(import.meta.url)('electron') as string : NODE
+// A cross-arch host (Windows cross-build or Intel Mac building arm64) cannot run the target CPU,
+// so pnpm runs under the workspace Electron of the same release.
+const BUILD_NODE = TARGET.platform === 'win32' || TARGET.arch !== process.arch ? createRequire(import.meta.url)('electron') as string : NODE
 const PNPM = join(RUNTIME_ROOT, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
 
 function manifestVersion(path: string, subject: string): string {

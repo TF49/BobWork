@@ -55,6 +55,16 @@ it('skips running Windows ARM64 binaries on an x64 build host', async () => {
   expect(smokeDesktopRuntime).not.toHaveBeenCalled()
 })
 
+it('skips running macOS ARM64 binaries on an Intel macOS build host', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'macos-cross-smoke-'))
+  roots.push(root)
+  const descriptor = { ...runtimeFixture(root), platform: 'darwin' as const, arch: 'arm64' }
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' }, arch: { value: 'x64' } }))
+  await smokePreparedRuntime(root, join(root, 'Electron'), root, descriptor)
+  expect(payload).not.toHaveBeenCalled()
+  expect(smokeDesktopRuntime).not.toHaveBeenCalled()
+})
+
 it('smokes an x64 target verified on an arm64 build host without revalidating against the host', async () => {
   const root = mkdtempSync(join(tmpdir(), 'prepared-runtime-target-'))
   roots.push(root)

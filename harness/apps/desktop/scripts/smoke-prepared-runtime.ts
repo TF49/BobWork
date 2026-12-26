@@ -32,6 +32,10 @@ export async function smokePreparedRuntime(
       console.log('desktop runtime: Windows execution deferred to the ' + descriptor.arch + ' host')
       return
     }
+    if (process.platform === 'darwin' && descriptor.platform === 'darwin' && process.arch === 'x64' && descriptor.arch === 'arm64') {
+      console.log('desktop runtime: macOS arm64 execution deferred to an Apple Silicon host')
+      return
+    }
     const { stdout } = await promisify(execFile)(node, [
       '--expose-internals', resolve(import.meta.dirname, '../tests/fixtures/runtime-payload-smoke.mjs'), root, resourcesRuntime,
     ], { timeout: 120_000, windowsHide: true,

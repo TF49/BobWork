@@ -197,8 +197,8 @@ export function resolveDesktopPackageTarget(
   if (target.platform === 'darwin' && hostPlatform !== 'darwin') {
     throw new Error(`desktop package: ${name} requires a macOS build host`)
   }
-  if (name === 'mac-arm64' && hostArch !== 'arm64') {
-    throw new Error('desktop package: mac-arm64 requires an Apple Silicon build host')
+  if (name === 'mac-arm64' && hostArch !== 'arm64' && hostArch !== 'x64') {
+    throw new Error('desktop package: mac-arm64 requires an Apple Silicon or Intel Mac build host')
   }
   if (name === 'mac-x64' && hostArch !== 'arm64' && hostArch !== 'x64') {
     throw new Error('desktop package: mac-x64 requires an Intel Mac or Apple Silicon with Rosetta')

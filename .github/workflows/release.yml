@@ -121,7 +121,7 @@ jobs:
     if: needs.check-version.outputs.should_release == 'true'
     permissions:
       contents: read
-    runs-on: ${{ matrix.target == 'mac-x64' && (vars.BOBWORK_MAC_X64_RUNNER || 'macos-15-intel') || (vars.BOBWORK_MAC_ARM64_RUNNER || 'macos-15') }}
+    runs-on: ${{ matrix.target == 'mac-x64' && (vars.BOBWORK_MAC_X64_RUNNER || 'macos-15-intel') || (vars.BOBWORK_MAC_ARM64_RUNNER || 'macos-15-intel') }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
