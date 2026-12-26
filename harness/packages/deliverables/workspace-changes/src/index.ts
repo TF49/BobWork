@@ -28,6 +28,13 @@ export type {
   WorkspaceRestoreConflict, WorkspaceRestoreResult,
 } from './types.ts'
 
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Per-turn changed-file summaries and comparisons of live Sessions. */
+    workspaceChanges: WorkspaceChanges
+  }
+}
+
 /** Stable Loader identity. */
 export const name = 'workspace-changes'
 

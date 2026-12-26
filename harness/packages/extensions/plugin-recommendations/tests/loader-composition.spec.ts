@@ -114,7 +114,10 @@ it.each(['normal', 'consumer-unload'] as const)('enables through the real Loader
   const name = READ_ALOUD
   const model = new Model()
   ctx.llm.registerAdapter(['mock'], model)
-  const agent = await ctx.agentLoop.create(brandString<SessionId>('recommendation-live'), { provider: 'mock', model: 'test' })
+  const { agent } = await ctx.agents.create({
+    sessionId: brandString<SessionId>('recommendation-live'),
+    agentOptions: { provider: 'mock', model: 'test' },
+  })
   const cardId = logProposal(ctx, agent, 'card-live', { title: 'Read aloud', brief: 'Read a message aloud', details: { name } })
   expect((await ctx.skills.list()).map(skill => skill.name)).toContain('official-plugins')
   expect(readProfileManifest('test', dir).dsh?.profile?.bundles).not.toContain(name)

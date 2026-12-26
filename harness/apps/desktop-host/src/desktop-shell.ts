@@ -4,7 +4,7 @@
  * notification with Electron.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type { SystemNotifier } from '@deepseek-ai/dsh-bob-notify/types'
+import type { SystemNotifier } from '@deepseek-ai/dsh-bob-notify'
 import type { FsTrash } from '@deepseek-ai/dsh-fs'
 import { MainRequester } from './main-request.ts'
 import type { DesktopShellHostMessage, DesktopShellHostRequest } from './types.ts'

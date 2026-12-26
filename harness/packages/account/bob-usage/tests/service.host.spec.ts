@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createTestAgent, mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { BobUsageContext, BobUsagePath, BobUsageRead } from '@deepseek-ai/dsh-bob-account/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
@@ -105,7 +105,7 @@ async function setup(read: Reader = () => NO_LOGS, options: Options = {}) {
     } as never)
   }
   const fiber = await ctx.plugin(BobUsage, { root, matchDelayMs: 0, ...options.config })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   const adapter = new MockAdapter(options.script ?? [])
   ctx.llm.registerAdapter(['bob-test', 'other'], adapter)
   // The service logs through its own Context.
@@ -117,7 +117,7 @@ async function setup(read: Reader = () => NO_LOGS, options: Options = {}) {
 type Setup = Awaited<ReturnType<typeof setup>>
 
 async function newAgent(ctx: Context, provider = 'bob-test'): Promise<Agent> {
-  return await ctx.agentLoop.create(brandString<SessionId>(`usage-session-${String(++sessions)}`), { provider, model: 'deepseek-v4' }, { cwd: project })
+  return await createTestAgent(ctx, brandString<SessionId>(`usage-session-${String(++sessions)}`), { provider, model: 'deepseek-v4' }, { cwd: project })
 }
 
 async function newSubagent(ctx: Context, parent: Agent): Promise<Agent> {

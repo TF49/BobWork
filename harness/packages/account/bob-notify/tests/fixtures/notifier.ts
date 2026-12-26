@@ -2,7 +2,7 @@
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import type { SystemNotifier } from '@deepseek-ai/dsh-bob-notify/types'
+import type { SystemNotifier } from '@deepseek-ai/dsh-bob-notify'
 
 /** File the notifications are appended to, relative to the working directory. */
 export const NOTIFICATIONS = 'notifications.jsonl'

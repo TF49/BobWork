@@ -22,6 +22,7 @@ import { clip, formatDuration, notifyText, type NotifyLanguage, type NotifyText 
 import type {
   BobNotifyImSaved, BobNotifyImSent, BobNotifyImTarget, BobNotifyImTargetInput, BobNotifyRemoteStop, BobNotifyRemoteStopInput,
   SystemNotification,
+  SystemNotifier,
 } from './types.ts'
 import { TurnWatcher, type EndedTurn } from './watcher.ts'
 
@@ -29,6 +30,8 @@ export type * from './types.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
+    /** System notifications; only the Desktop Host provides it, so read it with `ctx.get('systemNotifier')`. */
+    systemNotifier: SystemNotifier
     bobNotify: BobNotifyService
   }
 }

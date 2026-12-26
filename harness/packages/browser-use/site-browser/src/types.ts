@@ -6,7 +6,6 @@
  */
 
 // Resolves the module the declaration below merges into.
-import type {} from '@deepseek-ai/cordis'
 
 /**
  * Fields that name the page a site browser request opens. The provider refuses a request whose fields break these rules.
@@ -178,11 +177,4 @@ export interface SiteBrowser {
    * @param request - the profile.
    */
   clear(request: SiteClearRequest): Promise<void>
-}
-
-declare module '@deepseek-ai/cordis' {
-  interface Context {
-    /** Bob Work desktop's site browser; only the Desktop Host provides it, so inject it as optional elsewhere. */
-    siteBrowser: SiteBrowser
-  }
 }
