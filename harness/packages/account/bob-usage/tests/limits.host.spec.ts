@@ -3,7 +3,7 @@ import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { CAP_OPTIONS, capAnswerOf, capQuestion, LimitsFile, MAX_LIMIT, money, raisedLimit } from '../src/limits.ts'
+import { CAP_OPTIONS, capAnswerOf, capFailureOf, capQuestion, LimitsFile, MAX_LIMIT, money, raisedLimit } from '../src/limits.ts'
 
 let base: string
 beforeEach(async () => { base = await realpath(await mkdtemp(join(tmpdir(), 'bob-usage-limits-'))) })
@@ -28,6 +28,12 @@ describe('caps file', () => {
 })
 
 describe('cap question', () => {
+  it('names the cap that stopped a step', () => {
+    const limits = { task: 5, daily: 20, currency: 'CNY' as const }
+    expect(capFailureOf('task', limits)).toEqual({ code: 'SPENDING_LIMIT', message: '这个任务的花费已达到上限 ¥5.00，这一步没有发送模型请求。' })
+    expect(capFailureOf('daily', limits)).toEqual({ code: 'SPENDING_LIMIT', message: 'Bob Work 今天的花费已达到上限 ¥20.00，这一步没有发送模型请求。' })
+  })
+
   it('shows amounts the way the site does', () => {
     expect(money(0.52, 'CNY')).toBe('¥0.52')
     expect(money(0.0042, 'USD')).toBe('$0.0042')

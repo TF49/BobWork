@@ -632,6 +632,10 @@ export interface Config {
    * puzzle that asks for more is reported as unsupported.
    */
   captchaProofMaxBits?: number
+  /** Longest time in milliseconds a failed model request waits for the check of its key and group. */
+  failureCheckTimeoutMs?: number
+  /** How long in milliseconds one check of the key and its group answers further failures before the site is read again. */
+  failureCheckReuseMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-account -->

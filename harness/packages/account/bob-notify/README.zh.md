@@ -48,7 +48,7 @@ base bundle 以 `bob-notify` 挂载本服务；headless bundle 将其禁用：
 <a id="system-notifications"></a>
 ## 系统通知
 
-服务跟随每个顶层 Session 已提交的事件；子智能体 Session 被忽略。持续至少 `longTaskMs` 并以原因 `completed` 结束的一轮显示「任务完成」，带最近的请求和用时；以 `error` 结束的显示「任务失败」，带错误。被停止或阻塞的一轮不显示任何内容。以 `error` 结束的定时运行显示「定时任务失败」，到期投递无法排队时发出的 `schedule/delivery-failed` 事件显示「定时任务没有运行」；两者遵循 `scheduleFailures` 而不是 `taskDone`。定时运行以其最近一次投递启动它的任务标题命名，否则以最近的请求命名。
+服务跟随每个顶层 Session 已提交的事件；子智能体 Session 被忽略。持续至少 `longTaskMs` 并以原因 `completed` 结束的一轮显示「任务完成」，带最近的请求和用时；以 `error` 结束的显示「任务失败」，带错误。被停止或阻塞的一轮，以及在花费上限处结束（`SPENDING_LIMIT`）的一轮，不显示任何内容。以 `error` 结束的定时运行显示「定时任务失败」，到期投递无法排队时发出的 `schedule/delivery-failed` 事件显示「定时任务没有运行」；两者遵循 `scheduleFailures` 而不是 `taskDone`。定时运行以其最近一次投递启动它的任务标题命名，否则以最近的请求命名。
 
 Desktop Host 通过 Main 提供 `systemNotifier`，应用窗口有焦点时不显示任何内容。没有提供者时（例如 Web 应用）不会出现系统通知。
 

@@ -44,6 +44,14 @@ export type {
   UserMessage,
 } from './message.ts'
 
+/** The model group a gateway serves a key's requests in. */
+export interface LlmModelGroup {
+  /** The key's group as the gateway names it; empty for a key served in the account's own group. */
+  readonly name: string
+  /** The group the gateway chooses for the requested model, for a key whose group leaves the choice to it. */
+  readonly chosen?: string
+}
+
 /** Serializable provider or transport failure facts; policy decides whether they are retryable. */
 export interface LlmFailure {
   /** Human-readable provider or transport failure. */
@@ -65,6 +73,12 @@ export interface LlmFailure {
    * selected occurrences in an `image/offload` event and retries the step.
    */
   readonly offloadImages?: number
+  /**
+   * The gateway key's model group, when an account service traced the failure to it. The codes
+   * `MODEL_GROUP_UNAVAILABLE` and `MODEL_NOT_IN_GROUP` name what is wrong with the group; with any
+   * other code the group offers the model and the request failed nevertheless.
+   */
+  readonly modelGroup?: LlmModelGroup
 }
 
 /** Plain text visible to the end user. */

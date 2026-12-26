@@ -89,11 +89,24 @@ export function parsePricing(body: unknown): BobPricing | undefined {
  * @param userGroup - the account's own group, used by a key without a group.
  * @returns the serving group, or undefined when none of the key's groups serves the model.
  */
-function servingGroup(entry: PricingEntry, keyGroup: string, pricing: BobPricing, userGroup: string): string | undefined {
+function groupServing(entry: PricingEntry, keyGroup: string, pricing: BobPricing, userGroup: string): string | undefined {
   const serves = (group: string): boolean => entry.groups.includes(group) || entry.groups.includes('all')
   if (keyGroup === 'auto') return pricing.autoGroups.find(serves)
   const group = keyGroup === '' ? userGroup : keyGroup
   return group !== '' && serves(group) ? group : undefined
+}
+
+/**
+ * The group a key's requests for one model are served in, from the site's pricing listing.
+ * @param pricing - the site's listing.
+ * @param model - model id.
+ * @param keyGroup - the key's group: `auto`, a group name, or empty for the account's own group.
+ * @param userGroup - the account's own group.
+ * @returns the group, or undefined when the listing names none.
+ */
+export function pricedGroupOf(pricing: BobPricing, model: string, keyGroup: string, userGroup: string): string | undefined {
+  const entry = pricing.models.get(model)
+  return entry === undefined ? undefined : groupServing(entry, keyGroup, pricing, userGroup)
 }
 
 /** Six decimals hide binary rounding without hiding any price a site sets. */
@@ -115,7 +128,7 @@ export function priceOf(
 ): BobModelPrice | undefined {
   const entry = pricing.models.get(model)
   if (entry === undefined) return undefined
-  const group = servingGroup(entry, keyGroup, pricing, userGroup)
+  const group = groupServing(entry, keyGroup, pricing, userGroup)
   if (group === undefined) return undefined
   // The site treats a group missing from its ratios as ratio 1.
   const ratio = (pricing.groupRatio.get(group) ?? 1) * (display.currency === 'CNY' ? display.rate : 1)
@@ -183,6 +196,18 @@ export function parseModelListing(body: unknown): BobModelListing | undefined {
 }
 
 /**
+ * The group a key's requests for one model are served in, from the account's model listing.
+ * @param listing - the account's model listing.
+ * @param model - model id.
+ * @param keyGroup - the key's group: `auto`, a group name, or empty for the account's own group.
+ * @returns the group, or undefined when the listing names no automatic group for the model.
+ */
+export function listedGroupOf(listing: BobModelListing, model: string, keyGroup: string): string | undefined {
+  if (keyGroup === 'auto') return listing.models.get(model)?.autoGroup
+  return keyGroup === '' ? listing.userGroup : keyGroup
+}
+
+/**
  * Price one model for a key from the account's model listing, in the currency the site displays.
  * @param listing - the account's model listing.
  * @param model - model id.
@@ -195,7 +220,7 @@ export function listedPriceOf(
 ): BobModelPrice | undefined {
   const entry = listing.models.get(model)
   if (entry === undefined) return undefined
-  const group = keyGroup === 'auto' ? entry.autoGroup : keyGroup === '' ? listing.userGroup : keyGroup
+  const group = listedGroupOf(listing, model, keyGroup)
   const usd = group === undefined ? undefined : entry.groupPrices.get(group)
   if (usd === undefined) return undefined
   const rate = display.currency === 'CNY' ? display.rate : 1

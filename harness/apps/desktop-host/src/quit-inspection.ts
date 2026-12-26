@@ -7,7 +7,7 @@ import { desktopActiveWork } from './update-tasks.ts'
 
 /** What quitting the Host now would affect. */
 export interface DesktopQuitInspection {
-  /** Work the shared update-restart check also counts: running agents, queued messages, live jobs. */
+  /** Work the shared update-restart check also counts: running agents, messages plugins queued, live jobs. */
   readonly activeTasks: boolean
   /** A loaded session holds a scheduled reminder whose timer is armed in this process. */
   readonly scheduledTasks: boolean

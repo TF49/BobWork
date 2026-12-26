@@ -70,7 +70,7 @@ Events provide extension points in three domains.
 
 Subagent Activations own runtime tree membership.
 
-AgentLoop rolls back failed initialization and awaits serial `agent/created` listeners before running queued work. Shutdown cancels and drains live Agents even if queue cleanup fails. A cancelled startup can return before storage releases its writer ([ordering](../packages/core/agent-loop/README.md#creation-and-teardown)).
+AgentLoop rolls back failed initialization and awaits serial `agent/created` listeners before queued work. Shutdown cancels and drains live Agents despite queue cleanup failures, keeping queued user messages. A cancelled startup can return before storage releases its writer ([ordering](../packages/core/agent-loop/README.md#creation-and-teardown)).
 
 Event matrix: `pnpm gen-doc-graphs --print=event-producer-consumer`.
 
@@ -85,10 +85,10 @@ turn/start
   claim next-step input plus one queued message
   snapshot model selection; capture ToolStep; assemble sections + ToolStep schemas
   -> agent/pre-step; project runtime context at fallback
-                                     reject | enter(messages, startsRequestSeries?)
+                                     reject | enter(messages, startsRequestSeries?, failure?)
      reject, or a first enter rewritten empty -> close the turn with no step
      step/start
-     agent/request -> prepareCall (cancellation commits neither system nor users)
+     agent/request -> prepareCall (failure, or a decided failure: commit both, then close)
      commit system/message updates; rebuild the system head after compaction
      append entered messages as user/message; reconcile retained runtime context
      log request/header and request/context as needed
@@ -110,9 +110,9 @@ Creation, import, fork and resume go through [`ctx.agents`](../packages/core/age
 
 Injected context waits for a wake. The `inbox` projection tracks queues and [claims for unopened steps](../packages/core/agent-loop/README.md#returned-input) across Agent lifetimes.
 
-Before assembly, the loop captures Session model selection and the Agent's [`ToolStep`](subsystems/tools.md#tool-registries-roots-and-model-steps); retries retain both; omitted reasoning effort uses adapter defaults. System assembly captures live source values and lifecycle with committed Session admissions, fixing whether to append updates or rebuild the full prompt. `agent/pre-step` listeners accept, rewrite, or reject claimed messages; a rejected or empty first claim closes a durable turn without a step. An enter decision may set `startsRequestSeries`: the loop logs a fresh `request/header` (reason `series`, or `change` with `startsSeries: true` when the envelope also changed). Wrapping listeners preserve it with `{ ...decision, messages }`.
+Before assembly, the loop captures Session model selection and the Agent's [`ToolStep`](subsystems/tools.md#tool-registries-roots-and-model-steps); retries retain both; omitted reasoning effort uses adapter defaults. System assembly captures live source values and lifecycle with committed Session admissions, fixing whether to append updates or rebuild the full prompt. `agent/pre-step` listeners accept, rewrite, or reject claimed messages; a rejected or empty first claim closes a durable turn without a step. An enter decision may set `startsRequestSeries`: the loop logs a fresh `request/header` (reason `series`, or `change` with `startsSeries: true` when the envelope also changed). With `failure`, the step commits its messages, then ends the turn without a request. Wrapping listeners preserve both with `{ ...decision, messages }`.
 
-After acceptance and `step/start`, the deprecated `agent/request` hook adjusts controls without changing provider, model, or effort selection; `prepareCall()` binds the adapter. Cancellation during either phase commits neither system candidates nor accepted users. Every attempt refreshes runtime facts and derives history; the first commits both.
+After acceptance and `step/start`, the deprecated `agent/request` hook adjusts controls without changing provider, model, or effort selection; `prepareCall()` binds the adapter. A failure in either phase still commits system candidates and accepted users; a cancellation that clears the inbox commits neither. Every attempt refreshes runtime facts and derives history; the first commits both.
 
 Retries retain their assembly and `ToolStep`; later source changes wait for the next assembly. Surface replacements and image-offload decisions start a new request series; unchanged resume continues it. Each attempt appends the assembly’s `systemUpdates()` writes; at the first attempt after a logged compaction summary, including a retry, they clear retained system additions and replace the initial system node with the captured instructions through ordinary `system/message` events. [Agent-loop](../packages/core/agent-loop/README.md#understand-the-implementation) owns request and retry timing.
 

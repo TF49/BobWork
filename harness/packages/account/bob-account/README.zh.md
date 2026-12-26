@@ -20,6 +20,7 @@ kind: "package-reference"
 - [会话](#session)
 - [模型 Key 与模型路由](#model-key-and-model-routes)
 - [选择其他 Key](#choosing-another-key)
+- [失败的请求](#failed-requests)
 - [本地日志](#local-log)
 - [对接本地站点测试](#testing-against-a-local-site)
 - [模型体验](#model-experience)
@@ -51,6 +52,8 @@ base bundle 以 `bob-account` 挂载本服务，并读取两个环境变量：
 | `clientName`、`clientVersion` | `BobWork-Desktop`、`0.1.0` | 在站点请求的 `User-Agent` 中上报。 |
 | `captchaProofMaxBits` | `26` | 本客户端愿意计算的拼图工作量证明的最多前导零位数。每多一位，处理器时间翻倍；拼图要求更多时以 `unsupported` 失败。 |
 | `sessionCheckIntervalMs` | `300000` | 后台会话检查的间隔。检查时续期到期的会话，这样没有任务运行时也能发现会话过期。范围 10 秒到 1 小时。 |
+| `failureCheckTimeoutMs` | `10000` | 一次失败的模型请求最多等待 Key 与分组检查多久。最大 1 分钟。 |
+| `failureCheckReuseMs` | `60000` | 一次这样的检查在多久内用于后续失败，之后才重新读取站点。最大 1 小时。 |
 
 客户端通过 `ctx.remote.account` 调用本服务。跨越 Remote 命名空间的每个值都在 `/types` 入口中声明；密码、cookie、登录 token 和模型 Key 不会出现在其中。
 
@@ -76,7 +79,7 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 <a id="session"></a>
 ## 会话
 
-会话保存在 `bob-account/session` 凭证记录中：access token、其过期时间、会话 ID 和站点的 cookie。access token 在过期前 60 秒以及启动时通过 `POST /api/user/auth/refresh` 续期。续期是单飞的。续期 cookie 每次使用都会轮换，站点在 30 秒内收到刚换下的 cookie 时会返回同一次续期，因此没有收到响应或收到 HTTP 5xx 的续期会立即再发一次。只有站点拒绝才会结束会话：续期接口返回 HTTP 401 时在本地退出账号并发出 `deepseek-account/session-expired`，桌面应用随之回到欢迎窗口。再发一次仍没有响应时，会话和保存的 cookie 保持不变，下一次会话检查或需要 access token 的请求会再次续期。使用 Bob 路由的 Agent 不会被取消：它们的下一个模型步骤在 `agent/pre-step` 等待。同一用户重新登录后，被暂停的步骤继续；换了用户登录、退出登录或服务停止时，这些步骤被拒绝；等待期间取消的轮次立即结束。
+会话保存在 `bob-account/session` 凭证记录中：access token、其过期时间、会话 ID 和站点的 cookie。access token 在过期前 60 秒以及启动时通过 `POST /api/user/auth/refresh` 续期。续期是单飞的。续期 cookie 每次使用都会轮换，站点在 30 秒内收到刚换下的 cookie 时会返回同一次续期，因此没有收到响应或收到 HTTP 5xx 的续期会立即再发一次。只有站点拒绝才会结束会话：续期接口返回 HTTP 401 时在本地退出账号并发出 `deepseek-account/session-expired`，桌面应用随之回到欢迎窗口。再发一次仍没有响应时，会话和保存的 cookie 保持不变，下一次会话检查或需要 access token 的请求会再次续期。使用 Bob 路由的 Agent 不会被取消：它们的下一个模型步骤在 `agent/pre-step` 等待。同一用户重新登录后，被暂停的步骤继续；换了用户登录、退出登录或服务停止时，这些步骤以 `ACCOUNT_SIGN_IN_REQUIRED` 结束；等待期间取消的轮次立即结束。
 
 `getState()` 把用量链接到 `/usage-logs`、把充值链接到 `/wallet`，并设置 `openInBrowser`：站点网页会自行续期另一个会话，这会让本服务持有的会话失效，所以 Desktop 在系统浏览器中打开它们。
 
@@ -110,7 +113,7 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 
 `setDefaultModel(choice)` 设置新对话开始时使用的模型。路由提供的 `{ provider, model }` 会在 [`agent-default-model`](../../core/agent-default-model/README.zh.md) 中固定为默认模型，此后在对话中选择其他模型不再替换它；模型不变时保留推理等级。传 `null` 取消固定，默认模型重新跟随上次在对话中选的模型。路由不提供的模型，或模型尚未就绪时调用，返回 `rejected`。修改后服务发出 `llm/models-updated`，让模型选择器读取新的默认模型。就绪时 `getModelAccess()` 以 `defaultModel: { provider, model, pinned }` 报告默认模型。
 
-`getModelAccess()` 报告 `signed-out`、`preparing`、`ready`，或带有 `BobModelAccessReason` 原因的 `needs-attention`。就绪时还带有 Key 的 ID 和每个路由的模型 ID（`catalog`）。`retryModelAccess()` 重新执行准备：从站点读取 Key 及其分组，重新列出该分组的模型，并重新读取价格而不使用缓存。网络失败在 30 秒后重试，间隔翻倍直到 10 分钟。最近一次的模型列表缓存在 `bob-account/keys` 记录中，下次启动时路由立即可用。
+`getModelAccess()` 报告 `signed-out`、`preparing`、`ready`，或带有 `BobModelAccessReason` 原因的 `needs-attention`。就绪时还带有 Key 的 ID 和每个路由的模型 ID（`catalog`）。`retryModelAccess()` 重新执行准备：从站点读取 Key 及其分组，重新列出该分组的模型，并重新读取价格而不使用缓存。站点拒绝 Key 且不再列出它的分组时，原因是 `group-unavailable`，保存的 Key 和路由保留；原因是 `key-unusable` 时两者都会移除。网络失败在 30 秒后重试，间隔翻倍直到 10 分钟。最近一次的模型列表缓存在 `bob-account/keys` 记录中，下次启动时路由立即可用。
 
 每个列出的模型带有站点对该 Key 分组的价格：用会话读取，缓存 10 分钟。账号模型列表（`GET /api/user/self/models`）给出每个模型在每个可用分组里的美元价格；`auto` 分组的 Key 按模型的 `auto_group` 计价，没有分组的 Key 按列表的 `user_group` 计价，其他 Key 按自己的分组计价。站点不提供这个列表时改读 `GET /api/pricing`。此时分组取 Key 自己的分组；`auto` 分组的 Key 按站点 `auto_groups` 中第一个可调用该模型的分组计价，没有分组的 Key 按用户自己的分组计价。每百万 token 的输入价为 `model_ratio × 2 × group_ratio` 美元，输出价为输入价乘以 `completion_ratio`（为 0 时按 1 计）；按次计费的模型每次请求为 `model_price × group_ratio`。站点以人民币显示金额时，按站点自己的汇率换算，与余额相同。按表达式计费（`billing_mode: 'tiered_expr'`）的模型不带价格。价格读取失败时不带价格，其他不受影响。
 
@@ -127,6 +130,29 @@ Bob 路由的请求以 `TRANSPORT`、`TIMEOUT` 或 `STREAM_CLOSED` 失败时计�
 - `selectKey(id)` 读取该 Key 的名称（`GET /api/token/:id`），把选择保存到 `bob-account/keys` 记录，并用该 Key 准备模型访问。路由和默认模型随所选 Key 的模型变化。
 
 用户选择的 Key 始终按 ID 读取，绝不会被创建、重命名或设置分组，也不会被默认 Key 取代。因此所选 Key 没有分组时报告 `no-models`。
+
+<a id="failed-requests"></a>
+## 失败的请求
+
+不能使用的 Key 和分组已消失的 Key，站点都回答 HTTP 403，所以仅凭认证失败不能说明 Key 无效。Bob 路由的请求以 `AUTH`、`RATE_LIMIT` 或 `SERVER` 失败并带有 HTTP 状态，或以 HTTP 404 失败后，服务读取 Key（`GET /api/token/:id`）、账号的分组（`GET /api/user/self/groups`）、Key 的模型（`GET /v1/models`）和账号模型列表，由 `src/groups.ts` 中的 `judgeFailure()` 据此判断原因，从不依据失败的文字：
+
+| 站点列出的内容 | 这一轮如何结束 |
+|---|---|
+| Key 已禁用、过期、额度用尽，或不被接受 | 保留观察到的失败 |
+| Key 被拒绝，且它的分组不在账号的分组中 | `MODEL_GROUP_UNAVAILABLE` |
+| Key 的模型不包含请求的模型 | `MODEL_NOT_IN_GROUP` |
+| Key 的模型包含请求的模型 | 保留观察到的失败，并指明分组 |
+| 信息不足，或在 `failureCheckTimeoutMs` 内没有回答 | 保留观察到的失败 |
+
+指明分组的三种结果把分组写在这一轮所记录失败的 `modelGroup` 中。分组是 `auto` 且提供该模型时，失败中还带有站点为该模型选择的分组。连接中断、余额用尽、请求无效或过长，以及被取消的轮次不会触发检查。
+
+检查从第一次失败开始，在重试策略等待期间进行。查明分组不可用或模型不在其中时，这一轮不再进行剩余的重试，直接结束。`failureCheckReuseMs` 内的失败共用一次检查，不论来自哪个对话；选择 Key、`retryModelAccess()` 和重新登录会结束这段时间。
+
+检查只读取。它不创建、不修改也不选择 Key，不设置分组，也不改动默认模型。它按读到的结果提供模型及其价格，因此模型选择器无需重启即可跟上分组的变化；Key 或其分组的问题记为 `needs-attention`，路由和保存的 Key 保留。之后有请求成功时，服务重新准备模型访问，问题随之消除。
+
+所选模型已不在 Key 的列表中时，该步骤在发送请求之前以 `MODEL_NOT_IN_GROUP` 结束。结束前总会重新读取站点，因此站点恢复提供的模型可以立即运行。
+
+因账号未登录、Key 或其分组不可用，或 Key 的列表中没有该模型，而在发送请求之前结束的步骤仍会记录消息：监听器把失败添加到 `agent/pre-step` 决策上，而不是抛出错误。对话把消息保留在失败提示上方，原因消除后，「继续生成」或下一条消息会把它发送出去。这样的步骤中若另一个 `agent/pre-step` 监听器也失败，轮次以账号的失败结束，消息放回队列。
 
 <a id="local-log"></a>
 ## 本地日志
@@ -175,6 +201,12 @@ BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm r
 | `MOCK_NO_SELF_MODELS=1` | `GET /api/user/self/models` 返回 404，与没有账号模型列表的站点一致，价格改从 `GET /api/pricing` 计算。 |
 | `MOCK_SKILLS=off` | `GET /api/skills/catalog` 返回 404，模拟没有技能库的站点。 |
 
+`PUT /mock/groups` 在站点运行时改变分组的应答。`gone` 中的分组以 HTTP 403 拒绝它的 Key，`without` 从分组中去掉模型，`failing` 让该分组的模型请求返回指定的 HTTP 状态；省略的字段会被清空。
+
+```sh
+curl -X PUT http://127.0.0.1:8799/mock/groups -d '{"gone":["claude"],"without":{"gpt":["gpt-5"]},"failing":{"domestic":503}}'
+```
+
 <a id="model-experience"></a>
 ## 模型体验
 
@@ -193,7 +225,10 @@ BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm r
 - `getBalance()` 从 `GET /api/user/self` 报告账号额度；请求日志和每日用量由 [`bob-usage`](../bob-usage/README.zh.md) 读取。
 - `getNotifications()` 始终返回 null；Bob API 不发布账号通知。
 - 站点已经续期但响应丢失，而立即再发的一次也没有收到响应时，保存的 cookie 已被站点换下；站点 30 秒的重放窗口过后，下一次续期会被拒绝并退出账号。只有站点放宽重放窗口才能消除这种情况。
-- 针对服务本身，只有会话续期和保存的账号名有单元测试：`tests/session-renewal.spec.ts` 用一个具备站点 cookie 轮换、重放窗口和吊销规则的本地站点验证续期。`tests/remembered-login.spec.ts` 覆盖保存的账号名和加密密码所用的公钥，`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明，`tests/expiry-hold.spec.ts` 覆盖会话过期期间暂停的步骤，`tests/pricing.spec.ts` 覆盖每个模型的价格，`tests/nodes.spec.ts` 覆盖站点列出的节点，`tests/http.spec.ts` 覆盖站点应答、NDJSON 行、`Retry-After` 和有字节上限的正文的读取；`bob-skills` 的 `tests/bob-skills.e2e.ts` 对接模拟站点验证技能请求。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过，价格通过桌面应用对接正式站点验证过。
+- HTTP 403 之后读不到站点，或站点拒绝整个账号时，这一轮保留 `AUTH` 失败，对话中显示为 Key 无效。
+- 轮次运行期间在队列中等待的消息，以及被放回队列的消息，会在关闭应用时取消。
+- 站点在已经以 HTTP 200 开始的应答中报告的失败没有状态，不会触发检查。
+- 针对服务本身，会话续期、保存的账号名和请求失败后的检查有单元测试：`tests/session-renewal.spec.ts` 用一个具备站点 cookie 轮换、重放窗口和吊销规则的本地站点验证续期，`tests/failure-check.spec.ts` 用真实的 agent 循环对接一个 Key、分组和模型会变化的本地站点运行轮次。`tests/groups.spec.ts` 覆盖判断本身。`tests/remembered-login.spec.ts` 覆盖保存的账号名和加密密码所用的公钥，`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明，`tests/expiry-hold.spec.ts` 覆盖会话过期期间暂停的步骤，`tests/pricing.spec.ts` 覆盖每个模型的价格，`tests/nodes.spec.ts` 覆盖站点列出的节点，`tests/http.spec.ts` 覆盖站点应答、NDJSON 行、`Retry-After` 和有字节上限的正文的读取；`bob-skills` 的 `tests/bob-skills.e2e.ts` 对接模拟站点验证技能请求。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过，价格通过桌面应用对接正式站点验证过。
 - `listKeys()` 读到 1000 个 Key 后停止，并报告 `truncated`。
 
 <a id="dev-note"></a>

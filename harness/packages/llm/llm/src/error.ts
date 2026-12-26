@@ -50,6 +50,10 @@ export const LLM_FAILURE_CODES = {
   INVALID_TOOL_ARGUMENTS: { retryChoice: true },
   MALFORMED_RESPONSE: { retryChoice: true },
   MISSING_CREDENTIAL: {},
+  // The gateway no longer lets the account use the group of its key.
+  MODEL_GROUP_UNAVAILABLE: {},
+  // The gateway does not offer the requested model to the key in its group.
+  MODEL_NOT_IN_GROUP: {},
   MODEL_SWITCH_COMPACTION_FAILED: {},
   MODEL_UNSUPPORTED: {},
   NO_ADAPTER: {},

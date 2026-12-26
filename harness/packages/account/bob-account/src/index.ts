@@ -15,7 +15,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { Logger } from '@deepseek-ai/cordis'
-import type { PreStepDecision } from '@deepseek-ai/dsh-agent'
+import type { Agent, ModelSelection, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
@@ -26,6 +26,7 @@ import type {
   AccountNotificationId, AccountUpdate, AccountUserId, AccountView, SignInAttemptId, SignInAttemptView,
 } from '@deepseek-ai/dsh-deepseek-account/types'
 import { LlmError } from '@deepseek-ai/dsh-llm'
+import type { LlmFailure } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-llm-pi-ai'
 import { localTimestamp } from '@deepseek-ai/dsh-local-log/file'
 import { keyEventLogger } from '@deepseek-ai/dsh-local-log/key-event'
@@ -39,14 +40,19 @@ import {
 } from './http.ts'
 import type { BobResponse } from './http.ts'
 import { ExpiryHold } from './expiry-hold.ts'
+import { groupMayExplain, judgeFailure, judgeKey, parseGroupNames } from './groups.ts'
+import type { KeyEvidence } from './groups.ts'
 import { defaultKey, keyUsable } from './keys.ts'
 import type { DefaultKeyRule, KeyRecord } from './keys.ts'
-import { BOB_ROUTE_KINDS, BOB_ROUTES, catalogOf, EMPTY_CATALOG, preferredModel, routeOutage, routeProfile } from './models.ts'
+import {
+  BOB_ROUTE_KINDS, BOB_ROUTES, catalogOf, EMPTY_CATALOG, GROUP_UNAVAILABLE_MESSAGE, MODEL_NOT_OFFERED_MESSAGE, parseListedModels,
+  preferredModel, routeOutage, routeProfile, SIGN_IN_REQUIRED,
+} from './models.ts'
 import type { BobCatalog, BobListedModel, BobRouteKind } from './models.ts'
 import { proofOfWork } from './pow.ts'
 import { parseSiteNodes } from './nodes.ts'
 import type { BobSiteNode } from './nodes.ts'
-import { listedPriceOf, parseModelListing, parsePricing, priceOf } from './pricing.ts'
+import { listedGroupOf, listedPriceOf, parseModelListing, parsePricing, pricedGroupOf, priceOf } from './pricing.ts'
 import type { BobModelPrice, BobPriceDisplay } from './pricing.ts'
 import type {
   BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaVerification, BobErrorCode, BobFailure, BobKeyList, BobKeySummary,
@@ -123,10 +129,6 @@ const listedModel = z.object({
   maxOutputTokens: z.number().int().positive().optional(),
 })
 
-/** A token count the site reported: a positive whole number, or undefined for any other value. */
-function tokenCount(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
-}
 const keyBinding = z.object({
   /** Name of this installation's key on the site. */
   name: z.string(),
@@ -184,6 +186,10 @@ export interface Config {
    * puzzle that asks for more is reported as unsupported.
    */
   captchaProofMaxBits?: number
+  /** Longest time in milliseconds a failed model request waits for the check of its key and group. */
+  failureCheckTimeoutMs?: number
+  /** How long in milliseconds one check of the key and its group answers further failures before the site is read again. */
+  failureCheckReuseMs?: number
 }
 
 const Config = Schema.object({
@@ -198,6 +204,8 @@ const Config = Schema.object({
   clientName: Schema.string().pattern(/^[A-Za-z0-9-]{1,32}$/u).default('BobWork-Desktop'),
   clientVersion: Schema.string().pattern(/^[0-9]+(?:\.[0-9]+){1,3}$/u).default('0.1.0'),
   captchaProofMaxBits: Schema.number().min(0).max(32).default(26),
+  failureCheckTimeoutMs: Schema.number().min(1).max(60_000).default(10_000),
+  failureCheckReuseMs: Schema.number().min(0).max(3_600_000).default(60_000),
 })
 
 /** The login token of the current session; memory only. */
@@ -222,8 +230,19 @@ interface LoginGrant {
 /** Why a login token could not be produced. */
 type AccessMiss = 'signed-out' | 'unavailable'
 
-/** Prices one model for a key group, in the currency the site displays; undefined when the site gives no price. */
-type ModelPricer = (model: string, keyGroup: string, display: BobPriceDisplay) => BobModelPrice | undefined
+/** What one reading of the site's price listing tells about a model for a key group. */
+interface SitePrices {
+  /** The price in the currency the site displays; undefined when the site gives none. */
+  readonly price: (model: string, keyGroup: string, display: BobPriceDisplay) => BobModelPrice | undefined
+  /** The group that serves the key's requests; undefined when the listing names none. */
+  readonly groupOf: (model: string, keyGroup: string) => string | undefined
+}
+
+/** One reading of the key, its group and its models after a request failed. */
+interface KeyCheck {
+  readonly evidence: KeyEvidence
+  readonly prices: SitePrices | undefined
+}
 
 /** Model access as this service tracks it. */
 interface ModelAccessState {
@@ -247,6 +266,14 @@ function outcomeText(result: { readonly status: string, readonly code?: BobError
 function answerText(response: BobResponse): string {
   const message = messageOf(response)
   return `HTTP ${[response.status, codeOf(response)].join(' ').trimEnd()}${message === '' ? '' : ` (${message})`}`
+}
+
+/** The value of a promise, or undefined once the signal aborts first. A value that is already there wins. */
+function settledBefore<T>(promise: Promise<T>, signal: AbortSignal): Promise<T | undefined> {
+  return Promise.race([promise, new Promise<undefined>((resolve) => {
+    if (signal.aborted) resolve(undefined)
+    else signal.addEventListener('abort', () => { resolve(undefined) }, { once: true })
+  })])
 }
 
 function failure(code: BobErrorCode, message = '', retryAfterSeconds?: number): BobFailure {
@@ -368,6 +395,8 @@ export class BobAccount extends TypertRemoteService {
   /** Records the sign-ins, sign-outs and session losses the key-event log keeps. */
   private readonly keyLog: Logger
   private readonly proofMaxBits: number
+  private readonly failureCheckTimeout: number
+  private readonly failureCheckReuse: number
   private readonly lifetime = new AbortController()
   private readonly listeners = new Set<(kind: 'snapshot' | 'credentials-changed') => void>()
   private readonly runningTaskReports = new Set<() => boolean>()
@@ -390,6 +419,8 @@ export class BobAccount extends TypertRemoteService {
   private unrenewedSince: number | undefined
   private modelAccess: ModelAccessState = { status: 'signed-out' }
   private preparing: Promise<void> | undefined
+  /** The latest check of the key after a failed request; undefined once model access is prepared again. */
+  private keyCheck: { readonly at: number; readonly result: Promise<KeyCheck>; readonly finished: boolean } | undefined
   /** Every model the current key listed; the routed catalog below leaves out the models no chat route serves. */
   private listed: readonly BobListedModel[] = []
   private catalog: BobCatalog = EMPTY_CATALOG
@@ -402,7 +433,7 @@ export class BobAccount extends TypertRemoteService {
   /** When recent model requests failed to connect. */
   private connectionFailures: number[] = []
   /** When the site's prices were read, and how they price a model for a key group. */
-  private pricing: { readonly at: number; readonly price: ModelPricer } | undefined
+  private pricing: SitePrices & { readonly at: number } | undefined
   /** Price of each listed model for the current key. */
   private prices: ReadonlyMap<string, BobModelPrice> = new Map()
   /** Provider ids of the Bob API model routes, registered or not. */
@@ -435,6 +466,8 @@ export class BobAccount extends TypertRemoteService {
     this.keyGroup = resolved.keyGroup
     this.keyRef = credentialRef(resolved.apiKeyEnv)
     this.proofMaxBits = resolved.captchaProofMaxBits
+    this.failureCheckTimeout = resolved.failureCheckTimeoutMs
+    this.failureCheckReuse = resolved.failureCheckReuseMs
     this.userAgent = `${resolved.clientName}/${resolved.clientVersion} (${process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux'})`
     this.log.info('account service started for %s as %s', this.origin, this.userAgent)
     ctx.on('credentials/record-updated', (key) => {
@@ -447,25 +480,38 @@ export class BobAccount extends TypertRemoteService {
         return () => { this.routes = undefined }
       }, 'bob-account: model routes')
     })
-    ctx.on('agent/request-finish', ({ config, reason }, next) => {
-      if (reason.kind === 'error' && BOB_PROVIDERS.has(config.provider) && CONNECTION_FAILURE_CODES.has(reason.failure.code)) {
-        this.noteConnectionFailure()
+    // Runs around the retry policy, so the cause replaces the failure only after the policy has decided.
+    ctx.on('agent/request-finish', async ({ config, reason, signal }, next) => {
+      if (!BOB_PROVIDERS.has(config.provider) || reason.kind === 'aborted') return next()
+      if (reason.kind !== 'error') {
+        this.noteServed()
+        return next()
       }
-      return next()
-    })
+      const { failure } = reason
+      if (CONNECTION_FAILURE_CODES.has(failure.code)) this.noteConnectionFailure()
+      if (!groupMayExplain(failure)) return next()
+      // The check runs while the retry policy waits, so a failure seldom waits for it.
+      const checking = this.checkKey(this.failureCheckReuse)
+      const action = await next()
+      const cause = this.causeOf(await this.awaitCheck(checking, signal), config.model, failure)
+      if (cause === undefined || signal.aborted || (action !== undefined && cause.code === failure.code)) return action
+      throw cause
+    }, { prepend: true })
     ctx.on('agent/pre-step', async ({ agent, signal, modelSelection }, next): Promise<PreStepDecision> => {
       if (!BOB_PROVIDERS.has(modelSelection.provider)) return next()
-      if (this.expiryHold.active) {
-        this.log.info('session expired: holding the next step of session %s until the account signs in again', agent.session.id)
-        return await this.expiryHold.wait(signal) ? next() : { kind: 'reject' }
+      const failure = await this.stepFailure(agent.session.id, modelSelection, signal)
+      signal.throwIfAborted()
+      if (failure === undefined) return next()
+      let decision: PreStepDecision
+      try {
+        decision = await next()
+      } catch (error: unknown) {
+        signal.throwIfAborted()
+        // A listener that uses the same route, such as a compaction, can fail because of the same outage.
+        throw LlmError.fromFailure(failure, { cause: error })
       }
-      // The provider's route is gone because the account signed out or its key is unusable (quota exhausted,
-      // disabled, or refused). End the step with a clear, localized reason instead of letting the dispatch raise the
-      // internal NO_ADAPTER ("no adapter registered for provider ...").
-      const outage = routeOutage(modelSelection.provider, this.catalog, this.modelAccess)
-      if (outage === undefined) return next()
-      this.log.warn('model route unavailable for session %s: %s', agent.session.id, outage.code)
-      throw new LlmError(outage.message, outage.code)
+      // The step ends with the failure in place of its request, so its messages stay in the conversation.
+      return decision.kind === 'reject' ? decision : { ...decision, failure }
     })
     ctx.effect(() => {
       // Renews the session while idle, so an expiry shows, and holds steps, before the next task needs the account.
@@ -480,6 +526,7 @@ export class BobAccount extends TypertRemoteService {
       if (this.retry !== undefined) clearTimeout(this.retry.timer)
       await this.removing
       await this.preparing
+      await this.keyCheck?.result
       this.changed('snapshot')
     }, 'bob-account: lifetime')
   }
@@ -1592,6 +1639,7 @@ export class BobAccount extends TypertRemoteService {
     this.catalog = EMPTY_CATALOG
     this.prices = new Map()
     this.pricing = undefined
+    this.keyCheck = undefined
     this.modelAccess = { status: 'signed-out' }
     if (this.retry !== undefined) clearTimeout(this.retry.timer)
     this.retry = undefined
@@ -1800,6 +1848,8 @@ export class BobAccount extends TypertRemoteService {
 
   /** Check the key and list the models; concurrent callers share one run. */
   private prepareModelAccess(rebind: boolean): Promise<void> {
+    // A preparation reads what a check reads and more, so a check that is still running changes nothing any more.
+    this.keyCheck = undefined
     this.preparing ??= this.runPrepare(rebind)
       .catch((error: unknown) => {
         // Nothing here may carry a credential: only the failure class is reported.
@@ -1817,14 +1867,6 @@ export class BobAccount extends TypertRemoteService {
     const keyId = this.modelAccess.keyId
     this.modelAccess = { status: 'needs-attention', reason, message, ...keyName === undefined ? {} : { keyName }, ...keyId === undefined ? {} : { keyId } }
     this.log.warn('model access: needs attention: %s%s', reason, message === '' ? '' : ` (${message})`)
-    // A key the site reports unusable must not keep serving requests from this machine's copy.
-    if (reason === 'key-unusable' || reason === 'key-duplicated') {
-      this.listed = []
-      this.catalog = EMPTY_CATALOG
-      this.prices = new Map()
-      this.applyRoutes()
-      void this.ctx.credentials.unset(this.keyRef).catch(() => undefined)
-    }
     if (reason !== 'network' || this.closed) return
     const delay = this.retry === undefined ? RETRY_DELAY_MS : Math.min(this.retry.delay * 2, RETRY_DELAY_MAX_MS)
     if (this.retry !== undefined) clearTimeout(this.retry.timer)
@@ -1832,6 +1874,214 @@ export class BobAccount extends TypertRemoteService {
     timer.unref()
     this.retry = { timer, delay }
   }
+
+  /** Withdraw the routes and this machine's copy of a key that must not serve requests. */
+  private withdrawKey(): void {
+    this.listed = []
+    this.catalog = EMPTY_CATALOG
+    this.prices = new Map()
+    this.applyRoutes()
+    void this.ctx.credentials.unset(this.keyRef).catch(() => undefined)
+  }
+
+  /** Record the group of the key in use. Prices belong to a group, so another group's are dropped. */
+  private useKeyGroup(group: string): void {
+    if (group === this.servingKeyGroup) return
+    this.servingKeyGroup = group
+    this.prices = new Map()
+  }
+
+  /** Serve the models a key listed and report model access as ready. */
+  private offerModels(key: { readonly id: number; readonly name: string | undefined; readonly group: string },
+    listed: readonly BobListedModel[], catalog: BobCatalog): void {
+    this.listed = listed
+    this.catalog = catalog
+    this.useKeyGroup(key.group)
+    if (this.retry !== undefined) clearTimeout(this.retry.timer)
+    this.retry = undefined
+    this.modelAccess = { status: 'ready', keyId: key.id, ...key.name === undefined ? {} : { keyName: key.name } }
+    this.applyRoutes()
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Failed requests
+
+  /** Prepare model access again after a request succeeded although the last check found its key or group unusable. */
+  private noteServed(): void {
+    const { reason } = this.modelAccess
+    if (reason === 'group-unavailable' || reason === 'key-unusable') void this.prepareModelAccess(false)
+  }
+
+  /**
+   * Read the key, its group and its models after a failed request, or join the reading in progress. It only reads: the
+   * site's key, the chosen key and the default model stay as they are.
+   * @param reuse - how long in milliseconds a finished reading answers for.
+   */
+  private checkKey(reuse: number): Promise<KeyCheck> {
+    const last = this.keyCheck
+    if (last !== undefined && (!last.finished || Date.now() - last.at < reuse)) return last.result
+    const result: Promise<KeyCheck> = this.readKeyCheck(() => this.keyCheck?.result === result && !this.closed)
+      .catch((error: unknown) => {
+        // Nothing here may carry a credential: only the failure class is reported.
+        this.log.error('model access: the check after a failed request failed (%s)', error instanceof Error ? error.name : typeof error)
+        return { evidence: {}, prices: undefined }
+      })
+    const reading = { at: Date.now(), result, finished: false }
+    this.keyCheck = reading
+    void result.then(() => { reading.finished = true })
+    return result
+  }
+
+  /** Wait for a check as long as a failed request may; undefined when it took longer or the turn was cancelled. */
+  private awaitCheck(checking: Promise<KeyCheck>, signal: AbortSignal): Promise<KeyCheck | undefined> {
+    return settledBefore(checking, AbortSignal.any([signal, AbortSignal.timeout(this.failureCheckTimeout)]))
+  }
+
+  /**
+   * Read what the site reports about the key now, and serve or flag it accordingly.
+   * @param current - whether no newer check and no preparation replaced this one.
+   */
+  private async readKeyCheck(current: () => boolean): Promise<KeyCheck> {
+    await this.preparing
+    const { keyId, keyName } = this.modelAccess
+    const secret = await this.ctx.credentials.resolve(this.keyRef)
+    if (keyId === undefined || secret === undefined || !current()) return { evidence: {}, prices: undefined }
+    const signal = AbortSignal.timeout(this.failureCheckTimeout)
+    /** The value of one read; undefined when the site did not answer it. */
+    const answered = <T>(read: Promise<T>): Promise<T | undefined> => read.catch((error: unknown) => {
+      if (error instanceof BobTransportError) return undefined
+      throw error
+    })
+    const account = async (path: string): Promise<unknown> => {
+      const response = await answered(this.authed('GET', path, { repeatable: true, signal }))
+      return response === undefined || typeof response === 'string' || !succeeded(response) ? undefined : response.body
+    }
+    const [record, groups, listing, prices] = await Promise.all([
+      account(`/api/token/${String(keyId)}`),
+      account('/api/user/self/groups'),
+      answered(this.send('GET', '/v1/models', { origin: this.modelOrigin(), bearer: secret.value, signal })),
+      answered(this.readPrices(signal)),
+    ])
+    const data: unknown = isRecord(record) ? record.data : undefined
+    let key: { readonly usable: boolean; readonly group: string } | undefined
+    if (isRecord(data)) key = { usable: keyUsable(data, Date.now()), group: typeof data.group === 'string' ? data.group : '' }
+    const listed = listing === undefined || listing.status < 200 || listing.status >= 300 ? undefined : parseListedModels(listing.body)
+    let models: KeyEvidence['models']
+    if (listing?.status === 401) models = 'key-refused'
+    else if (listing?.status === 403) models = 'group-refused'
+    else if (listed !== undefined) models = new Set(listed.map(model => model.id))
+    const check: KeyCheck = { prices, evidence: { key, groups: parseGroupNames(groups), models } }
+    if (!current()) return check
+    const before = JSON.stringify([this.modelAccess, this.listed, this.servingKeyGroup])
+    if (key !== undefined) this.useKeyGroup(key.group)
+    const offered = judgeKey(check.evidence)
+    if (offered === 'key') this.settle(this.generation, 'key-unusable', '', keyName)
+    else if (offered === 'group-unavailable') this.settle(this.generation, 'group-unavailable', '', keyName)
+    else if (listed !== undefined && key !== undefined) {
+      await this.serveCheckedKey({ id: keyId, name: keyName, group: key.group }, listed, prices, current)
+    }
+    if (JSON.stringify([this.modelAccess, this.listed, this.servingKeyGroup]) !== before) this.changed('snapshot')
+    return check
+  }
+
+  /** Serve the models a check found a usable key to offer. */
+  private async serveCheckedKey(key: { readonly id: number; readonly name: string | undefined; readonly group: string },
+    listed: readonly BobListedModel[], prices: SitePrices | undefined, current: () => boolean): Promise<void> {
+    const stored = await this.readSession()
+    if (stored === undefined || !current()) return
+    const catalog = catalogOf(listed)
+    if (BOB_ROUTE_KINDS.every(kind => catalog[kind].length === 0)) {
+      this.settle(this.generation, 'no-models', '', key.name)
+      return
+    }
+    // Selectors read the models again whenever the routes change, so an unchanged listing leaves them alone.
+    if (this.modelAccess.status !== 'ready' || JSON.stringify(listed) !== JSON.stringify(this.listed)) this.offerModels(key, listed, catalog)
+    const fresh = listed.map(model => ({ ...model, endpoints: [...model.endpoints] }))
+    await this.writeBinding(stored.userId, (existing = { name: key.name ?? '' }) => existing.tokenId === key.id ? { ...existing, models: fresh } : existing)
+    if (prices === undefined || !current()) return
+    this.pricing = { at: Date.now(), ...prices }
+    void this.refreshPrices(current)
+  }
+
+  /**
+   * The failure a request ends with once a check found its cause.
+   * @param check - the reading after the failure; undefined when it was not finished in time.
+   * @param model - the requested model.
+   * @param observed - the request's own failure.
+   * @returns the failure naming the group, or undefined when the observed one stays as it is.
+   */
+  private causeOf(check: KeyCheck | undefined, model: string, observed: LlmFailure): LlmError | undefined {
+    if (check === undefined) return undefined
+    const cause = judgeFailure(check.evidence, model)
+    this.log.warn('model access: a request for %s failed with %s (HTTP %s): %s', model, observed.code, String(observed.status), cause)
+    if (cause === 'key' || cause === 'unknown') return undefined
+    const name = check.evidence.key?.group ?? this.servingKeyGroup
+    if (cause === 'group-failing') {
+      const chosen = check.prices?.groupOf(model, name)
+      const modelGroup = { name, ...chosen === undefined || chosen === '' || chosen === name ? {} : { chosen } }
+      return LlmError.fromFailure({ ...observed, modelGroup })
+    }
+    const { status, requestId, traceId } = observed
+    const facts = {
+      modelGroup: { name }, ...status === undefined ? {} : { status },
+      ...requestId === undefined ? {} : { requestId }, ...traceId === undefined ? {} : { traceId },
+    }
+    return cause === 'group-unavailable'
+      ? new LlmError(GROUP_UNAVAILABLE_MESSAGE, 'MODEL_GROUP_UNAVAILABLE', facts)
+      : new LlmError(MODEL_NOT_OFFERED_MESSAGE, 'MODEL_NOT_IN_GROUP', facts)
+  }
+
+  /**
+   * Why a step of a Bob route cannot send its request. While the session is expired, the step first waits for the
+   * account to sign in again.
+   * @param session - the step's Session, for the log.
+   * @param selection - the model the step selected.
+   * @param signal - the turn's cancellation.
+   * @returns the failure the step ends with, or undefined when the request can be sent.
+   */
+  private async stepFailure(session: Agent['id'], selection: Readonly<ModelSelection>, signal: AbortSignal): Promise<LlmFailure | undefined> {
+    if (this.expiryHold.active) {
+      this.log.info('session expired: holding the next step of session %s until the account signs in again', session)
+      if (!await this.expiryHold.wait(signal)) return SIGN_IN_REQUIRED
+    }
+    // The provider's route is gone because the account signed out or its key is unusable (quota exhausted,
+    // disabled, or refused). Name that reason instead of letting the dispatch raise the internal NO_ADAPTER
+    // ("no adapter registered for provider ...").
+    const outage = routeOutage(selection.provider, this.catalog, this.modelAccess)
+    if (outage === undefined) return await this.offerFailure(selection.provider, selection.model, signal)
+    this.log.warn('model route unavailable for session %s: %s', session, outage.code)
+    return outage.code === 'MODEL_GROUP_UNAVAILABLE' ? { ...outage, modelGroup: { name: this.servingKeyGroup } } : outage
+  }
+
+  /**
+   * Why the key cannot run a step's model, when it does not offer the model. The listing is read again first, so a
+   * model the site offers again runs at once.
+   * @param provider - the Bob provider the step selected.
+   * @param model - the selected model.
+   * @param signal - the turn's cancellation.
+   * @returns the failure, or undefined when the request can be sent.
+   */
+  private async offerFailure(provider: string, model: string, signal: AbortSignal): Promise<LlmFailure | undefined> {
+    const offered = (): boolean => BOB_ROUTE_KINDS
+      .some(kind => BOB_ROUTES[kind].provider === provider && this.catalog[kind].includes(model))
+    const access = this.modelAccess
+    // An unavailable group keeps the earlier listing, so a model outside it is still the group's failure.
+    const listed = access.status === 'ready' || (access.status === 'needs-attention' && access.reason === 'group-unavailable')
+    if (!listed || offered()) return undefined
+    const check = await this.awaitCheck(this.checkKey(0), signal)
+    if (offered() || signal.aborted) return undefined
+    const cause = check === undefined ? 'unknown' : judgeFailure(check.evidence, model)
+    // The key still offers the model through another route; the dispatch reports the outdated selection.
+    if (cause === 'group-failing') return undefined
+    this.log.warn('model access: the step of a turn selected %s/%s, which the key does not offer: %s', provider, model, cause)
+    const modelGroup = { name: check?.evidence.key?.group ?? this.servingKeyGroup }
+    return cause === 'group-unavailable'
+      ? { message: GROUP_UNAVAILABLE_MESSAGE, code: 'MODEL_GROUP_UNAVAILABLE', modelGroup }
+      : { message: MODEL_NOT_OFFERED_MESSAGE, code: 'MODEL_NOT_IN_GROUP', modelGroup }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Preparation
 
   private async runPrepare(rebind: boolean): Promise<void> {
     const generation = this.generation
@@ -1851,7 +2101,11 @@ export class BobAccount extends TypertRemoteService {
     const own = binding.chosen === true || binding.adopted === true ? installed : binding.name
     let name = binding.name
     if (binding.tokenId !== undefined) this.modelAccess = { ...this.modelAccess, keyId: binding.tokenId }
-    const stop = (reason: BobModelAccessReason, message = ''): void => { this.settle(generation, reason, message, name) }
+    const stop = (reason: BobModelAccessReason, message = ''): void => {
+      this.settle(generation, reason, message, name)
+      // A key the site reports unusable must not keep serving requests from this machine's copy.
+      if ((reason === 'key-unusable' || reason === 'key-duplicated') && this.generation === generation) this.withdrawKey()
+    }
     const request = async (method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string, options: { body?: unknown; repeatable: boolean }): Promise<BobResponse | undefined> => {
       const response = await this.authed(method, path, options)
       if (response === 'signed-out') return undefined
@@ -2016,26 +2270,28 @@ export class BobAccount extends TypertRemoteService {
     if (!current()) return
     await this.ctx.credentials.set(this.keyRef, key)
 
-    let listed: BobListedModel[] | undefined
     const models = await this.send('GET', '/v1/models', { origin: this.modelOrigin(), bearer: key })
-    if (models.status === 401 || models.status === 403) {
+    if (models.status === 401) {
       stop('key-unusable')
       return
     }
-    const entries: unknown = isRecord(models.body) ? models.body.data : undefined
-    if (models.status >= 200 && models.status < 300 && Array.isArray(entries)) {
-      listed = entries.flatMap((entry): BobListedModel[] => {
-        if (!isRecord(entry) || typeof entry.id !== 'string') return []
-        const endpoints = Array.isArray(entry.supported_endpoint_types) ? entry.supported_endpoint_types.filter((type): type is string => typeof type === 'string') : []
-        const contextWindow = tokenCount(entry.context_length)
-        const maxOutputTokens = tokenCount(entry.max_output_tokens)
-        return [{
-          id: entry.id, endpoints,
-          ...contextWindow === undefined ? {} : { contextWindow },
-          ...maxOutputTokens === undefined ? {} : { maxOutputTokens },
-        }]
-      })
+    if (models.status === 403) {
+      // The site refuses a key whose group is gone as it refuses a key that may not be used; the group listing tells them apart.
+      const response = await request('GET', '/api/user/self/groups', { repeatable: true })
+      if (response === undefined || !current()) return
+      const groups = parseGroupNames(response.body)
+      // Only a site without the listing leaves the question open for good; any other answer may be better later.
+      if (groups === undefined && response.status !== 404) {
+        stop('network', messageOf(response))
+        return
+      }
+      if (judgeKey({ key: { usable: true, group: keyGroup }, groups, models: 'group-refused' }) === 'group-unavailable') {
+        this.useKeyGroup(keyGroup)
+        stop('group-unavailable')
+      } else stop('key-unusable')
+      return
     }
+    let listed = models.status >= 200 && models.status < 300 ? parseListedModels(models.body) : undefined
     if (!current()) return
     if (listed === undefined) {
       // The key is good; the last listing keeps serving until the site lists again.
@@ -2058,14 +2314,7 @@ export class BobAccount extends TypertRemoteService {
       return
     }
     if (!current()) return
-    this.listed = listed
-    this.catalog = catalog
-    if (keyGroup !== this.servingKeyGroup) this.prices = new Map()
-    this.servingKeyGroup = keyGroup
-    if (this.retry !== undefined) clearTimeout(this.retry.timer)
-    this.retry = undefined
-    this.modelAccess = { status: 'ready', keyName: name, keyId: binding.tokenId as number }
-    this.applyRoutes()
+    this.offerModels({ id: binding.tokenId as number, name, group: keyGroup }, listed, catalog)
     this.log.info('model access: ready with key "%s" (#%d): %s; the site gave the context window of %d of %d listed models', name, binding.tokenId,
       BOB_ROUTE_KINDS.map(kind => `${BOB_ROUTES[kind].provider} ${String(catalog[kind].length)}`).join(', '),
       listed.filter(model => model.contextWindow !== undefined).length, listed.length)
@@ -2081,14 +2330,14 @@ export class BobAccount extends TypertRemoteService {
   private async refreshPrices(current: () => boolean): Promise<void> {
     let pricing = this.pricing
     if (pricing === undefined || Date.now() - pricing.at >= PRICING_MAX_AGE_MS) {
-      let price: ModelPricer | undefined
-      try { price = await this.readPrices() }
+      let read: SitePrices | undefined
+      try { read = await this.readPrices() }
       catch (error) {
         this.log.warn('model access: prices not read (%s)', String(error))
         return
       }
-      if (price === undefined) return
-      pricing = { at: Date.now(), price }
+      if (read === undefined) return
+      pricing = { at: Date.now(), ...read }
       if (current()) this.pricing = pricing
     }
     const display = await this.displaySettings()
@@ -2106,13 +2355,20 @@ export class BobAccount extends TypertRemoteService {
 
   /**
    * Read the site's prices: the account's model listing, or the model-square listing on a site that does not answer it.
-   * @returns how to price a model, or undefined when the site gave neither listing.
+   * @param signal - cancellation of the reads.
+   * @returns the prices and serving groups, or undefined when the site gave neither listing.
    */
-  private async readPrices(): Promise<ModelPricer | undefined> {
-    const listed = await this.authed('GET', '/api/user/self/models', { repeatable: true })
+  private async readPrices(signal?: AbortSignal): Promise<SitePrices | undefined> {
+    const options = { repeatable: true, ...signal === undefined ? {} : { signal } }
+    const listed = await this.authed('GET', '/api/user/self/models', options)
     const listing = typeof listed === 'string' || !succeeded(listed) ? undefined : parseModelListing(listed.body)
-    if (listing !== undefined) return (model, keyGroup, display) => listedPriceOf(listing, model, keyGroup, display)
-    const response = await this.authed('GET', '/api/pricing', { repeatable: true })
+    if (listing !== undefined) {
+      return {
+        price: (model, keyGroup, display) => listedPriceOf(listing, model, keyGroup, display),
+        groupOf: (model, keyGroup) => listedGroupOf(listing, model, keyGroup),
+      }
+    }
+    const response = await this.authed('GET', '/api/pricing', options)
     const value = typeof response === 'string' || !succeeded(response) ? undefined : parsePricing(response.body)
     if (value === undefined) {
       this.log.warn('model access: the site gave no pricing listing%s', typeof response === 'string' ? '' : ` (HTTP ${String(response.status)})`)
@@ -2121,7 +2377,10 @@ export class BobAccount extends TypertRemoteService {
     // A key without a group is served in the account's own group.
     const self = this.servingKeyGroup === '' ? await this.self() : undefined
     const userGroup = isRecord(self) && typeof self.group === 'string' ? self.group : ''
-    return (model, keyGroup, display) => priceOf(value, model, keyGroup, userGroup, display)
+    return {
+      price: (model, keyGroup, display) => priceOf(value, model, keyGroup, userGroup, display),
+      groupOf: (model, keyGroup) => pricedGroupOf(value, model, keyGroup, userGroup),
+    }
   }
 
   // ---------------------------------------------------------------------------------------------------------------

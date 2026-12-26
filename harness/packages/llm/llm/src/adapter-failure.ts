@@ -6,7 +6,7 @@
 
 import { HarnessError } from './error.ts'
 import type { BuiltinLlmFailureCode } from './error.ts'
-import type { LlmFailure } from './types.ts'
+import type { LlmFailure, LlmModelGroup } from './types.ts'
 
 /**
  * Detach serializable provider facts from a value thrown by an adapter.
@@ -72,6 +72,7 @@ function failureSnapshot(value: unknown): LlmFailure | undefined {
     const requestId = candidate.requestId
     const traceId = candidate.traceId
     const offloadImages = candidate.offloadImages
+    const modelGroup = candidate.modelGroup === undefined ? undefined : modelGroupSnapshot(candidate.modelGroup)
     if (typeof message !== 'string' || message.length === 0
       || typeof code !== 'string' || code.length === 0
       || (status !== undefined && (!Number.isInteger(status) || status < 100 || status > 599))
@@ -79,7 +80,8 @@ function failureSnapshot(value: unknown): LlmFailure | undefined {
         && (!Number.isFinite(providerRetryAfterMs) || providerRetryAfterMs <= 0))
       || (requestId !== undefined && (typeof requestId !== 'string' || requestId.length === 0))
       || (traceId !== undefined && (typeof traceId !== 'string' || traceId.length === 0))
-      || (offloadImages !== undefined && (!Number.isSafeInteger(offloadImages) || offloadImages <= 0))) return undefined
+      || (offloadImages !== undefined && (!Number.isSafeInteger(offloadImages) || offloadImages <= 0))
+      || (candidate.modelGroup !== undefined && modelGroup === undefined)) return undefined
     return Object.freeze({
       message,
       code,
@@ -88,10 +90,19 @@ function failureSnapshot(value: unknown): LlmFailure | undefined {
       ...requestId === undefined ? {} : { requestId },
       ...traceId === undefined ? {} : { traceId },
       ...offloadImages === undefined ? {} : { offloadImages },
+      ...modelGroup === undefined ? {} : { modelGroup },
     })
   } catch (_sdkFailureGetter) {
     return undefined
   }
+}
+
+/** Detach a model group whose names are strings; undefined for anything else. */
+function modelGroupSnapshot(value: unknown): LlmModelGroup | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { name, chosen } = value as Partial<LlmModelGroup>
+  if (typeof name !== 'string' || (chosen !== undefined && typeof chosen !== 'string')) return undefined
+  return Object.freeze({ name, ...chosen === undefined ? {} : { chosen } })
 }
 
 /** Read an SDK error message without letting an accessor replace the primary failure. */

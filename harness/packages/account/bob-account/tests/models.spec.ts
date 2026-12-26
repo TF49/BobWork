@@ -1,6 +1,6 @@
 /** Listed models are sorted onto the route whose protocol serves them. */
 import { describe, expect, it } from 'vitest'
-import { BOB_ROUTES, catalogOf, EMPTY_CATALOG, preferredModel, routeOf, routeOutage, routeProfile } from '../src/models.ts'
+import { BOB_ROUTES, catalogOf, EMPTY_CATALOG, parseListedModels, preferredModel, routeOf, routeOutage, routeProfile } from '../src/models.ts'
 import type { BobCatalog } from '../src/models.ts'
 
 const all = ['openai', 'openai-response', 'anthropic']
@@ -145,6 +145,19 @@ describe('route profile', () => {
   })
 })
 
+it('reads the listed models with their usable limits and refuses a body without a list', () => {
+  expect(parseListedModels({ data: [
+    { id: 'claude-sonnet-4-5', supported_endpoint_types: ['anthropic', 7], context_length: 200_000, max_output_tokens: 0 },
+    { id: 'deepseek-chat', context_length: '131072', max_output_tokens: 8_192 },
+    { name: 'no id' }, null,
+  ] })).toEqual([
+    { id: 'claude-sonnet-4-5', endpoints: ['anthropic'], contextWindow: 200_000 },
+    { id: 'deepseek-chat', endpoints: [], maxOutputTokens: 8_192 },
+  ])
+  expect(parseListedModels({ data: {} })).toBeUndefined()
+  expect(parseListedModels('bad gateway')).toBeUndefined()
+})
+
 describe('route outage of a step whose Bob provider has no model', () => {
   const live: BobCatalog = { claude: ['claude-sonnet-4-5'], gpt: [], chat: ['deepseek-chat'] }
 
@@ -164,6 +177,12 @@ describe('route outage of a step whose Bob provider has no model', () => {
   it('asks for sign-in when the account is signed out', () => {
     expect(routeOutage('bob', EMPTY_CATALOG, { status: 'signed-out' }))
       .toEqual({ code: 'ACCOUNT_SIGN_IN_REQUIRED', message: 'Sign in to Bob API to run this model.' })
+  })
+
+  it('reports a group that is gone apart from an unusable key', () => {
+    expect(routeOutage('bob', EMPTY_CATALOG, { status: 'needs-attention', reason: 'group-unavailable' })?.code).toBe('MODEL_GROUP_UNAVAILABLE')
+    expect(routeOutage('bob', EMPTY_CATALOG, { status: 'needs-attention', reason: 'key-unusable' })?.code).toBe('AUTH')
+    expect(routeOutage('bob', live, { status: 'needs-attention', reason: 'group-unavailable' })).toBeUndefined()
   })
 
   it('reports an unusable key, with the site message when there is one', () => {

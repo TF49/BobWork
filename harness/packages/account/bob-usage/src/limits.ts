@@ -5,6 +5,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+import type { LlmFailure } from '@deepseek-ai/dsh-llm/types'
 import type { AskUserQuestionAnswer, AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
 import { z } from 'zod'
 import type { BobSpendingLimits, BobUsageCurrency } from './types.ts'
@@ -108,6 +109,17 @@ export function capQuestion(kind: CapKind, spent: number, limit: number, raised:
       { label: CAP_OPTIONS.stop, description: '停在这一步' },
     ],
   }
+}
+
+/**
+ * The failure recorded for a step that stopped at a cap.
+ * @param kind - which cap.
+ * @param limits - the caps, with that one set.
+ * @returns the failure; its code tells a chosen stop from a failed request.
+ */
+export function capFailureOf(kind: CapKind, limits: BobSpendingLimits): LlmFailure {
+  const what = kind === 'task' ? '这个任务' : 'Bob Work 今天'
+  return { code: 'SPENDING_LIMIT', message: `${what}的花费已达到上限 ${money(limits[kind] as number, limits.currency)}，这一步没有发送模型请求。` }
 }
 
 /**

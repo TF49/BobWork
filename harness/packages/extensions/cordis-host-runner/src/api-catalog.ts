@@ -8942,7 +8942,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BobModelAccessReason',
-    declaration: 'export type BobModelAccessReason = \'network\' | \'key-status-unknown\' | \'key-unusable\' | \'key-creation-pending\' | \'key-duplicated\' | \'key-refused\' | \'no-models\' | \'storage\';',
+    declaration: 'export type BobModelAccessReason = \'network\' | \'key-status-unknown\' | \'key-unusable\' | \'group-unavailable\' | \'key-creation-pending\' | \'key-duplicated\' | \'key-refused\' | \'no-models\' | \'storage\';',
   },
   {
     name: 'BobModelApiResult',
@@ -11738,7 +11738,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmFailure',
-    declaration: 'export interface LlmFailure {\n    readonly message: string;\n    readonly code: string;\n    readonly status?: number;\n    readonly providerRetryAfterMs?: number;\n    readonly requestId?: ProviderRequestId;\n    readonly traceId?: ProviderTraceId;\n    readonly offloadImages?: number;\n}',
+    declaration: 'export interface LlmFailure {\n    readonly message: string;\n    readonly code: string;\n    readonly status?: number;\n    readonly providerRetryAfterMs?: number;\n    readonly requestId?: ProviderRequestId;\n    readonly traceId?: ProviderTraceId;\n    readonly offloadImages?: number;\n    readonly modelGroup?: LlmModelGroup;\n}',
   },
   {
     name: 'LlmImageRequestPrice',
@@ -11763,6 +11763,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'LlmModelDiscoveryRequest',
     declaration: 'export interface LlmModelDiscoveryRequest {\n    provider?: string;\n    baseURL?: string;\n    api?: string;\n    apiKey?: string;\n}',
+  },
+  {
+    name: 'LlmModelGroup',
+    declaration: 'export interface LlmModelGroup {\n    readonly name: string;\n    readonly chosen?: string;\n}',
   },
   {
     name: 'LlmModelInfo',
@@ -12650,7 +12654,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PreStepDecision',
-    declaration: 'export type PreStepDecision = {\n    kind: \'reject\';\n} | {\n    kind: \'enter\';\n    messages: UserMessage[];\n    startsRequestSeries?: true;\n};',
+    declaration: 'export type PreStepDecision = {\n    kind: \'reject\';\n} | {\n    kind: \'enter\';\n    messages: UserMessage[];\n    startsRequestSeries?: true;\n    failure?: LlmFailure;\n};',
   },
   {
     name: 'PreToolDecision',

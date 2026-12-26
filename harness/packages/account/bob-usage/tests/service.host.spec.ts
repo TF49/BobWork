@@ -134,6 +134,17 @@ async function turn(agent: Agent, text = 'go'): Promise<void> {
   await agent.whenIdle()
 }
 
+/** Texts of the user's messages in the conversation. */
+function userTexts(agent: Agent): string[] {
+  return agent.session.snapshotEvents().flatMap(event => event.type === 'user/message' && event.data.source.kind === 'user'
+    ? event.data.content.flatMap(block => block.type === 'text' ? [block.text] : []) : [])
+}
+
+/** How each turn ended. */
+function endings(agent: Agent) {
+  return agent.session.snapshotEvents().flatMap(event => event.type === 'turn/end' ? [event.data.reason] : [])
+}
+
 /** Report an answered call; `usage: null` reports one without usage. */
 function respond(ctx: Context, sessionId: SessionId | undefined, requestId: string | undefined,
   overrides: Partial<Omit<PiAiResponseRecord, 'usage'>> & { readonly usage?: PiAiResponseRecord['usage'] | null } = {}): void {
@@ -625,15 +636,51 @@ describe('spending caps', () => {
     await expect(test.ctx.bobUsage.setLimits({ task: 0, daily: null, currency: 'USD' })).rejects.toMatchObject({ code: 'bobUsage/invalid' })
   })
 
-  it('stops a step at the task cap when the user says stop', async () => {
-    const test = await setup(undefined, { script: [textResponse('one')], ask: () => Promise.resolve(answer([CAP_OPTIONS.stop])) })
+  it('stops a step at the task cap when the user says stop, and keeps its message for a later turn', async () => {
+    const answers = [answer([CAP_OPTIONS.stop]), answer([CAP_OPTIONS.continue])]
+    const test = await setup(undefined, { script: [textResponse('one')], ask: () => Promise.resolve(answers.shift() ?? answer([])) })
     const agent = await newAgent(test.ctx)
     await test.ctx.bobUsage.setLimits({ task: 0.005, daily: null, currency: 'CNY' })
     await spend(test, agent, 'unpriced', { model: 'mystery' })
     await spend(test, agent, 'a')
-    await turn(agent)
+    await turn(agent, 'stopped at the cap')
     expect(test.adapter.requests).toEqual([])
     expect(test.asked).toMatchObject([{ id: 'bob-usage-task-limit', question: '这个任务已花费 ¥0.0060，达到上限 ¥0.0050。要继续吗？' }])
+    expect(userTexts(agent)).toEqual(['stopped at the cap'])
+    expect(endings(agent)).toEqual([{ kind: 'error', error: { code: 'SPENDING_LIMIT', message: '这个任务的花费已达到上限 ¥0.0050，这一步没有发送模型请求。' } }])
+
+    await turn(agent, 'go on')
+    expect(test.adapter.requests).toHaveLength(1)
+    expect(JSON.stringify(test.adapter.requests[0]?.messages)).toContain('stopped at the cap')
+    expect(endings(agent).at(-1)).toEqual({ kind: 'completed' })
+  })
+
+  it('names the daily cap when the user passes the task cap and stops at the daily one', async () => {
+    const answers = [answer([CAP_OPTIONS.continue]), answer([CAP_OPTIONS.stop])]
+    const test = await setup(() => answered({}, 500), { ask: () => Promise.resolve(answers.shift() ?? answer([])) })
+    const agent = await newAgent(test.ctx)
+    await test.ctx.bobUsage.setLimits({ task: 0.005, daily: 0.005, currency: 'CNY' })
+    await spend(test, agent, 'a')
+    await turn(agent)
+    expect(test.asked).toMatchObject([{ id: 'bob-usage-task-limit' }, { id: 'bob-usage-daily-limit' }])
+    expect(test.adapter.requests).toEqual([])
+    expect(endings(agent)).toMatchObject([{ kind: 'error', error: { message: 'Bob Work 今天的花费已达到上限 ¥0.0050，这一步没有发送模型请求。' } }])
+  })
+
+  it('does not ask about a cap for a step that ends with a failure in place of its request', async () => {
+    const test = await setup(undefined, { ask: () => Promise.resolve(answer([CAP_OPTIONS.stop])) })
+    const agent = await newAgent(test.ctx)
+    await test.ctx.bobUsage.setLimits({ task: 0.005, daily: null, currency: 'CNY' })
+    await spend(test, agent, 'a')
+    const failure = { code: 'ACCOUNT_SIGN_IN_REQUIRED', message: 'sign in first' }
+    test.ctx.on('agent/pre-step', async (_payload, next) => {
+      const decision = await next()
+      return decision.kind === 'reject' ? decision : { ...decision, failure }
+    })
+    await turn(agent)
+    expect(test.asked).toEqual([])
+    expect(test.adapter.requests).toEqual([])
+    expect(agent.session.snapshotEvents().filter(event => event.type === 'turn/end').at(-1)?.data.reason).toEqual({ kind: 'error', error: failure })
   })
 
   it('goes on past the task cap for the rest of the task when the user says continue', async () => {

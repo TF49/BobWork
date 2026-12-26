@@ -1269,7 +1269,7 @@ describe('TrajectoryTable', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Request #1' }))
-    expect(screen.getByText('API key is invalid')).toBeTruthy()
+    expect(screen.getByText('The service refused the request made with this API key')).toBeTruthy()
   })
 
   it('shows the custom role tooltip only from the responsive icon', () => {

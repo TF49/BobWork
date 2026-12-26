@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { listedPriceOf, parseModelListing, parsePricing, priceOf } from '../src/pricing.ts'
+import { listedGroupOf, listedPriceOf, parseModelListing, parsePricing, pricedGroupOf, priceOf } from '../src/pricing.ts'
 import type { BobModelListing, BobPricing } from '../src/pricing.ts'
 
 const USD = { currency: 'USD', rate: 1 } as const
@@ -131,6 +131,23 @@ describe('parseModelListing', () => {
     expect(parsed?.userGroup).toBe('')
     expect([...parsed?.models.keys() ?? []]).toEqual(['odd', 'bare'])
     expect(parsed?.models.get('odd')).toEqual({ autoGroup: undefined, groupPrices: new Map() })
+  })
+})
+
+describe('the group that serves a key', () => {
+  it('is the automatic group of the model, the account\'s own group, or the key\'s group', () => {
+    const account = accountListing()
+    expect(listedGroupOf(account, 'cheap-only', 'auto')).toBeUndefined()
+    expect(listedGroupOf(account, 'not-listed', 'auto')).toBeUndefined()
+    expect(listedGroupOf(account, 'claude-sonnet-4-5', '')).toBe(account.userGroup)
+    expect(listedGroupOf(account, 'claude-sonnet-4-5', 'cheap')).toBe('cheap')
+  })
+
+  it('is read from the model-square listing on a site without the account listing', () => {
+    expect(pricedGroupOf(listing(), 'claude-sonnet-4-5', 'auto', 'default')).toBe('vip')
+    expect(pricedGroupOf(listing(), 'claude-sonnet-4-5', '', 'default')).toBe('default')
+    expect(pricedGroupOf(listing(), 'deepseek-chat', 'auto', 'default')).toBeUndefined()
+    expect(pricedGroupOf(listing(), 'not-listed', 'vip', 'default')).toBeUndefined()
   })
 })
 

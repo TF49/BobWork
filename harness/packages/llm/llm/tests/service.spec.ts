@@ -1693,6 +1693,8 @@ describe('LlmRuntime', () => {
     expect(() => new LlmError('busy', 'RATE_LIMIT', { requestId: 1 as never })).toThrow(/requestId/)
     expect(() => new LlmError('busy', 'RATE_LIMIT', { traceId: brandString<ProviderTraceId>('') })).toThrow(/traceId/)
     expect(() => new LlmError('busy', 'RATE_LIMIT', { traceId: 1 as never })).toThrow(/traceId/)
+    expect(LlmError.fromFailure({ message: 'busy', code: 'SERVER', status: 503, modelGroup: { name: 'vip' } }).failure)
+      .toEqual({ message: 'busy', code: 'SERVER', status: 503, modelGroup: { name: 'vip' } })
   })
 
   it('LlmError extends the shared HarnessError base', async () => {

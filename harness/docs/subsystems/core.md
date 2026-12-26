@@ -110,7 +110,8 @@ interface Agent {
   readonly ctx: Context
 
   /**
-   * Clear queued and steering work — unless `keepInbox` — and abort the active
+   * Clear queued and steering work — unless `keepInbox`, and except the user's
+   * own messages when the cause is `disposed` — and abort the active
    * turn or between-turn task. The first cause wins for that activity. With no
    * active activity, cancellation is a no-op and does not arm later work.
    * Queue-write failures still abort the activity and propagate to the caller.
@@ -425,7 +426,7 @@ Source: [`packages/core/agent/src/types.ts`](../../packages/core/agent/src/types
 
 `agent/pre-step` receives one payload carrying the exclusive claimed batch (`messages`), the proposed step's coordinates (`turn`, `step`), and the current turn's cancellation `signal`. The initial proposal runs inside an open turn before any step; a tool continuation may submit an empty claimed batch between steps:
 
-It returns a `PreStepDecision`. Reject opens no step. Enter supplies the complete message batch appended after `step/start`; claimed messages omitted by the final decision remain removed, while input inserted after the claim stays pending:
+It returns a `PreStepDecision`. Reject opens no step. Enter supplies the complete message batch appended after `step/start`; claimed messages omitted by the final decision remain removed, while input inserted after the claim stays pending. A listener that knows the request cannot be sent, such as an account check, adds `failure` to the decision of `next()`: the messages enter history and the turn ends with that failure. A listener that throws ends the turn before the step, and the claimed messages return to the queue:
 
 ```ts type-equiv
 /** Whether and with which messages the loop enters a proposed step. */
@@ -436,6 +437,8 @@ type PreStepDecision =
     messages: UserMessage[]
     /** Start a distinct model-message series before this step's admitted messages. */
     startsRequestSeries?: true
+    /** Close the turn with this failure once the messages are in history, without sending a request. */
+    failure?: LlmFailure
   }
 ```
 

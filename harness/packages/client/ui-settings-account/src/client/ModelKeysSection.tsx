@@ -53,6 +53,7 @@ export const REASON_COPY: Record<BobModelAccessReason, ModelKeysKey> = {
   'network': 'keysReasonNetwork',
   'key-status-unknown': 'keysReasonStatusUnknown',
   'key-unusable': 'keysReasonUnusable',
+  'group-unavailable': 'keysReasonGroupUnavailable',
   'key-creation-pending': 'keysReasonCreationPending',
   'key-duplicated': 'keysReasonDuplicated',
   'key-refused': 'keysReasonRefused',

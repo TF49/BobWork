@@ -13,6 +13,7 @@ import type { PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent/types'
 import type {} from '@deepseek-ai/dsh-bob-account'
 import type { BobUsageContext, BobUsagePath } from '@deepseek-ai/dsh-bob-account/types'
+import type { LlmFailure } from '@deepseek-ai/dsh-llm/types'
 import type { PiAiResponseRecord } from '@deepseek-ai/dsh-llm-pi-ai'
 import type {} from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -20,7 +21,7 @@ import { principalOf, Remote, RemoteError, TypertRemoteService } from '@deepseek
 import type {} from '@deepseek-ai/dsh-user-questions'
 import { TaskLedger } from './ledger.ts'
 import type { LedgerRecord } from './ledger.ts'
-import { capAnswerOf, capQuestion, LimitsFile, limitsSchema, raisedLimit } from './limits.ts'
+import { capAnswerOf, capFailureOf, capQuestion, LimitsFile, limitsSchema, raisedLimit } from './limits.ts'
 import type { CapKind } from './limits.ts'
 import { amountOf, convert, estimateOf, tidy } from './money.ts'
 import {
@@ -164,9 +165,12 @@ export default class BobUsageService extends TypertRemoteService {
     ctx.on('llm-pi-ai/response', (record) => { this.observe(record) })
     ctx.on('agent/pre-step', async (payload, next): Promise<PreStepDecision> => {
       const decision = await next()
-      if (decision.kind === 'reject') return decision
-      return await this.allowStep(payload.agent, payload.modelSelection.provider, payload.signal) ? decision : { kind: 'reject' }
-    })
+      // A step that already carries a failure sends no request, so it spends nothing.
+      if (decision.kind === 'reject' || decision.failure !== undefined) return decision
+      const failure = await this.capFailure(payload.agent, payload.modelSelection.provider, payload.signal)
+      // A stopped step ends with the failure in place of its request, so its messages stay in the conversation.
+      return failure === undefined ? decision : { ...decision, failure }
+    }, { prepend: true })
     ctx.effect(() => () => {
       this.closed = true
       for (const timer of this.timers.values()) clearTimeout(timer)
@@ -620,14 +624,16 @@ export default class BobUsageService extends TypertRemoteService {
   }
 
   /** Whether a model step of a Bob API route may go on under the caps, asking the user for each cap spending reached. */
-  private async allowStep(agent: Agent, provider: string, signal: AbortSignal): Promise<boolean> {
+  /** The failure that ends a step at a cap the user did not agree to pass; undefined when the step may go on. */
+  private async capFailure(agent: Agent, provider: string, signal: AbortSignal): Promise<LlmFailure | undefined> {
     const task = this.taskOf(agent.session.header.id)
     const first = await this.reachedCap(task, provider)
-    if (first === undefined) return true
-    if (!await this.askCap(first.kind, first.spent, first.limits, agent, task, signal)) return false
-    if (first.kind === 'daily') return true
+    if (first === undefined) return undefined
+    if (!await this.askCap(first.kind, first.spent, first.limits, agent, task, signal)) return capFailureOf(first.kind, first.limits)
+    if (first.kind === 'daily') return undefined
     const daily = await this.reachedCap(task, provider, 'daily')
-    return daily === undefined || await this.askCap(daily.kind, daily.spent, daily.limits, agent, task, signal)
+    if (daily === undefined || await this.askCap(daily.kind, daily.spent, daily.limits, agent, task, signal)) return undefined
+    return capFailureOf(daily.kind, daily.limits)
   }
 
   private async askCap(kind: CapKind, spent: number, limits: BobSpendingLimits, agent: Agent, task: string,

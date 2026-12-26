@@ -55,11 +55,25 @@ describe('adapter failure normalization', () => {
     malformed.failure = { message: 'provider failed', code: 'FOREIGN', traceId: '' }
     expect(normalizeLlmFailure(malformed)).toEqual({ message: 'provider failed', code: 'UNKNOWN' })
 
+    for (const modelGroup of [null, 'vip', {}, { name: 1 }, { name: 'auto', chosen: 1 }]) {
+      malformed.failure = { message: 'provider failed', code: 'FOREIGN', modelGroup }
+      expect(normalizeLlmFailure(malformed)).toEqual({ message: 'provider failed', code: 'UNKNOWN' })
+    }
+
     const accessorBacked = new Error('provider failed') as Error & { failure: unknown }
     accessorBacked.failure = Object.defineProperty({}, 'message', {
       get() { throw new Error('failure getter failed') },
     })
     expect(normalizeLlmFailure(accessorBacked)).toEqual({ message: 'provider failed', code: 'UNKNOWN' })
+  })
+
+  it('carries the names of a model group and nothing else of it', () => {
+    const failure = { message: 'provider failed', code: 'SERVER', modelGroup: { name: 'auto', chosen: 'vip', key: 'secret' } }
+    expect(normalizeLlmFailure(Object.assign(new Error('provider failed'), { code: 'SERVER', failure })))
+      .toEqual({ message: 'provider failed', code: 'SERVER', modelGroup: { name: 'auto', chosen: 'vip' } })
+    failure.modelGroup = { name: '' } as typeof failure.modelGroup
+    expect(normalizeLlmFailure(Object.assign(new Error('provider failed'), { code: 'SERVER', failure })))
+      .toEqual({ message: 'provider failed', code: 'SERVER', modelGroup: { name: '' } })
   })
 
   it('falls back when an Error message accessor throws', () => {
