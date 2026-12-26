@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-local-log",
   "description": "Write the Host's log records to a detailed and a key-event local log, kept for 14 days",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "publishConfig": {
     "access": "public"
   },

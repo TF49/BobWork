@@ -13,6 +13,17 @@ function Assert-Release($Condition, [string]$Message) {
     if (-not $Condition) { throw "Release regression: $Message" }
 }
 
+function Get-Sha256Hex([string]$Path) {
+    $stream = [System.IO.File]::OpenRead($Path)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        return ([System.BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+        $stream.Dispose()
+    }
+}
+
 function Write-Fixture([string]$Path, [string]$Content) {
     [System.IO.Directory]::CreateDirectory((Split-Path -Parent $Path)) | Out-Null
     [System.IO.File]::WriteAllText($Path, $Content, $utf8)
@@ -40,7 +51,9 @@ function Assert-MacosRejected([string]$Tag, [string]$Target, [string]$ExpectedMe
     $previousErrorAction = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
-        $output = & $BashPath './scripts/mock-package-driver.sh' $Tag $Target 2>&1 | Out-String
+        $output = ((& $BashPath './scripts/mock-package-driver.sh' $Tag $Target 2>&1) | ForEach-Object {
+            if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { [string]$_ }
+        }) -join "`n"
         $exitCode = $LASTEXITCODE
     } finally { $ErrorActionPreference = $previousErrorAction }
     Assert-Release ($exitCode -ne 0 -and $output.Contains($ExpectedMessage)) "Expected macOS rejection '$ExpectedMessage'; got '$output'."
@@ -169,7 +182,7 @@ exit $?
         $entry = $manifest.platforms.$platform
         $artifact = Join-Path $assetRoot $expected[$platform]
         Assert-Release ($entry.url.EndsWith('/' + $expected[$platform])) "Wrong installer name for $platform."
-        Assert-Release ($entry.sha256 -eq (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash.ToLowerInvariant()) "Wrong digest for $platform."
+        Assert-Release ($entry.sha256 -eq (Get-Sha256Hex $artifact)) "Wrong digest for $platform."
     }
 
     $sums = @{}

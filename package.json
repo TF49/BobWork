@@ -1,7 +1,7 @@
 {
   "name": "bob-work",
   "private": true,
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "Bob Work Desktop",
   "scripts": {
     "build": "powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1",

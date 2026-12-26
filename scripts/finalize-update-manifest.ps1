@@ -25,6 +25,17 @@ if (-not (Test-Path -LiteralPath $assetRoot -PathType Container)) {
 
 $repository = if ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { 'TF49/BobWork' }
 
+function Get-Sha256Hex([string]$Path) {
+    $stream = [System.IO.File]::OpenRead($Path)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        return ([System.BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+        $stream.Dispose()
+    }
+}
+
 $platforms = [ordered]@{}
 $requiredArtifacts = [ordered]@{
     'windows-x86_64' = "BobWork-$version-windows-x64.exe"
@@ -40,7 +51,7 @@ foreach ($platformKey in $requiredArtifacts.Keys) {
     $item = Get-Item -LiteralPath $artifactPath
     $platforms[$platformKey] = [ordered]@{
         url    = "https://github.com/$repository/releases/download/$Tag/$fileName"
-        sha256 = (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        sha256 = Get-Sha256Hex $artifactPath
         size   = [int64]$item.Length
     }
 }
@@ -77,7 +88,7 @@ $manifestPath = Join-Path $assetRoot 'latest.json'
 [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 8), $utf8NoBom)
 
 $checksums = Get-ChildItem -LiteralPath $assetRoot -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name | ForEach-Object {
-    "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
+    "$(Get-Sha256Hex $_.FullName)  $($_.Name)"
 }
 [System.IO.File]::WriteAllText((Join-Path $assetRoot 'SHA256SUMS.txt'), (($checksums -join "`n") + "`n"), $utf8NoBom)
 Write-Host "Final update manifest contains: $($platforms.Keys -join ', ')"

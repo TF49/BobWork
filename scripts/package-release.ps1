@@ -45,10 +45,19 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $destZip -PathType Leaf
 }
 
 $filesToCheck = @($installerName, $zipName)
+function Get-Sha256Hex([string]$Path) {
+    $stream = [System.IO.File]::OpenRead($Path)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        return ([System.BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+        $stream.Dispose()
+    }
+}
 $checksums = foreach ($name in $filesToCheck) {
     $filePath = Join-Path $assetRoot $name
-    $hash = Get-FileHash -LiteralPath $filePath -Algorithm SHA256
-    "$($hash.Hash.ToLowerInvariant())  $name"
+    "$(Get-Sha256Hex $filePath)  $name"
 }
 [System.IO.File]::WriteAllText((Join-Path $assetRoot 'SHA256SUMS.txt'), (($checksums -join "`n") + "`n"), $utf8NoBom)
 Get-ChildItem -LiteralPath $assetRoot -File | Select-Object Name, Length

@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/TF49/BobWork/releases/latest"><img src="https://img.shields.io/github/v/release/TF49/BobWork?style=flat-square&label=release" alt="Bob Work latest release"></a>
   <a href="https://github.com/TF49/BobWork/releases"><img src="https://img.shields.io/github/downloads/TF49/BobWork/total?style=flat-square&label=downloads" alt="Bob Work GitHub downloads"></a>
-  <a href="./harness/apps/desktop/package.json"><img src="https://img.shields.io/badge/desktop-v0.0.5-2563eb?style=flat-square" alt="Desktop v0.0.5"></a>
+  <a href="./harness/apps/desktop/package.json"><img src="https://img.shields.io/badge/desktop-v0.0.6-2563eb?style=flat-square" alt="Desktop v0.0.6"></a>
   <img src="https://img.shields.io/badge/Electron-44-47848F?style=flat-square&logo=electron&logoColor=white" alt="Built with Electron">
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows11&logoColor=white" alt="Windows 10 and Windows 11">
   <img src="https://img.shields.io/badge/macOS-ARM64%20%7C%20Intel-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS Apple Silicon and Intel">
@@ -28,7 +28,7 @@
 
 **Bob Work 是 Bob API 的官方桌面智能体，基于开源的 DeepSeek Harness（Electron 桌面端）构建。** 登录 Bob API 账号即可直接调用账号下的模型，无需手动配置 API 地址与 Key；它能够在本地工作区中理解代码与文档、修改文件并支持回合级快照还原、批量生成与修改成套图像、按项目沉淀长期记忆、执行定时任务并推送到 IM 群机器人，同时提供完整的用量统计、成本上限保护与可扩展的签名技能生态。
 
-- **当前版本**：<!--ver-->v0.0.5<!--/ver-->（<!--date-->2026-12-12<!--/date-->）
+- **当前版本**：<!--ver-->v0.0.6<!--/ver-->（<!--date-->2026-12-26<!--/date-->）
 - **支持平台**：Windows 10 / 11 x64（安装版与免安装版）；macOS Apple Silicon（ARM64）与 Intel（x64）分别构建
 - **许可与费用**：MIT 开源，桌面客户端免费；模型调用按 Bob API 账号用量计费
 - **技术栈**：Electron 44、React 19、TypeScript、Vite、Node.js 24+、Cordis 插件体系
@@ -80,7 +80,7 @@
 
 ## 下载与安装
 
-当前稳定版本：**<!--ver-->v0.0.5<!--/ver-->**
+当前稳定版本：**<!--ver-->v0.0.6<!--/ver-->**
 
 | 平台 | 安装包 | GitHub 直链 | 国内镜像（gh-proxy） |
 | --- | --- | --- | --- |
