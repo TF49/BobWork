@@ -33,7 +33,7 @@ import { type ToolCallId, LlmAdapter, createUserMessage } from '@deepseek-ai/dsh
 import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-compaction-basic'
 import { codePointLength } from '@deepseek-ai/dsh-compaction-tool-result-pruner'
-import type {} from '@deepseek-ai/dsh-skill'
+import { isModelInvocable } from '@deepseek-ai/dsh-skill'
 import { projectToolSchema } from '@deepseek-ai/dsh-tools'
 import { ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 // Type-only: resolves `ctx.get('sessionProjections')` and `ctx.get('tokenMeter')`.
@@ -59,6 +59,12 @@ const MINIMAL_PROMPT = [
   'Never introduce yourself as Codex, Claude Code, DeepSeek Harness, or another product.',
   '使用中文回答。',
 ].join(' ')
+/** Tools `bob-image` and `bob-memory` register in the global layer, so Agents of every preset without an allow list see them. */
+const BOB_TOOLS = ['generate_images', 'memory_forget', 'memory_save', 'memory_search']
+/** The deployment root's entries. */
+const GLOBAL_TOOLS = [...BOB_TOOLS, 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update']
+/** The complete tool table of a `minimal` Agent: the preset's own two tools and the global ones. */
+const MINIMAL_TOOLS = ['bash', ...BOB_TOOLS, 'read_image']
 /** Deterministic model responses for the shipped minimal compaction path. */
 class MinimalCompactionAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []
@@ -265,9 +271,9 @@ beforeAll(async () => {
 }, 120_000)
 
 describe('the shipped Web composition', () => {
-  it('registers the directory and conditional Team tools in the global layer', async () => {
+  it('registers the Bob and conditional Team tools in the global layer', async () => {
     // Team tools are registered once; each Agent sees them only while its Session runs in Team mode.
-    expect(await toolNames(ctx)).toEqual(['team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+    expect(await toolNames(ctx)).toEqual(GLOBAL_TOOLS)
   })
 
   it('keeps the token meter and its context-meter projections on the host plane', async () => {
@@ -374,8 +380,9 @@ describe('the shipped Web composition', () => {
       // Plan, Office, and Team tools are absent until their providers add them for this Agent;
       // the Web tools are added when its creation finds the route ready.
       expect((await toolNames(ctx, handle.agent)).filter(name => name !== 'glob' && name !== 'grep')).toEqual([
-        'apply_patch', 'ask_user_question', 'bash', 'cordis_inspect', 'create_goal', 'edit',
-        'get_goal', 'job_kill', 'job_list', 'job_output', 'list_agents', 'list_subagent_models', 'plugin_manager', 'present', 'read', 'read_image',
+        'apply_patch', 'ask_user_question', 'bash', 'cordis_inspect', 'create_goal', 'edit', 'generate_images',
+        'get_goal', 'job_kill', 'job_list', 'job_output', 'list_agents', 'list_subagent_models',
+        'memory_forget', 'memory_save', 'memory_search', 'plugin_manager', 'present', 'read', 'read_image',
         'schedule_create', 'schedule_edit', 'schedule_list', 'schedule_view',
         'send_message', 'skill',
         'subagent', 'subagent_fork', 'todo_write', 'update_goal', 'wait_agent', 'web_fetch', 'web_search',
@@ -522,7 +529,7 @@ describe('the shipped Web composition', () => {
       expect(assembly.sections).toEqual([
         { name: 'deployment:persona-prefix', order: 0, text: MINIMAL_PROMPT, complete: true },
       ])
-      expect(assembly.tools.map(tool => tool.name)).toEqual(['bash', 'read_image'])
+      expect(assembly.tools.map(tool => tool.name)).toEqual(MINIMAL_TOOLS)
       expect(assembly.tools.find(tool => tool.name === 'bash')?.description).toBe(MINIMAL_BASH_DESCRIPTION)
       expect(ctx.commands.find(handle.agent, 'goal')).toBeUndefined()
       // serviceFor reports preset-owned providers; unisolated consumers inherit the host fs.
@@ -564,7 +571,7 @@ describe('the shipped Web composition', () => {
       if (image?.type !== 'image') throw new Error('minimal image read produced no durable image')
       expect((await ctx.attachments.readImage(image.attachment)).data.byteLength).toBe(image.attachment.bytes)
       expect(JSON.stringify(adapter.requests[1]?.messages)).toContain(image.attachment.attachmentId)
-      expect(adapter.requests[0]?.tools?.map(tool => tool.name)).toEqual(['bash', 'read_image'])
+      expect(adapter.requests[0]?.tools?.map(tool => tool.name)).toEqual(MINIMAL_TOOLS)
       expect(result?.data.meta).toMatchObject({ path: await realpath(join(cwd, 'red.png')) })
     } finally {
       await handle.dispose()
@@ -599,7 +606,7 @@ describe('the shipped Web composition', () => {
       const last = adapter.requests.at(-1)
       expect(last?.messages.flatMap(message => message.content)
         .some(block => block.type === 'text' && block.text.includes('Preserve the requested project task.'))).toBe(true)
-      expect(await toolNames(ctx, handle.agent)).toEqual(['bash', 'read_image'])
+      expect(await toolNames(ctx, handle.agent)).toEqual(MINIMAL_TOOLS)
     } finally {
       await handle.dispose()
     }
@@ -643,7 +650,7 @@ describe('the shipped Web composition', () => {
       setup: agentCtx => ctx.agentPresets.mount(agentCtx, 'minimal').then(() => undefined),
     })
     try {
-      expect(await toolNames(ctx, minimal.agent)).toEqual(['bash', 'read_image'])
+      expect(await toolNames(ctx, minimal.agent)).toEqual(MINIMAL_TOOLS)
       expect((await toolNames(ctx, full.agent)).length).toBeGreaterThan(10)
       expect(ctx.agentPresets.serviceFor(minimal.agent, 'compaction'))
         .not.toBe(ctx.agentPresets.serviceFor(full.agent, 'compaction'))
@@ -652,7 +659,7 @@ describe('the shipped Web composition', () => {
 
       // Tearing the minimal session down leaves the full one whole.
       expect((await toolNames(ctx, full.agent)).length).toBeGreaterThan(10)
-      expect(await toolNames(ctx)).toEqual(['team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+      expect(await toolNames(ctx)).toEqual(GLOBAL_TOOLS)
     } finally {
       await full.dispose()
     }
@@ -867,7 +874,7 @@ describe('the shipped Web composition', () => {
       // The host (global) view carries the deployment-level providers alone:
       // local discovery moved behind the presets with `skill-filesystem`.
       expect((await ctx.skills.list({ cwd: proj })).map(skill => skill.name)).toEqual([
-        'dsh-badge', 'office', 'official-plugins', 'personalized-pages',
+        'dsh-badge', 'image-generation', 'office', 'official-plugins', 'personalized-pages', 'save-skill',
       ])
 
       // The standard agent's view merges the global layer with its preset's
@@ -901,7 +908,7 @@ describe('the shipped Web composition', () => {
       // stays the preset's choice — minimal mounts no `tool-skill`, so its
       // tool table has no loader even though the global layer is readable.
       expect((await ctx.skills.list({ scope: handle.agent })).map(skill => skill.name)).toContain('dsh-badge')
-      expect(await toolNames(ctx, handle.agent)).toEqual(['bash', 'read_image'])
+      expect(await toolNames(ctx, handle.agent)).toEqual(MINIMAL_TOOLS)
     } finally {
       await handle.dispose()
     }
@@ -1100,10 +1107,12 @@ describe('the standard preset documentation skill', () => {
         event.type === 'user/message' && event.data.source.kind === 'skill-catalog' ? [event.data] : [])
       const catalogs = standardAgent.agent.session.snapshotEvents().flatMap(event =>
         event.type === 'user/message' && event.data.source.kind === 'skill-catalog' ? [event.data] : [])
-      expect(baselineCatalogs).toHaveLength(baselineSkills.length > 0 ? 1 : 0)
+      expect(baselineCatalogs).toHaveLength(baselineSkills.some(isModelInvocable) ? 1 : 0)
       expect(catalogs).toHaveLength(1)
+      // The catalog lists what the model may load; `save-skill` is the user's command alone.
+      expect(skills.filter(skill => !isModelInvocable(skill)).map(skill => skill.name)).toEqual(['save-skill'])
       expect(catalogs[0]?.source).toMatchObject({
-        entries: skills.map(skill => ({ name: skill.name, description: skill.description })),
+        entries: skills.filter(isModelInvocable).map(skill => ({ name: skill.name, description: skill.description })),
       })
       const requests = adapter.requests.filter(request => request.purpose === undefined)
       expect(requests).toHaveLength(2)
@@ -1477,7 +1486,7 @@ describe('the default preset as a user setting', () => {
       })
       try {
         // An omitted preset id resolves the stored default instead of the composed default.
-        expect(await toolNames(ctx, handle.agent)).toEqual(['bash', 'read_image'])
+        expect(await toolNames(ctx, handle.agent)).toEqual(MINIMAL_TOOLS)
       } finally {
         await handle.dispose()
       }
@@ -1523,7 +1532,7 @@ describe('a profile patch stored before Developer tools owned preset selection',
       setup: agentCtx => legacy.agentPresets.mount(agentCtx).then(() => undefined),
     })
     try {
-      expect(await toolNames(legacy, handle.agent)).toEqual(['bash', 'read_image'])
+      expect(await toolNames(legacy, handle.agent)).toEqual(MINIMAL_TOOLS)
     } finally {
       await handle.dispose()
     }

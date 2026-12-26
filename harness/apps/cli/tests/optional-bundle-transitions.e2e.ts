@@ -33,6 +33,10 @@ const bundles = {
   badge: '@deepseek-ai/dsh-experimental-badge-skill-bundle',
   titles: '@deepseek-ai/dsh-experimental-session-titles-bundle',
 } as const
+/** Tools `bob-image` and `bob-memory` register in the global layer; the `minimal` preset adds a shell and `read_image`. */
+const BOB_TOOLS = ['generate_images', 'memory_forget', 'memory_save', 'memory_search']
+const GLOBAL_TOOLS = [...BOB_TOOLS, 'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update']
+const MINIMAL_TOOLS = [...BOB_TOOLS, process.platform === 'win32' ? 'pwsh' : 'bash', 'read_image'].sort()
 type Response = StreamChunk[] | ((request: GenerateOptions) => StreamChunk[])
 
 /** The model scripts drive the shipped tools. */
@@ -86,6 +90,8 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
     await writeFile(join(directory, 'cordis.patch.yml'), JSON.stringify([
       { id: 'agent-default-model', config: { provider: 'bundle-test', model: 'scripted' } },
       { id: 'auxiliary-model-session-title', config: { model: 'primary' } },
+      // Native computer use is on by default on macOS and Windows; off, the tool catalogs are equal everywhere.
+      { id: 'ui-cua', config: { enabled: false } },
     ]))
     const profile = app.loadProfileDirectory('bundle-test', directory, installAnchor)
     const profileContext: ProfileContext = {
@@ -205,8 +211,8 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
   it('keeps the default host and minimal tool catalogs while every optional bundle is off', async () => {
     const minimal = await agent('minimal')
     const standard = await agent()
-    expect(await names()).toEqual(['team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
-    expect(await names(minimal.agent)).toEqual([process.platform === 'win32' ? 'pwsh' : 'bash', 'read_image'])
+    expect(await names()).toEqual(GLOBAL_TOOLS)
+    expect(await names(minimal.agent)).toEqual(MINIMAL_TOOLS)
     for (const name of ['str_replace_editor', 'session_search', 'terminal_open', 'user_terminal_list']) expect(await names(standard.agent)).not.toContain(name)
     expect((await ctx.skills.list({ cwd: workspace, scope: standard.agent })).some(skill => skill.name === 'dsh-badge')).toBe(false)
   })
@@ -280,7 +286,7 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
     expect(toolResult(owner.agent, 'badge-on')).toContain('dsh-badge.png')
     const minimal = await agent('minimal')
     expect((await ctx.skills.list({ cwd: workspace, scope: minimal.agent })).map(skill => skill.name)).toContain('dsh-badge')
-    expect(await names(minimal.agent)).toEqual([process.platform === 'win32' ? 'pwsh' : 'bash', 'read_image'])
+    expect(await names(minimal.agent)).toEqual(MINIMAL_TOOLS)
     await select(bundles.badge, false)
     expect((await load('badge-after')).isError).toBe(true)
   })
