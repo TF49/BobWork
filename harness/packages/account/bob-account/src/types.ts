@@ -46,6 +46,14 @@ export interface BobLoginOptions {
   readonly resetPasswordUrl: string
 }
 
+/** The account name the sign-in page starts with. A password is never kept. */
+export interface BobRememberedLogin {
+  /** Account name to fill in, as it was typed; null when none is kept. */
+  readonly username: string | null
+  /** Whether the sign-in page offers to keep the name of the next sign-in; false after the person declined. */
+  readonly remember: boolean
+}
+
 /** One slider puzzle. Images are data URLs; coordinates are in the background image's own pixels. */
 export interface BobCaptchaChallenge {
   readonly status: 'ready'

@@ -5,7 +5,7 @@
  * and fails with a structured error at execution time. An Agent sees `web_search` or `web_fetch`
  * only while `ctx.web.searchReady()` or `ctx.web.fetchReady()` reports that the selected provider
  * can authenticate for the Agent's chat route; the plugin checks again when the route, a
- * credential, or the registered Web providers change.
+ * credential, the registered Web providers, or the web service's settings change.
  * @module @deepseek-ai/dsh-tool-web
  */
 
@@ -39,7 +39,7 @@ export const DEFAULT_FETCH_MAX_OUTPUT_CHARS = 200_000
 
 /** Plugin config: which web tools to register, search bounds, per-tool budgets, and the fetch output cap. */
 export interface Config {
-  /** Register `web_search`. Defaults to true. */
+  /** Register `web_search`. Defaults to true. The web service's `searchEnabled` setting withholds a registered tool. */
   search?: boolean
   /** Register `web_fetch`. Defaults to true. */
   fetch?: boolean

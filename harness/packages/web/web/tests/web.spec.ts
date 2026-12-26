@@ -448,4 +448,33 @@ describe('live provider selection', () => {
       await expect(ctx.web.fetch({ url: 'https://example.com' })).resolves.toMatchObject({ body: { content: 'second' } })
     } finally { await ctx.fiber.dispose() }
   })
+
+  it('turns search off and on again without remounting, announces each change, and leaves fetch alone', async () => {
+    const { liveConfig } = await import('../../../settings/settings/tests/live-config.ts')
+    const ctx = new Context()
+    try {
+      const live = await liveConfig(ctx, WebRuntime)
+      const searched: string[] = []
+      ctx.web.registerSearchProvider(makeSearchProvider('exa', available, (request) => {
+        searched.push(request.query)
+        return Promise.resolve(searchResult('exa'))
+      }))
+      ctx.web.registerFetchProvider(makeFetchProvider('http', available, fetchResult('http')))
+      const announced: Promise<boolean>[] = []
+      ctx.on('web/providers-changed', () => { announced.push(ctx.web.searchReady()) })
+      await expect(ctx.web.searchReady()).resolves.toBe(true)
+
+      await live.update({ searchEnabled: false })
+      await expect(ctx.web.search({ query: 'off' })).rejects.toMatchObject({ code: 'WEB_SEARCH_DISABLED' })
+      await expect(ctx.web.fetchReady()).resolves.toBe(true)
+      await expect(ctx.web.fetch({ url: 'https://example.com' })).resolves.toMatchObject({ body: { content: 'http' } })
+
+      await live.update({ searchEnabled: true })
+      await expect(ctx.web.search({ query: 'on' })).resolves.toMatchObject({ content: 'exa' })
+      expect(searched).toEqual(['on'])
+      // A listener reads the committed value.
+      await expect(Promise.all(announced)).resolves.toEqual([false, true])
+      expect(live.transitions).toEqual([])
+    } finally { await ctx.fiber.dispose() }
+  })
 })

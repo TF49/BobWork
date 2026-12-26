@@ -41,7 +41,8 @@ export interface LocalSearchSettings {
 
 /** What the provider needs from its plugin. */
 export interface LocalSearchProviderOptions {
-  readonly settings: LocalSearchSettings
+  /** The current settings; each search reads them once, when it starts. */
+  readonly settings: () => LocalSearchSettings
   /** The application's browser at the time of a search, when it provides one. */
   readonly browser: () => WebSearchBrowser | undefined
   /** The loader used without a browser. */
@@ -114,7 +115,7 @@ export class LocalSearchProvider implements WebSearchProvider {
    *   `WEB_PROVIDER_ERROR` when no engine answered otherwise, and `WEB_ABORTED` after `signal` aborts.
    */
   async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult> {
-    const { settings } = this.options
+    const settings = this.options.settings()
     const browser = this.options.browser()
     const mode = browser === undefined ? 'http' : 'browser'
     const loader: SearchPageLoader = browser ?? this.options.http
@@ -134,7 +135,7 @@ export class LocalSearchProvider implements WebSearchProvider {
       const url = engine.pageUrl(request.query)
       let page: SearchPage
       try {
-        await this.pace(key, signal)
+        await this.pace(key, settings.engineIntervalMs, signal)
         page = await loader.load({ url, readySelector: engine.readySelector, timeoutMs: settings.pageTimeoutMs }, signal)
       } catch (error) {
         if (signal?.aborted === true) throw new WebError('web search aborted', 'WEB_ABORTED', { cause: error })
@@ -162,13 +163,14 @@ export class LocalSearchProvider implements WebSearchProvider {
    * Wait for the engine's next free start, reserving the one after it, so concurrent searches load its pages at least
    * `engineIntervalMs` apart.
    * @param key - loader mode and engine.
+   * @param intervalMs - least time between two starts, in milliseconds.
    * @param signal - aborts the wait.
    */
-  private async pace(key: string, signal: AbortSignal | undefined): Promise<void> {
+  private async pace(key: string, intervalMs: number, signal: AbortSignal | undefined): Promise<void> {
     signal?.throwIfAborted()
     const now = Date.now()
     const start = Math.max(now, this.nextStarts.get(key) ?? now)
-    this.nextStarts.set(key, start + this.options.settings.engineIntervalMs)
+    this.nextStarts.set(key, start + intervalMs)
     if (start > now) await delay(start - now, undefined, { signal })
   }
 

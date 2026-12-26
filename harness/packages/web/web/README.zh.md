@@ -46,6 +46,7 @@ kind: "package-reference"
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
+| `searchEnabled` | `true` | 是否执行搜索；为 `false` 时每次搜索都以 `WEB_SEARCH_DISABLED` 失败，`searchReady()` 回答 false |
 | `searchProvider` | （未设置） | 固定的搜索提供方 id；未设置时优先使用[请求的模型路由](#provider-selection)对应的可用 DeepSeek 提供方，否则仅在恰好一个可用时自动选择 |
 | `fetchProvider` | （未设置） | 固定的抓取提供方 id；未设置时仅在恰好一个可用时自动选择 |
 
@@ -72,6 +73,7 @@ const page = await ctx.web.fetch({ url: 'https://example.com' })
 
 | 情况 | 结果 |
 |---|---|
+| `searchEnabled` 为 `false` 时的搜索 | `WEB_SEARCH_DISABLED`，不再选择提供方 |
 | 已配置 id 已注册且可用 | 运行该提供方 |
 | 已配置 id 未注册 | `WEB_PROVIDER_CONFIGURED_MISSING` |
 | 已配置 id 已注册但不可用 | `WEB_PROVIDER_CONFIGURED_UNAVAILABLE` |
@@ -87,7 +89,7 @@ const page = await ctx.web.fetch({ url: 'https://example.com' })
 <a id="listing-providers"></a>
 ### 列出提供方
 
-`listProviders()` 以 `{ id, title?, description? }` 条目返回所有已注册的搜索与抓取提供方，每个列表按注册顺序排列；不可用的提供方同样列出，因为选择器展示的是可以固定的提供方。`title` 是提供方可选的显示名，缺省时选择器显示 `id`。`description` 是可选的 `LocalizedText`（来自 `dsh-package-manifest`），可以是纯字符串，也可以是以小写语言 id 为键、必须含 `en` 的翻译表，说明该提供方适合什么、有什么代价或做不到什么；选择器在选中该提供方时把它显示在下方，缺省时不显示。每次注册与每次注销都会在注册表变更后发出无载荷的 `web/providers-changed` 事件，观察者失败不能否决该变更。客户端通过 `web` Remote 命名空间调用同一方法，即 `ctx.remote.web.listProviders()`；它返回 Remote 结果，只有 `ok` 为 true 时 `value` 才带有列表。客户端在转发的 `web/providers-changed` 事件上刷新；[网页搜索与获取设置页](../../client/ui-settings-web-search/README.zh.md)以此填充搜索与获取下拉框。插件（包括在创造模式中编写的插件）注册带 `title` 的提供方后，即以该名称出现在对应下拉框中，选中时显示其 `description`，选中它会把 `searchProvider` 或 `fetchProvider` 固定为它的 `id`。
+`listProviders()` 以 `{ id, title?, description? }` 条目返回所有已注册的搜索与抓取提供方，每个列表按注册顺序排列；不可用的提供方同样列出，因为选择器展示的是可以固定的提供方。`title` 是提供方可选的显示名，缺省时选择器显示 `id`。`description` 是可选的 `LocalizedText`（来自 `dsh-package-manifest`），可以是纯字符串，也可以是以小写语言 id 为键、必须含 `en` 的翻译表，说明该提供方适合什么、有什么代价或做不到什么；选择器在选中该提供方时把它显示在下方，缺省时不显示。每次注册、每次注销以及本包配置的每次保存，都会在变更生效后发出无载荷的 `web/providers-changed` 事件，观察者失败不能否决该变更。客户端通过 `web` Remote 命名空间调用同一方法，即 `ctx.remote.web.listProviders()`；它返回 Remote 结果，只有 `ok` 为 true 时 `value` 才带有列表。客户端在转发的 `web/providers-changed` 事件上刷新；[网页搜索与获取设置页](../../client/ui-settings-web-search/README.zh.md)以此填充搜索与获取下拉框。插件（包括在创造模式中编写的插件）注册带 `title` 的提供方后，即以该名称出现在对应下拉框中，选中时显示其 `description`，选中它会把 `searchProvider` 或 `fetchProvider` 固定为它的 `id`。
 
 ```text
 // Remote: web/listProviders; Host event: web/providers-changed
@@ -114,10 +116,10 @@ ctx.remote.$on('web/providers-changed', () => { /* re-read the lists */ })
 <a id="search-readiness"></a>
 ### 搜索与抓取就绪
 
-`searchReady(llmProvider?)` 与 `fetchReady(llmProvider?)` 询问 `search()` 或 `fetch()` 会选中的提供方（搜索为携带该 `llmProvider` 的请求所选中的提供方）：为该对话路由上的模型请求发起的操作是否有可发送的凭据；[`dsh-tool-web`](../tool-web/README.zh.md#search-readiness) 据此决定是否针对每个 Agent 的当前路由向其提供 `web_search` 与 `web_fetch`。提供方通过可选的 `ready(llmProvider)` 回答，它是只检查配置的判断，禁止发起网络调用；未实现它的提供方视为就绪。选择失败时就绪方法回答 true，因为对应操作会把该失败报告为结构化 `WebError`。就绪判断从不改变选中哪个提供方。
+`searchReady(llmProvider?)` 与 `fetchReady(llmProvider?)` 询问 `search()` 或 `fetch()` 会选中的提供方（搜索为携带该 `llmProvider` 的请求所选中的提供方）：为该对话路由上的模型请求发起的操作是否有可发送的凭据；[`dsh-tool-web`](../tool-web/README.zh.md#search-readiness) 据此决定是否针对每个 Agent 的当前路由向其提供 `web_search` 与 `web_fetch`。提供方通过可选的 `ready(llmProvider)` 回答，它是只检查配置的判断，禁止发起网络调用；未实现它的提供方视为就绪。选择失败时就绪方法回答 true，因为对应操作会把该失败报告为结构化 `WebError`。`searchEnabled` 为 `false` 时，`searchReady()` 对任何路由都回答 false。就绪判断从不改变选中哪个提供方。
 
 ```text
-// false only when the selected provider cannot authenticate this route's operations:
+// false only while search is off or when the selected provider cannot authenticate this route's operations:
 const searchOffered = await ctx.web.searchReady('deepseek-official')
 const fetchOffered = await ctx.web.fetchReady('deepseek-official')
 ```
@@ -166,15 +168,13 @@ const fetchOffered = await ctx.web.fetchReady('deepseek-official')
 <a id="further-exploration"></a>
 ## 进一步探索
 
-当包级约定不够用时阅读以下页面。它们从共享词汇逐步进入已交付后端、面向模型的工具与设计依据。
+当包级约定不够用时阅读以下页面。它们从共享词汇逐步进入已交付后端、面向模型的工具与配置目录。
 
 - [web 子系统](../../../docs/subsystems/web.zh.md)——穷尽式的搜索／抓取请求与结果、提供方可用性与错误码。
 - [web 包映射](../README.zh.md)——五包家族与各角色。
 - [dsh-tool-web](../tool-web/README.zh.md)——构建于本服务之上的面向模型 `web_search` 与 `web_fetch` 工具。
 - [dsh-web-fetch-http](../web-fetch-http/README.zh.md)——已交付的匿名 HTTP(S) 抓取后端。
 - [生成配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-web)——每个受支持配置字段及其源声明。
-- [web 能力 seam 决策](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.zh.md)——搜索与抓取为何共用一项提供方选择服务。
-- [搜索就绪决策](../../../.agents/notes/implemented/architecture/2026-09-27-web-search-offered-by-provider-readiness.zh.md)——seam 为何为 `dsh-tool-web` 按路由回答搜索与抓取就绪。
 
 -----
 
@@ -194,8 +194,8 @@ const fetchOffered = await ctx.web.fetchReady('deepseek-official')
 
 这些限制说明本服务单独使用时在哪些方面不完整。它们是当前包约束。
 
-- **没有可用性观测**：`listProviders()` 与 `web/providers-changed` 只报告哪些提供方已注册，不报告它们是否可用；没有能力状态查询，`searchReady()` 与 `fetchReady()` 只报告选中提供方的凭据就绪状态，选择失败时回答 true。可用性只能通过执行搜索或抓取并按抛出的 code 路由来观测，无提供方失败是通用的 `WEB_PROVIDER_UNAVAILABLE`，不枚举逐提供方原因（见 [Agent Note](../../../.agents/notes/archived/simplification/2026-07-04-drop-unconsumed-web-observation-surface.md)）。
-- **搜索请求只携带 `query`、`maxResults` 与 `llmProvider`**：提供方无关的控制项（新近程度、域名过滤条件、区域提示、搜索深度）暂缓至后端都能诚实支持时（见 [seam Agent Note](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.zh.md)）。
+- **没有可用性观测**：`listProviders()` 与 `web/providers-changed` 只报告哪些提供方已注册，不报告它们是否可用；没有能力状态查询，`searchReady()` 与 `fetchReady()` 只报告选中提供方的凭据就绪状态，选择失败时回答 true。可用性只能通过执行搜索或抓取并按抛出的 code 路由来观测，无提供方失败是通用的 `WEB_PROVIDER_UNAVAILABLE`，不枚举逐提供方原因。
+- **搜索请求只携带 `query`、`maxResults` 与 `llmProvider`**：提供方无关的控制项（新近程度、域名过滤条件、区域提示、搜索深度）暂缓至后端都能诚实支持时。
 - **`WebFetchBody` 没有 `pdf` 分支**：可提取文本的 PDF 支持属于明确的延期工作；封闭联合会使新增该分支成为跨 web 包、由编译强制执行的变更。
 - **按路由的搜索优先规则是固定的**：两条 DeepSeek 模型路由与两个 DeepSeek 搜索提供方 id 是本包中的常量，因此部署只能通过配置 `searchProvider` 改变结果；提供方无关的规则延期至出现第二组路由与提供方时。
 - **提供方支持的页面提取不属于 `fetch()` 范围**：Firecrawl/Tavily 风格的 `web_extract` 能力延期，而不会扩展抓取操作。
@@ -206,10 +206,10 @@ const fetchOffered = await ctx.web.fetchReady('deepseek-official')
 <details>
 <summary>维护者的工作上下文——点击展开</summary>
 
-本开发备注是维护者的工作上下文：开放问题与尚未决定的探索方向。它明确不具权威性——已交付的行为、限制与既定理由以上文和相关 Agent Note 为准。
+本开发备注是维护者的工作上下文：开放问题与尚未决定的探索方向。它明确不具权威性——已交付的行为、限制与既定理由以上文为准。
 
 #### 未来：观测提供方状态
 
-注册情况可通过 `listProviders()` 与 `web/providers-changed` 观测，但没有能力状态查询；消费方只能通过执行调用并按抛出的 code 路由来观测可用性。如果消费方需要逐提供方原因，恢复一个小的观测接口是可行的，但已归档的简化笔记记录了为何放弃此前的那个接口。
+注册情况可通过 `listProviders()` 与 `web/providers-changed` 观测，但没有能力状态查询；消费方只能通过执行调用并按抛出的 code 路由来观测可用性。如果消费方需要逐提供方原因，恢复一个小的观测接口是可行的。
 
 </details>

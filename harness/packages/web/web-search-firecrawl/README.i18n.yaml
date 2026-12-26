@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/web/web-search-firecrawl/README.md
+/:
+  en: 798c700d052471ec
+  zh: 96cc2ca75a93ff0b
+/deepseek-ai-dsh-web-search-firecrawl:
+  en: 0ef071e988ccb22b
+  zh: cbc76b1371559318
+/deepseek-ai-dsh-web-search-firecrawl/summary:
+  en: 2966a11b315f9f50
+  zh: de27fd402d46658e
+/deepseek-ai-dsh-web-search-firecrawl/table-of-contents:
+  en: d152484eb41ac6b4
+  zh: 09388d293f9be9cb
+/deepseek-ai-dsh-web-search-firecrawl/use-this-package:
+  en: 6956dd81521e650e
+  zh: d84cbc2b37687574
+/deepseek-ai-dsh-web-search-firecrawl/use-this-package/minimal-configuration:
+  en: 9143476c7b0e89b5
+  zh: 1b59f105f88a6d96
+/deepseek-ai-dsh-web-search-firecrawl/use-this-package/what-a-search-returns:
+  en: 675d5daddc5faec3
+  zh: 7ec0b30d17f0e880
+/deepseek-ai-dsh-web-search-firecrawl/use-this-package/failures:
+  en: 4fddf6ef462b8d09
+  zh: e1e2b1d8213d0fae
+/deepseek-ai-dsh-web-search-firecrawl/understand-the-implementation:
+  en: 42b15ac6321706aa
+  zh: 4ed0861911abaf5d
+/deepseek-ai-dsh-web-search-firecrawl/understand-the-implementation/design-philosophy:
+  en: 6fe04583de3856ca
+  zh: 3e1b5904ca538836
+/deepseek-ai-dsh-web-search-firecrawl/understand-the-implementation/source-map:
+  en: 7d035f2b7c4fb874
+  zh: e49b1fe8651e21e0
+/deepseek-ai-dsh-web-search-firecrawl/further-exploration:
+  en: ffa7f0df1a1acce7
+  zh: 538a8b7ca671a45a
+/deepseek-ai-dsh-web-search-firecrawl/model-experience:
+  en: ce158dc00e4c3e9b
+  zh: e2e95e22179b898c
+/deepseek-ai-dsh-web-search-firecrawl/model-experience/kv-cache-effect:
+  en: 63420b67c7f30dab
+  zh: c43c54fbf688feb6
+/deepseek-ai-dsh-web-search-firecrawl/known-limitations-and-deferred-work:
+  en: 2aea0ed823884b56
+  zh: 34f52ce8d34982d5
+/deepseek-ai-dsh-web-search-firecrawl/known-limitations-and-deferred-work/dev-note:
+  en: cdd7518631e5f59a
+  zh: ba8de4d0578389b2

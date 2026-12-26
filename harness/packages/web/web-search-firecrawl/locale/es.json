@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Búsqueda web con Firecrawl",
+    "description": "Busca en la web mediante la API de búsqueda de Firecrawl con tu clave de API de Firecrawl. Cada búsqueda consume créditos de Firecrawl y el texto de búsqueda se envía a Firecrawl."
+  }
+}

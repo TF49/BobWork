@@ -144,11 +144,15 @@ export interface CredentialSealing {
   readonly key: Uint8Array
 }
 
-/** First bytes of a credentials document sealed with a {@link CredentialSealing} key. */
-export const SEALED_CREDENTIALS_PREFIX = 'dsh-sealed-credentials:v1:'
+/**
+ * First bytes of a credentials document sealed with a {@link CredentialSealing} key, before the format version the
+ * credentials store writes.
+ */
+export const SEALED_CREDENTIALS_PREFIX = 'dsh-sealed-credentials:'
 
 /**
- * Tell whether a stored credentials document is sealed, so a launcher that lost its key can set the document aside.
+ * Tell whether a stored credentials document is sealed, in any format version, so a launcher that lost its key can set
+ * the document aside.
  * @param raw - the document as stored.
  * @returns whether the document starts with {@link SEALED_CREDENTIALS_PREFIX}.
  */

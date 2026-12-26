@@ -64,17 +64,19 @@ The welcome window drives these operations in order:
 1. `getLoginOptions()` reads `GET /api/status` and reports whether password sign-in is enabled and which human check the site requires: `none`, `slide`, or `unsupported` (a check this client cannot show, such as Turnstile).
 2. `createCaptcha()` reads `GET /api/captcha/generate?action=login`. The puzzle images cross the Remote namespace as `data:` URLs. When the answer carries `pow_salt` and `pow_bits`, the service starts computing the proof of work (`src/pow.ts`) while the person drags: the smallest counter whose SHA-256 of `<puzzle id>:<salt>:<counter>` begins with that many zero bits.
 3. `verifyCaptcha(answer)` posts the tile position, the recorded movement, how the slider was moved, and the proof of work (`pow_nonce`) to `POST /api/captcha/verify`. A slider moved with the keyboard needs a proof 4 bits harder. The site accepts one answer per puzzle, and its proof cookie is valid for 90 seconds. The puzzle, its proof cookie, and the sign-in request share one cookie jar, because the site ties them together by cookie.
-4. `signInWithPassword(username, password)` posts `POST /api/user/login`. When the site reports `password_login_encryption_enabled`, the password is encrypted with the key from `GET /api/user/login/encryption-key` (RSA-OAEP, SHA-256); otherwise it is sent as the site's own page sends it, over HTTPS.
+4. `signInWithPassword(username, password, remember)` posts `POST /api/user/login`. When the site reports `password_login_encryption_enabled`, the password is encrypted with the key from `GET /api/user/login/encryption-key` (RSA-OAEP, SHA-256), and a key that is not RSA of at least 2048 bits fails with `protocol` before the password is sent; otherwise it is sent as the site's own page sends it, over HTTPS.
 5. `submitTwoFactor(code)` posts `POST /api/user/login/2fa` when the answer to step 4 asks for a second step.
 
 Each operation returns either its result or a `BobFailure` whose `code` is one of `network`, `rate-limited`, `rejected`, `protocol`, `storage`, `busy`, `expired`, and `unsupported`. `rejected` carries the site's own message. `abandonSignIn()` discards the puzzle proof and a pending second step.
+
+A completed sign-in with `remember` keeps the account name as typed in the `bob-account/login-name` credential record, together with the site origin; without `remember` it removes a kept name. The record outlasts sign-out and session expiry, so the welcome window fills in the name and the person types only the password. `getRememberedLogin()` returns `{ username, remember }`: the name kept for this site or null, and whether to offer keeping the next one, which is false after the person declined. `forgetLogin()` removes the name at once. A session stored before names were kept leaves its account name at the next start. The password is never stored.
 
 If the answer to a sign-in request is lost after the site has already issued the session cookie, the service refreshes once to recover the session instead of asking for the password again.
 
 <a id="session"></a>
 ## Session
 
-The session is stored in the `bob-account/session` credential record: the access token, its expiry, the session ID, and the site's cookies. The access token is refreshed through `POST /api/user/auth/refresh` 60 seconds before it expires, and on start. Refreshes are single-flight; the refresh cookie rotates on every use, so a refresh whose answer was lost is retried for 20 seconds before the session counts as expired. HTTP 401 from the refresh endpoint signs the account out locally and emits `deepseek-account/session-expired`, which returns the desktop app to the welcome window. Agents on a Bob route are not cancelled: each next model step waits in `agent/pre-step`. When the same user signs in again the held steps continue; another user's sign-in, a sign-out, or stopping the service refuses them, and a turn cancelled while held ends at once.
+The session is stored in the `bob-account/session` credential record: the access token, its expiry, the session ID, and the site's cookies. The access token is refreshed through `POST /api/user/auth/refresh` 60 seconds before it expires, and on start. Refreshes are single-flight. The refresh cookie rotates on every use, and the site answers a replay of the cookie it retired within 30 seconds with the same refresh, so a refresh that got no answer or an HTTP 5xx answer is sent once more at once. Only the site's refusal ends the session: HTTP 401 from the refresh endpoint signs the account out locally and emits `deepseek-account/session-expired`, which returns the desktop app to the welcome window. A refresh that still has no answer keeps the session and the stored cookie, and the next session check or request that needs the access token refreshes again. Agents on a Bob route are not cancelled: each next model step waits in `agent/pre-step`. When the same user signs in again the held steps continue; another user's sign-in, a sign-out, or stopping the service refuses them, and a turn cancelled while held ends at once.
 
 `getState()` links usage to `/usage-logs` and top-up to `/wallet` with `openInBrowser` set: the site's web pages renew a session of their own, which would retire the session this service holds, so Desktop opens them in the system browser.
 
@@ -129,7 +131,20 @@ A chosen key is always read by its ID, is never created, renamed, or given a gro
 <a id="local-log"></a>
 ## Local log
 
-The service writes sign-in, session, key, and model-access steps to the Host log through `ctx.logger('bob-account')`; [`local-log`](../../host/local-log/README.md) stores it in `$DSH_HOME/state/local-log/host.log`. Site requests are logged at debug level as method, path, HTTP status, and duration. Passwords, cookies, tokens, key values, and puzzle images are never logged.
+The service writes sign-in, session, key, and model-access steps to the Host log through `ctx.logger('bob-account')`; [`local-log`](../../host/local-log/README.md) stores them in the detailed log, `$DSH_HOME/state/local-log/detail-<date>.log`. Site requests are logged at debug level as method, path, HTTP status, and duration. Passwords, cookies, tokens, key values, and puzzle images are never logged; an account appears as its user ID.
+
+These key events also go to `key-<date>.log` in the same directory:
+
+| Line starts with | Meaning |
+|---|---|
+| `start: signed in as`, `start: not signed in` | Whether the application started with a stored session, and when that session ends. |
+| `signed in` | A sign-in finished. |
+| `sign-in failed at the password`, `sign-in failed at the second step` | A sign-in failed, with the failure code and the site's message. |
+| `signed out: user #… signed out in the application` | The person signed out, with the site's HTTP status or that it was not reached. |
+| `signed out: the session of user #… ended without a sign-out` | The account was signed out without being asked: the site refused to renew the session, with its HTTP status, code, and message; the session reached its end; or the site renewed it for another account. The line also tells since when earlier renewals had failed. |
+| `signed out: the credential store no longer has the session`, `signed out: the stored session could not be read` | The stored session disappeared or was unusable. |
+| `signed out: the session of user #… is replaced`, `signed out: the stored session … belongs to another site` | Another sign-in or another site origin replaced the session. |
+| `session not renewed`, `session renewed` | A renewal failed and the account stays signed in; the first renewal that succeeds afterwards. Further failures in a row go to the detailed log only. |
 
 <a id="testing-against-a-local-site"></a>
 ## Testing against a local site
@@ -177,7 +192,8 @@ No model request prefix changes.
 - Site requests send no `Accept-Language`, so a `rejected` message arrives in the site's default language.
 - `getBalance()` reports the account quota from `GET /api/user/self`; [`bob-usage`](../bob-usage/README.md) reads the request log and daily usage.
 - `getNotifications()` always returns null; Bob API publishes no account notifications.
-- The package has no unit tests of the service itself; `tests/models.spec.ts` covers route selection, `tests/pow.spec.ts` the proof of work, and `tests/expiry-hold.spec.ts` the steps held while the session is expired, `tests/pricing.spec.ts` the price of each model, `tests/nodes.spec.ts` the nodes the site lists, and `tests/http.spec.ts` how site answers, NDJSON lines, `Retry-After`, and bodies capped at a byte limit are read; `tests/bob-skills.e2e.ts` of `bob-skills` exercises the skill requests against the mock site. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site, and the prices through the desktop app against the production site.
+- When the site renewed the session but its answer was lost, and the immediate repeat got no answer either, the stored cookie is one the site retired; the next refresh after the site's 30-second replay window is refused and signs the account out. Only a longer replay window on the site removes this case.
+- Of the service itself, only session refresh and the kept account name have unit tests: `tests/session-renewal.spec.ts` runs it against a loopback site with the site's cookie rotation, replay window, and revocation. `tests/remembered-login.spec.ts` covers the kept account name and the password encryption key, `tests/models.spec.ts` covers route selection, `tests/pow.spec.ts` the proof of work, and `tests/expiry-hold.spec.ts` the steps held while the session is expired, `tests/pricing.spec.ts` the price of each model, `tests/nodes.spec.ts` the nodes the site lists, and `tests/http.spec.ts` how site answers, NDJSON lines, `Retry-After`, and bodies capped at a byte limit are read; `tests/bob-skills.e2e.ts` of `bob-skills` exercises the skill requests against the mock site. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site, and the prices through the desktop app against the production site.
 - `listKeys()` stops after 1000 keys and reports `truncated`.
 
 <a id="dev-note"></a>

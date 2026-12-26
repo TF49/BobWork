@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import SessionStore, { type Session, type SessionId } from '@deepseek-ai/dsh-session'
+import type { Session, SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as WorkspaceChanges from '../src/index.ts'
@@ -26,6 +28,7 @@ async function boot(config: Partial<WorkspaceChanges.Config> = {}, trash?: (path
   const ctx = new Context()
   cleanups.push(() => ctx.fiber.dispose())
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(LocalFileSystem)
   if (trash !== undefined) ctx.provide('fsTrash', { trash })
@@ -70,7 +73,7 @@ describe('restoring a repository', () => {
     const cwd = await repository()
     const trashed: string[] = []
     const { ctx } = await boot({}, async (path) => { trashed.push(path); await rm(path) })
-    const session = ctx.sessions.create(brandString<SessionId>('restore'), { meta: { cwd } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('restore'), meta: { cwd } })
     const first = await shellTurn(ctx, session, 1, async () => {
       await writeFile(join(cwd, 'a.txt'), 'a2\n')
       await rm(join(cwd, 'b.txt'))
@@ -102,7 +105,7 @@ describe('restoring a repository', () => {
   it('refuses while a file changed after the turns, until forced, and refuses while a turn runs', async () => {
     const cwd = await repository()
     const { ctx } = await boot()
-    const session = ctx.sessions.create(brandString<SessionId>('conflict'), { meta: { cwd } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('conflict'), meta: { cwd } })
     const seq = await shellTurn(ctx, session, 1, async () => {
       await writeFile(join(cwd, 'a.txt'), 'a2\n')
       await writeFile(join(cwd, 'b.txt'), 'b2\n')
@@ -145,7 +148,7 @@ describe('restoring failures', () => {
     const cwd = await repository()
     const storeRoot = await scratchDir('dsh-workspace-store-', cleanups)
     const { ctx } = await boot({ storeRoot })
-    const session = ctx.sessions.create(brandString<SessionId>('failures'), { meta: { cwd } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('failures'), meta: { cwd } })
     const seq = await shellTurn(ctx, session, 1, async () => {
       await mkdir(join(cwd, 'sub'))
       await writeFile(join(cwd, 'sub', 'c.txt'), 'c\n')
@@ -171,7 +174,7 @@ describe('restoring file-tool captures', () => {
     await writeFile(join(cwd, 'kept.txt'), 'before\n')
     await writeFile(join(cwd, 'huge.txt'), 'a'.repeat(20))
     const { ctx } = await boot({ maxFileBytes: 16, maxFiles: 3 })
-    const session = ctx.sessions.create(brandString<SessionId>('captures'), { meta: { cwd } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('captures'), meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
     await mutate(ctx, session, 1, 'write', { file_path: 'kept.txt', content: 'after\n' }, 'kept.txt', () => writeFile(join(cwd, 'kept.txt'), 'after\n'))
@@ -208,7 +211,7 @@ describe('restoring captures outside the working directory', () => {
     await writeFile(join(outside, 'far.txt'), 'far\n')
     await writeFile(join(cwd, 'gone.txt'), 'gone\n')
     const { ctx } = await boot()
-    const session = ctx.sessions.create(brandString<SessionId>('outside'), { meta: { cwd } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('outside'), meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
     const far = join(outside, 'far.txt')
@@ -233,7 +236,7 @@ describe('persisted records', () => {
     const cwd = await repository()
     const storeRoot = await scratchDir('dsh-workspace-store-', cleanups)
     const first = await boot({ storeRoot })
-    const session = first.ctx.sessions.create(brandString<SessionId>('persisted'), { meta: { cwd } })
+    const session = await createLiveSession(first.ctx, { id: brandString<SessionId>('persisted'), meta: { cwd } })
     const seq = await shellTurn(first.ctx, session, 1, () => writeFile(join(cwd, 'a.txt'), 'a2\n'))
     const directory = sessionStoreDir(storeRoot, session.id)
     expect((await readdir(directory)).sort()).toEqual(['objects', RECORDS_FILE])
@@ -250,7 +253,7 @@ describe('persisted records', () => {
     expect(await second.ctx.workspaceChanges.diff(session.id, seq + 1000, 0, signal)).toBeUndefined()
     expect(await second.ctx.workspaceChanges.restore(session.id, seq + 1000, { force: false }, signal)).toBeUndefined()
     // The reopened Session's next turn is recorded beside the earlier one.
-    const reopened = second.ctx.sessions.create(brandString<SessionId>('persisted'), { meta: { cwd } })
+    const reopened = await createLiveSession(second.ctx, { id: brandString<SessionId>('persisted'), meta: { cwd } })
     for (let step = 0; step < seq; step++) reopened.append('step/start', { turn: 1, step: step + 1 })
     const later = await shellTurn(second.ctx, reopened, 2, () => writeFile(join(cwd, 'b.txt'), 'b2\n'))
     expect(await second.ctx.workspaceChanges.summary(session.id, seq)).toMatchObject({ turn: 1 })
@@ -279,7 +282,7 @@ describe('persisted records', () => {
     expect(await ctx.workspaceChanges.summary(brandString<SessionId>('damaged'), 1)).toBeUndefined()
     await expect(ctx.workspaceChanges.summary(brandString<SessionId>('unreadable'), 1)).rejects.toThrow()
     const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => undefined)
-    const session = ctx.sessions.create(brandString<SessionId>('unreadable'), { meta: { cwd } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('unreadable'), meta: { cwd } })
     const seq = await shellTurn(ctx, session, 1, () => writeFile(join(cwd, 'a.txt'), 'a2\n'))
     expect(warn.mock.calls.map(call => String(call[0])).filter(message => message.startsWith('workspace-changes:'))).toEqual([
       expect.stringContaining('earlier records of unreadable are unreadable'),
@@ -291,7 +294,7 @@ describe('persisted records', () => {
     const cwd = await repository()
     const storeRoot = await scratchDir('dsh-workspace-store-', cleanups)
     const { ctx } = await boot({ storeRoot, maxStoreBytes: 1, pruneIntervalMs: 20 })
-    const session = ctx.sessions.create(brandString<SessionId>('live'), { meta: { cwd } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('live'), meta: { cwd } })
     await shellTurn(ctx, session, 1, () => writeFile(join(cwd, 'a.txt'), 'a2\n'))
     const stale = join(storeRoot, 'stale')
     await mkdir(stale)

@@ -8,10 +8,11 @@
     "name": "Hangzhou DeepSeek Artificial Intelligence Co., Ltd."
   },
   "type": "module",
+  "desktopName": "bob-work.desktop",
   "main": "lib/main.js",
   "scripts": {
     "test:installer": "node scripts/test-windows-installer.mjs",
-    "build": "tsc -b && pnpm run bundle",
+    "build": "tsc-compat -b && pnpm run bundle",
     "bundle": "tsdown --config-loader native",
     "build:native": "tsx native/shared-texture/scripts/build.ts",
     "dev": "tsx scripts/dev.ts",
@@ -37,15 +38,22 @@
     "package:mac:x64": "tsx scripts/package-target.ts mac-x64",
     "package:mac:x64:unsigned": "tsx scripts/package-target.ts mac-x64 --unsigned",
     "package:mac:x64:dir": "tsx scripts/package-target.ts mac-x64 --dir",
+    "package:linux:x64:local": "tsx scripts/package-target.ts linux-x64 --unsigned",
+    "package:linux:x64": "tsx scripts/package-target.ts linux-x64",
     "package:win:x64": "tsx scripts/package-target.ts win-x64",
     "package:win:x64:unsigned": "tsx scripts/package-target.ts win-x64 --unsigned",
     "package:win:x64:dir": "tsx scripts/package-target.ts win-x64 --dir",
+    "package:win:arm64": "tsx scripts/package-target.ts win-arm64",
+    "package:win:arm64:unsigned": "tsx scripts/package-target.ts win-arm64 --unsigned",
+    "package:win:arm64:dir": "tsx scripts/package-target.ts win-arm64 --dir",
     "upload:mac:arm64": "tsx scripts/upload-target.ts mac-arm64",
     "upload:mac:x64": "tsx scripts/upload-target.ts mac-x64",
     "upload:win:x64": "tsx scripts/upload-target.ts win-x64",
+    "upload:win:arm64": "tsx scripts/upload-target.ts win-arm64",
     "upload:latest:mac:arm64": "tsx scripts/upload-target.ts mac-arm64 --latest",
     "upload:latest:mac:x64": "tsx scripts/upload-target.ts mac-x64 --latest",
     "upload:latest:win:x64": "tsx scripts/upload-target.ts win-x64 --latest",
+    "upload:latest:win:arm64": "tsx scripts/upload-target.ts win-arm64 --latest",
     "purge:latest": "tsx scripts/upload-target.ts --latest --purge-only"
   },
   "dependencies": {
@@ -95,6 +103,7 @@
     "vite": "^6.4.3",
     "@deepseek-ai/dsh-client-ui-theme": "workspace:*",
     "@deepseek-ai/dsh-client-shortcuts": "workspace:*",
+    "@deepseek-ai/dsh-subprocess": "workspace:*",
     "@deepseek-ai/dsh-atomic-write": "workspace:*",
     "@deepseek-ai/dsh-client-product-analytics": "workspace:*",
     "@deepseek-ai/dsh-plugin-manager": "workspace:*",
@@ -105,6 +114,7 @@
     "@deepseek-ai/dsh-desktop-publisher": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
     "@deepseek-ai/dsh-web-search-local": "workspace:*",
-    "@deepseek-ai/dsh-site-browser": "workspace:*"
+    "@deepseek-ai/dsh-site-browser": "workspace:*",
+    "@deepseek-ai/dsh-credentials-local": "workspace:*"
   }
 }

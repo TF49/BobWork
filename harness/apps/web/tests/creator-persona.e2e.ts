@@ -36,7 +36,9 @@ it('sends the Creator customization intent without taking actions for an ordinar
       if (system === undefined) throw new Error('Creator request has no system prompt')
       // Each section is its own text block; adapters join them with blank lines.
       const prompt = system.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n\n')
-      expect(prompt).toMatch(/^You are Bob AI, the AI assistant in Bob Work, powered by the .+ model\. .+ You help the user customize Bob Work itself\.$/mu)
+      const persona = prompt.split('\n').find(line => line.startsWith('You are Bob Work,'))
+      expect(persona).toMatch(/^You are Bob Work, the user's AI assistant, powered by the .+ model\. /u)
+      expect(persona?.endsWith(` ${CUSTOMIZATION_INTENT}`)).toBe(true)
       expect(prompt.split(CUSTOMIZATION_INTENT)).toHaveLength(2)
       const sharedPrompt = prompt.replace(` ${CUSTOMIZATION_INTENT}`, '')
       console.info('Creator persona context increment', {

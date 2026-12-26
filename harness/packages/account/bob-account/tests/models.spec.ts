@@ -1,6 +1,7 @@
 /** Listed models are sorted onto the route whose protocol serves them. */
 import { describe, expect, it } from 'vitest'
-import { BOB_ROUTES, catalogOf, EMPTY_CATALOG, preferredModel, routeOf, routeProfile } from '../src/models.ts'
+import { BOB_ROUTES, catalogOf, EMPTY_CATALOG, preferredModel, routeOf, routeOutage, routeProfile } from '../src/models.ts'
+import type { BobCatalog } from '../src/models.ts'
 
 const all = ['openai', 'openai-response', 'anthropic']
 
@@ -131,8 +132,8 @@ describe('route profile', () => {
   })
 
   it('keeps the installed catalog window when the site reports none', () => {
-    const [withSite] = routeProfile('claude', ['claude-sonnet-4-5'], { ...options, limits: new Map([['claude-sonnet-4-5', {}]]) }).models!
-    const [withoutSite] = routeProfile('claude', ['claude-sonnet-4-5'], options).models!
+    const [withSite] = routeProfile('claude', ['claude-sonnet-4-6'], { ...options, limits: new Map([['claude-sonnet-4-6', {}]]) }).models!
+    const [withoutSite] = routeProfile('claude', ['claude-sonnet-4-6'], options).models!
     expect(withSite!.contextWindow).toBeGreaterThan(0)
     expect(withSite).toEqual(withoutSite)
   })
@@ -141,5 +142,34 @@ describe('route profile', () => {
     const profile = routeProfile('chat', ['brand-new-model'], options)
     expect(profile.models).toEqual([{ id: 'brand-new-model' }])
     expect(profile).toMatchObject({ defaultContextWindow: 128_000, defaultMaxTokens: 16_384, defaultInput: ['text', 'image'] })
+  })
+})
+
+describe('route outage of a step whose Bob provider has no model', () => {
+  const live: BobCatalog = { claude: ['claude-sonnet-4-5'], gpt: [], chat: ['deepseek-chat'] }
+
+  it('ignores a provider that is not a Bob route', () => {
+    expect(routeOutage('openai', EMPTY_CATALOG, { status: 'needs-attention' })).toBeUndefined()
+  })
+
+  it('passes a Bob route that still offers the model', () => {
+    expect(routeOutage('bob', live, { status: 'ready' })).toBeUndefined()
+    expect(routeOutage(BOB_ROUTES.claude.provider, live, { status: 'ready' })).toBeUndefined()
+  })
+
+  it('passes while model access is still being prepared', () => {
+    expect(routeOutage('bob', EMPTY_CATALOG, { status: 'preparing' })).toBeUndefined()
+  })
+
+  it('asks for sign-in when the account is signed out', () => {
+    expect(routeOutage('bob', EMPTY_CATALOG, { status: 'signed-out' }))
+      .toEqual({ code: 'ACCOUNT_SIGN_IN_REQUIRED', message: 'Sign in to Bob API to run this model.' })
+  })
+
+  it('reports an unusable key, with the site message when there is one', () => {
+    expect(routeOutage('bob', EMPTY_CATALOG, { status: 'needs-attention' }))
+      .toEqual({ code: 'AUTH', message: 'The selected Bob API key cannot be used; choose another key in settings.' })
+    expect(routeOutage('bob', EMPTY_CATALOG, { status: 'needs-attention', message: 'quota exhausted' }))
+      .toEqual({ code: 'AUTH', message: 'The selected Bob API key cannot be used; choose another key in settings. (quota exhausted)' })
   })
 })

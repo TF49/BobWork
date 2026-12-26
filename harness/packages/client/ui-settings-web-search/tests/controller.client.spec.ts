@@ -3,7 +3,8 @@ import type { SettingsPathOpView } from '@deepseek-ai/dsh-api-remotes/client'
 import { RemoteError, stubConfigForm, type StubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import {
   WebSearchCardController,
-  type WebApiSettings, type WebLegacySettings, type WebLocalSearchSettings, type WebProviderSelection, type WebToolSettings,
+  type WebApiSettings, type WebFirecrawlSettings, type WebLegacySettings, type WebLocalSearchSettings, type WebProviderSelection,
+  type WebServiceSettings,
 } from '../src/client/web-search-card-controller.ts'
 
 /** Make the stub behave like a Host that accepts every write. */
@@ -69,30 +70,30 @@ const LEGACY_SELECTION = { searchProvider: 'deepseek-official', fetchProvider: '
  * @returns the scopes, the controller, its face, and a state reader.
  */
 function bench(options: { accept?: boolean; configured?: boolean | Record<string, boolean>; ctx?: never } = {}) {
-  const web = stubConfigForm<WebProviderSelection>()
+  const web = stubConfigForm<WebServiceSettings>()
   const api = stubConfigForm<WebApiSettings>()
   const legacy = stubConfigForm<WebLegacySettings>()
-  const tools = stubConfigForm<WebToolSettings>()
   const local = stubConfigForm<WebLocalSearchSettings>()
+  const firecrawl = stubConfigForm<WebFirecrawlSettings>()
   if (options.accept === true) {
     acceptWrites(web)
     acceptWrites(api)
     acceptWrites(legacy)
-    acceptWrites(tools)
     acceptWrites(local)
+    acceptWrites(firecrawl)
   }
   const remote = remoteApi(options.configured ?? true)
   const controller = new WebSearchCardController({
-    web: web.scope, api: api.scope, legacy: legacy.scope, tools: tools.scope, local: local.scope,
+    web: web.scope, api: api.scope, legacy: legacy.scope, local: local.scope, firecrawl: firecrawl.scope,
   }, options.ctx ?? remote.ctx)
   const face = controller.inject()
   return {
-    web, api, legacy, tools, local, credentials: remote, controller, face, state: () => face.hooks.webSearchCard.getSnapshot(),
+    web, api, legacy, local, firecrawl, credentials: remote, controller, face, state: () => face.hooks.webSearchCard.getSnapshot(),
   }
 }
 
 /** Selection layers a scenario overrides. */
-type SelectionLayers = { value?: WebProviderSelection; base?: WebProviderSelection; user?: WebProviderSelection }
+type SelectionLayers = { value?: WebServiceSettings; base?: WebServiceSettings; user?: WebServiceSettings }
 
 /** The API section the shipped composition resolves: the schema defaults. */
 const API_DEFAULTS: WebApiSettings = { count: 10 }
@@ -417,7 +418,7 @@ describe('WebSearchCardController legacy key', () => {
     const remote = remoteApi({ SERVED_KEY: true })
     const controller = new WebSearchCardController({
       web: web.scope, api: api.scope, legacy: legacy.scope,
-      tools: stubConfigForm<WebToolSettings>().scope, local: stubConfigForm<WebLocalSearchSettings>().scope,
+      local: stubConfigForm<WebLocalSearchSettings>().scope, firecrawl: stubConfigForm<WebFirecrawlSettings>().scope,
     }, remote.ctx)
     try {
       expect(remote.describe).toHaveBeenCalledExactlyOnceWith(['SERVED_KEY'])
@@ -498,6 +499,72 @@ describe('WebSearchCardController legacy key drafts', () => {
       first.resolve({ ok: true, value: undefined })
       b.controller.dispose()
     }
+  })
+})
+
+/** Firecrawl search with local HTTP fetch, the selection that shows the Firecrawl key control. */
+const FIRECRAWL_SELECTION = { searchProvider: 'firecrawl', fetchProvider: 'http' }
+
+/** Mount a Host that serves and registers Firecrawl search, with `selection` stored. */
+async function firecrawlBench(selection: WebProviderSelection, section: WebFirecrawlSettings = { apiKeyEnv: 'FIRECRAWL_API_KEY' }) {
+  const b = bench({ accept: true })
+  b.credentials.listProviders.mockResolvedValue({
+    ok: true, value: { ...SHIPPED_PROVIDERS, search: [...SHIPPED_PROVIDERS.search, { id: 'firecrawl', title: 'Firecrawl' }] },
+  })
+  b.controller.refreshProviders()
+  serve(b, { value: selection })
+  b.firecrawl.publish({ status: 'ready', writable: true, value: section, base: section, user: {} })
+  await vi.waitFor(() => { expect(b.state().search.options).toHaveLength(3) })
+  return b
+}
+
+describe('WebSearchCardController Firecrawl key', () => {
+  it('writes the key under the Firecrawl reference together with the selection', async () => {
+    const b = await firecrawlBench(SHIPPED_SELECTION)
+    try {
+      expect(b.state().firecrawlKey).toBeUndefined()
+      b.face.selectProvider('searchProvider', 'firecrawl')
+      expect(b.state()).toMatchObject({ search: { kind: 'firecrawl' }, legacyKey: undefined, firecrawlKey: { ref: 'FIRECRAWL_API_KEY' } })
+      await vi.waitFor(() => { expect(b.credentials.describe).toHaveBeenLastCalledWith(['FIRECRAWL_API_KEY']) })
+      b.face.edit('firecrawlApiKey', ' fc-secret ')
+      b.face.save()
+      await vi.waitFor(() => { expect(b.credentials.set.mock.calls).toEqual([['FIRECRAWL_API_KEY', 'fc-secret']]) })
+      expect(b.web.mutate).toHaveBeenCalledWith([{ op: 'set', path: ['searchProvider'], value: 'firecrawl' }], undefined)
+      expect(b.firecrawl.mutate).not.toHaveBeenCalled()
+      await vi.waitFor(() => { expect(b.state()).toMatchObject({ dirty: false, firecrawlKey: { text: '', configured: true } }) })
+    } finally { b.controller.dispose() }
+  })
+
+  it('never carries a key draft from one provider to the other', async () => {
+    const b = await firecrawlBench(FIRECRAWL_SELECTION)
+    try {
+      b.face.edit('legacyApiKey', 'ds-secret')
+      expect(b.state().dirty).toBe(false)
+      b.face.edit('firecrawlApiKey', 'fc-secret')
+      expect(b.state().firecrawlKey?.text).toBe('fc-secret')
+      b.face.selectProvider('searchProvider', 'deepseek-official')
+      expect(b.state()).toMatchObject({ firecrawlKey: undefined, legacyKey: { text: '', ref: LEGACY_KEY } })
+      b.face.save()
+      await vi.waitFor(() => { expect(b.state()).toMatchObject({ dirty: false, saving: false }) })
+      expect(b.credentials.set).not.toHaveBeenCalled()
+    } finally { b.controller.dispose() }
+  })
+
+  it('addresses the reference the Firecrawl section names, and the default when it names none', async () => {
+    const b = await firecrawlBench(FIRECRAWL_SELECTION, { apiKeyEnv: 'TEAM_FIRECRAWL_KEY' })
+    try {
+      expect(b.state().firecrawlKey?.ref).toBe('TEAM_FIRECRAWL_KEY')
+      b.firecrawl.publish({ value: {} })
+      expect(b.state().firecrawlKey?.ref).toBe('FIRECRAWL_API_KEY')
+    } finally { b.controller.dispose() }
+  })
+
+  it('shows no key control while the Host does not serve the Firecrawl section', async () => {
+    const b = bench()
+    try {
+      serve(b, { value: FIRECRAWL_SELECTION })
+      expect(b.state()).toMatchObject({ search: { kind: 'none' }, firecrawlKey: undefined })
+    } finally { b.controller.dispose() }
   })
 })
 
@@ -801,7 +868,9 @@ describe('WebSearchCardController providers', () => {
       await vi.waitFor(() => { expect(b.state().providersFailed).toBe(true) })
       expect(b.state().search.options.map(option => option.id)).toEqual(['deepseek-search-api', 'deepseek-official', 'exa'])
       b.face.retryProviders()
+      expect(b.state().providersRetrying).toBe(true)
       await vi.waitFor(() => { expect(b.state().providersFailed).toBe(false) })
+      expect(b.state().providersRetrying).toBe(false)
       expect(b.credentials.listProviders).toHaveBeenCalledTimes(4)
     } finally { b.controller.dispose() }
   })
@@ -1078,23 +1147,23 @@ const LOCAL_SELECTION = { searchProvider: 'local', fetchProvider: 'http' }
 /** Providers with local search registered after the official ones. */
 const WITH_LOCAL = { search: [...SHIPPED_PROVIDERS.search, { id: 'local' }], fetch: SHIPPED_PROVIDERS.fetch }
 
-/** Mount a Host that accepts writes, with local search selected and both new namespaces served. */
-async function localBench(tools: WebToolSettings = {}, engines: WebLocalSearchSettings = { browserEngines: ['baidu', 'bing', 'sogou'] }) {
+/** Mount a Host that accepts writes, with local search selected and served, and web search composed on or off. */
+async function localBench(searchEnabled = true, engines: WebLocalSearchSettings = { browserEngines: ['baidu', 'bing', 'sogou'] }) {
   const b = bench({ accept: true })
   b.credentials.listProviders.mockResolvedValue({ ok: true, value: WITH_LOCAL })
-  serve(b, { value: LOCAL_SELECTION, base: LOCAL_SELECTION })
-  b.tools.publish({ status: 'ready', writable: true, value: { search: true, ...tools }, base: tools, user: {} })
+  const composed = { ...LOCAL_SELECTION, searchEnabled }
+  serve(b, { value: composed, base: composed })
   b.local.publish({ status: 'ready', writable: true, value: engines, base: {}, user: {} })
   await vi.waitFor(() => { expect(b.state().search.kind).toBe('local') })
   return b
 }
 
 describe('WebSearchCardController web search switch and local engines', () => {
-  it('shows neither control while their namespaces are not served', async () => {
+  it('shows the switch, and no engines while the Host does not serve local search', async () => {
     const b = bench()
     try {
       serve(b, { value: LOCAL_SELECTION, base: LOCAL_SELECTION })
-      expect(b.state().searchSwitch).toBeUndefined()
+      expect(b.state().searchSwitch).toEqual({ enabled: true, overridden: false })
       expect(b.state().engines).toBeUndefined()
       // The Host does not register local search, so the menu marks it missing and its engines stay hidden.
       await vi.waitFor(() => { expect(b.state().search.options.at(-1)).toEqual({ id: 'local', missing: true }) })
@@ -1111,26 +1180,26 @@ describe('WebSearchCardController web search switch and local engines', () => {
       expect(b.state().searchSwitch).toEqual({ enabled: false, overridden: true })
       expect(b.state().dirty).toBe(true)
       b.face.save()
-      await vi.waitFor(() => { expect(b.tools.mutate).toHaveBeenCalledOnce() })
-      expect(b.tools.mutate.mock.calls[0]?.[0]).toEqual([{ op: 'set', path: ['search'], value: false }])
+      await vi.waitFor(() => { expect(b.web.mutate).toHaveBeenCalledOnce() })
+      expect(b.web.mutate.mock.calls[0]?.[0]).toEqual([{ op: 'set', path: ['searchEnabled'], value: false }])
       await vi.waitFor(() => { expect(b.state().saving).toBe(false) })
       b.face.setSearchEnabled(true)
       expect(b.state().searchSwitch).toEqual({ enabled: true, overridden: false })
       b.face.save()
-      await vi.waitFor(() => { expect(b.tools.mutate).toHaveBeenCalledTimes(2) })
-      expect(b.tools.mutate.mock.calls[1]?.[0]).toEqual([{ op: 'unset', path: ['search'] }])
+      await vi.waitFor(() => { expect(b.web.mutate).toHaveBeenCalledTimes(2) })
+      expect(b.web.mutate.mock.calls[1]?.[0]).toEqual([{ op: 'unset', path: ['searchEnabled'] }])
     } finally { b.controller.dispose() }
   })
 
   it('keeps a composed off state when the switch turns on', async () => {
-    const b = await localBench({ search: false })
+    const b = await localBench(false)
     try {
-      expect(b.state().searchSwitch?.enabled).toBe(false)
+      expect(b.state().searchSwitch).toEqual({ enabled: false, overridden: false })
       b.face.setSearchEnabled(true)
       expect(b.state().searchSwitch).toEqual({ enabled: true, overridden: true })
       b.face.save()
-      await vi.waitFor(() => { expect(b.tools.mutate).toHaveBeenCalledOnce() })
-      expect(b.tools.mutate.mock.calls[0]?.[0]).toEqual([{ op: 'set', path: ['search'], value: true }])
+      await vi.waitFor(() => { expect(b.web.mutate).toHaveBeenCalledOnce() })
+      expect(b.web.mutate.mock.calls[0]?.[0]).toEqual([{ op: 'set', path: ['searchEnabled'], value: true }])
     } finally { b.controller.dispose() }
   })
 
@@ -1150,7 +1219,7 @@ describe('WebSearchCardController web search switch and local engines', () => {
   })
 
   it('blocks saving an empty engine list and resets the list to the composed one', async () => {
-    const b = await localBench({}, { browserEngines: ['bing'] })
+    const b = await localBench(true, { browserEngines: ['bing'] })
     try {
       b.face.toggleEngine('bing', false)
       expect(b.state().engines).toEqual({ selected: [], overridden: false, invalid: true })
@@ -1168,13 +1237,13 @@ describe('WebSearchCardController web search switch and local engines', () => {
   })
 
   it('reads an engine list that carries unknown or repeated entries as the engines it offers', async () => {
-    const b = await localBench({}, { browserEngines: ['bing', 'yandex', 'bing', 'sogou'] })
+    const b = await localBench(true, { browserEngines: ['bing', 'yandex', 'bing', 'sogou'] })
     try {
       expect(b.state().engines?.selected).toEqual(['bing', 'sogou'])
     } finally { b.controller.dispose() }
   })
 
-  it('saves the engines and the switch before the provider selection and drops them on discard', async () => {
+  it('saves the engines before the switch and the provider selection, and drops the drafts on discard', async () => {
     const b = await localBench()
     try {
       b.face.toggleEngine('sogou', false)
@@ -1182,8 +1251,11 @@ describe('WebSearchCardController web search switch and local engines', () => {
       b.face.selectProvider('searchProvider', 'deepseek-search-api')
       b.face.save()
       await vi.waitFor(() => { expect(b.web.mutate).toHaveBeenCalledOnce() })
-      const order = [b.local.mutate, b.tools.mutate, b.web.mutate].map(mock => mock.mock.invocationCallOrder[0])
-      expect(order).toEqual([...order].sort((left, right) => (left ?? 0) - (right ?? 0)))
+      expect(b.web.mutate.mock.calls[0]?.[0]).toEqual([
+        { op: 'set', path: ['searchEnabled'], value: false },
+        { op: 'set', path: ['searchProvider'], value: 'deepseek-search-api' },
+      ])
+      expect(b.local.mutate.mock.invocationCallOrder[0]).toBeLessThan(b.web.mutate.mock.invocationCallOrder[0]!)
       await vi.waitFor(() => { expect(b.state().saving).toBe(false) })
       b.face.selectProvider('searchProvider', 'local')
       b.face.setSearchEnabled(true)

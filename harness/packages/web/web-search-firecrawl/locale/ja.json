@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Firecrawl Web 検索",
+    "description": "Firecrawl API キーを使い、Firecrawl の検索 API で Web を検索します。検索のたびに Firecrawl のクレジットを消費し、検索内容は Firecrawl に送られます。"
+  }
+}

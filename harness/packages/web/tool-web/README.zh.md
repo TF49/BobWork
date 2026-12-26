@@ -75,12 +75,12 @@ web_fetch({ url: 'https://example.com' })
 
 ### 稳定注册
 
-工具注册遵循产品启用状态，而非后端可用性：即使选中的提供方缺失、错误配置、存在歧义或暂时不可用，工具仍保持可见。执行随后以结构化 `WebError` 失败——例如 `WEB_PROVIDER_UNAVAILABLE` 或 `WEB_PROVIDER_AMBIGUOUS`——它变成模型可读、钩子或 UI 可路由的错误工具结果。要移除 web 工具，请在此处通过配置将其禁用。选中的提供方对某个模型请求尚未[就绪](#search-readiness)时，该请求仍不会获得 `web_search`。
+工具注册遵循产品启用状态，而非后端可用性：即使选中的提供方缺失、错误配置、存在歧义或暂时不可用，工具仍保持可见。执行随后以结构化 `WebError` 失败——例如 `WEB_PROVIDER_UNAVAILABLE` 或 `WEB_PROVIDER_AMBIGUOUS`——它变成模型可读、钩子或 UI 可路由的错误工具结果。要移除 web 工具，请在此处通过配置将其禁用；Web 服务的 [`searchEnabled`](../web/README.zh.md) 设置无需改动这里的配置，即可不再向任何 Agent 提供 `web_search`。选中的提供方对某个模型请求尚未[就绪](#search-readiness)时，该请求仍不会获得 `web_search`。
 
 <a id="search-readiness"></a>
 ### 搜索与抓取就绪
 
-本包就 Agent 下一个步骤的对话路由（`agent.model.current()`）询问 `ctx.web.searchReady()` 与 `ctx.web.fetchReady()`，只在它们回答 true 时才向该 Agent 提供 `web_search` 与 `web_fetch`；每个步骤恰好声明、描述并派发它开始时所提供的工具。服务只询问 `search()` 或 `fetch()` 会选中的那个提供方；未实现就绪判断的提供方视为就绪，选择失败同样回答 true，因此上文稳定注册所述的错误仍会到达模型。操作没有凭据时，[`dsh-web-search-deepseek`](../web-search-deepseek/README.zh.md#authentication) 与 [`dsh-web-deepseek-api`](../web-deepseek-api/README.zh.md#authentication) 报告未就绪。随附的 HTTP 抓取提供方不需要凭据，因此选中它时始终提供 `web_fetch`。检查在以下时机运行：Agent 创建或恢复时，该过程会等待检查完成；其会话记录模型选择、另一路由上的请求或预设变化时；已存储的凭据或账号登录状态变化时；已注册的 Web 提供方变化时。插件加载时也会检查已存在的 Agent。在检查运行期间开始的步骤使用先前的回答。检查抛出错误时，插件会对该 Agent 隐藏该工具，并为每个提供方记录一条警告（指明该 Session，并提示检查该提供方的 Web 凭据与设置），直到针对该提供方的某次检查成功为止。不含某个工具的步骤，PTC 程序也绑定不到它，对它的调用以 `UNKNOWN_TOOL` 失败。在原生根注册表下，`ctx.tools.get('web_search', agent)` 在该 Agent 最新一次检查结算后反映其结果，较晚结算的较旧检查会被丢弃；在首次检查之前，它为 undefined。这些工具不带作用域的视图列出这两个工具，因此限制与 `toolOrder` 可以指名它们。不带 Agent 的调用没有模型路由，会在发出任何提供方请求之前以 `TOOL_CONTEXT_UNAVAILABLE` 失败。
+本包就 Agent 下一个步骤的对话路由（`agent.model.current()`）询问 `ctx.web.searchReady()` 与 `ctx.web.fetchReady()`，只在它们回答 true 时才向该 Agent 提供 `web_search` 与 `web_fetch`；每个步骤恰好声明、描述并派发它开始时所提供的工具。服务只询问 `search()` 或 `fetch()` 会选中的那个提供方；未实现就绪判断的提供方视为就绪，选择失败同样回答 true，因此上文稳定注册所述的错误仍会到达模型。操作没有凭据时，[`dsh-web-search-deepseek`](../web-search-deepseek/README.zh.md#authentication) 与 [`dsh-web-deepseek-api`](../web-deepseek-api/README.zh.md#authentication) 报告未就绪。随附的 HTTP 抓取提供方不需要凭据，因此选中它时始终提供 `web_fetch`。检查在以下时机运行：Agent 创建或恢复时，该过程会等待检查完成；其会话记录模型选择、另一路由上的请求或预设变化时；已存储的凭据或账号登录状态变化时；已注册的 Web 提供方或 Web 服务的设置变化时。插件加载时也会检查已存在的 Agent。在检查运行期间开始的步骤使用先前的回答。检查抛出错误时，插件会对该 Agent 隐藏该工具，并为每个提供方记录一条警告（指明该 Session，并提示检查该提供方的 Web 凭据与设置），直到针对该提供方的某次检查成功为止。不含某个工具的步骤，PTC 程序也绑定不到它，对它的调用以 `UNKNOWN_TOOL` 失败。在原生根注册表下，`ctx.tools.get('web_search', agent)` 在该 Agent 最新一次检查结算后反映其结果，较晚结算的较旧检查会被丢弃；在首次检查之前，它为 undefined。这些工具不带作用域的视图列出这两个工具，因此限制与 `toolOrder` 可以指名它们。不带 Agent 的调用没有模型路由，会在发出任何提供方请求之前以 `TOOL_CONTEXT_UNAVAILABLE` 失败。
 
 ### 失败与恢复
 
@@ -135,7 +135,7 @@ schema 校验会在执行前拒绝缺失或非数组的 `queries` 字段、非�
 <a id="further-exploration"></a>
 ## 进一步探索
 
-当包级约定不够用时阅读以下页面。它们从共享词汇逐步进入服务、生成目录与设计依据。
+当包级约定不够用时阅读以下页面。它们从共享词汇逐步进入服务与生成目录。
 
 - [web 子系统](../../../docs/subsystems/web.zh.md)——穷尽式的搜索／抓取请求与结果、提供方可用性与错误码。
 - [web 包映射](../README.zh.md)——web 包家族与各角色。
@@ -143,8 +143,6 @@ schema 校验会在执行前拒绝缺失或非数组的 `queries` 字段、非�
 - [生成工具目录](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-web)——精确的 `web_search` 与 `web_fetch` schema。
 - [dsh-tool-call-timeout-policy](../../guard/timeout-policy/README.zh.md)——强制执行每个工具超时预算的部署策略。
 - [生成配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-tool-web)——每个受支持配置字段及其源声明。
-- [web 能力 seam 决策](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.zh.md)——搜索与抓取为何共用一项提供方选择服务。
-- [搜索就绪决策](../../../.agents/notes/implemented/architecture/2026-09-27-web-search-offered-by-provider-readiness.zh.md)——就绪判断为何拆分到提供方、`ctx.web` 与本包。
 
 -----
 
@@ -276,8 +274,8 @@ schema 校验会在执行前拒绝缺失或非数组的 `queries` 字段以及�
 
 - **没有覆盖整个批次的原生搜索计数器**：`searchMaxQueries` 限制 `ctx.web.search` 调用数，但提供方可以在每次调用内执行多次原生搜索；例如，配置了 `maxUses` 的以模型为后端的提供方最多可以执行 `searchMaxQueries × maxUses` 次原生搜索，`searchMaxResults` 只限制返回给调用方的组合来源。部署通过这些独立的消费方与提供方设置控制成本，因为服务不知道提供方内部的搜索计量单位。
 - **一个查询失败会使整次调用失败**——一次调用中的查询并发执行，首个提供方失败会中止其余查询并丢弃已成功的结果。因此提供方限流会使调用失败；[`dsh-web-deepseek-api`](../web-deepseek-api/README.zh.md#known-limitations-and-deferred-work) 在单个进程内把自己的 Search 请求限制在账号的 5 QPS 以内。
-- **HTML→markdown 转换会省略无法安全表示的输入**——[turndown](https://github.com/mixmark-io/turndown) 会通过真实 DOM 转换至多 `fetchMaxOutputChars` 个源字符。512 层嵌套守卫与转换异常会产生固定省略标记，而不是返回原始 HTML；表格 `colspan` 仍不受支持，因为 GFM 无法表示跨列单元格（[已归档的依赖决策](../../../.agents/notes/archived/simplification/2026-07-26-turndown-for-tool-web-html-markdown.md)）。
-- **面向模型的接口有意保持精简，后续扩展暂缓**：`max_results` 保持为配置上限（不是模型参数），`web_fetch` 只接受 `url`（没有 `format`／`prompt`／LLM（大语言模型）摘要模式）；两项都列为 [seam Agent Note](../../../.agents/notes/implemented/architecture/2026-06-24-web-capability-seam.zh.md) 中的后续步骤。
+- **HTML→markdown 转换会省略无法安全表示的输入**——[turndown](https://github.com/mixmark-io/turndown) 会通过真实 DOM 转换至多 `fetchMaxOutputChars` 个源字符。512 层嵌套守卫与转换异常会产生固定省略标记，而不是返回原始 HTML；表格 `colspan` 仍不受支持，因为 GFM 无法表示跨列单元格。
+- **面向模型的接口有意保持精简，后续扩展暂缓**：`max_results` 保持为配置上限（不是模型参数），`web_fetch` 只接受 `url`（没有 `format`／`prompt`／LLM（大语言模型）摘要模式）。
 - **就绪状态在状态变化时更新，而不是每个步骤都更新**：插件在该 Agent 的路由、某个已存储的凭据、账号登录状态或已注册的 Web 提供方变化时再次检查。在检查运行期间开始的步骤使用先前的回答，因此模型切换后的第一个步骤可能声明一个调用会以 `WEB_PROVIDER_CREDENTIAL_MISSING` 失败的工具，或省略一个本可正常使用的工具。就绪判断读取的部分设置没有对应的变化事件，编辑这些设置（Web 提供方的字面 `apiKey` 或其 `apiKeyEnv` 名称、`searchProvider` 或 `fetchProvider` 选择，或某条模型路由的设置）会在该 Agent 的下一次检查时生效。跟随默认模型的空白 Web 会话会在另一个会话保存新的默认模型时切换路由，且没有对应事件：其第一个步骤使用针对旧路由检查得到的回答，该步骤的 `request/header` 会启动一次检查；如果新路由未就绪，该工具会在模型回答期间被撤下，因此已声明的 `web_search` 调用以 `UNKNOWN_TOOL` 失败；若该调用在检查结算之前开始，则以 `WEB_PROVIDER_CREDENTIAL_MISSING` 失败。
 - **抓取不请求审批**——随产品交付的 `cordis`、`code` 与 `standard` preset 在所有 sandbox 和审批模式下公开 `web_fetch`。HTTP 提供方不限制目标地址，因此模型可以访问 loopback 与内网主机，并向任何可访问的 URL 发送数据。需要逐次确认的部署必须添加 `tools/pre-execute` 策略或禁用抓取。
 
@@ -287,10 +285,10 @@ schema 校验会在执行前拒绝缺失或非数组的 `queries` 字段以及�
 <details>
 <summary>维护者的工作上下文——点击展开</summary>
 
-本开发备注是维护者的工作上下文：开放问题与尚未决定的探索方向。它明确不具权威性——已交付的行为、限制与既定理由以上文和相关 Agent Note 为准。
+本开发备注是维护者的工作上下文：开放问题与尚未决定的探索方向。它明确不具权威性——已交付的行为、限制与既定理由以上文为准。
 
 #### 未来：面向模型的结果数量参数
 
-把 `max_results` 作为模型参数而非配置上限公开仍被推迟；seam Agent Note 将其列为后续步骤。面向模型的上限会把成本控制移入提示词，因此该决定需要先有部署经验。
+把 `max_results` 作为模型参数而非配置上限公开仍被推迟。面向模型的上限会把成本控制移入提示词，因此该决定需要先有部署经验。
 
 </details>

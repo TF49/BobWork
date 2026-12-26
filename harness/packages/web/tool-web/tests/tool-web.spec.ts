@@ -1,3 +1,4 @@
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { ToolExecutionPipeline, ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
@@ -110,6 +111,7 @@ async function mountTools(opts: {
   route?: string
 } = {}): Promise<{ ctx: Context; agent: Agent; fiber: Awaited<ReturnType<Context['plugin']>>; call: (name: string, args: unknown) => Promise<ToolExecutionResult> }> {
   const ctx = new Context()
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
@@ -991,6 +993,7 @@ describe('searchMaxResults is plugin config', () => {
     ['fractional', 1.5],
   ])('rejects a %s searchMaxResults at load', async (_label, value) => {
     const ctx = new Context()
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
@@ -1033,6 +1036,7 @@ describe('searchSummaryMaxChars is plugin config', () => {
 
   it.each([['zero', 0], ['fractional', 2.5]])('rejects a %s searchSummaryMaxChars at load', async (_label, value) => {
     const ctx = new Context()
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
@@ -1096,6 +1100,7 @@ describe('searchMaxQueries is plugin config', () => {
 
   it.each([0, -1, 1.5])('rejects an invalid searchMaxQueries value %s at load', async (value) => {
     const ctx = new Context()
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
@@ -1112,6 +1117,7 @@ describe('tool-call timeout budget is plugin config', () => {
     const { fiber, ctx } = await mountTools()
     expect(ctx.tools.get('web_fetch')?.timeoutMs).toBe(30_000)
     expect(ctx.tools.get('web_search')?.timeoutMs).toBe(30_000)
+    expect(['web_fetch', 'web_search'].map(name => ctx.tools.get(name)?.host)).toEqual(['independent', 'independent'])
     await fiber.dispose()
   })
 
@@ -1127,6 +1133,7 @@ describe('tool-call timeout budget is plugin config', () => {
     ['searchTimeoutMs', { searchTimeoutMs: -5 }],
   ])('rejects a non-positive-integer %s at load', async (key, config) => {
     const ctx = new Context()
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
@@ -1162,6 +1169,7 @@ describe('fetchMaxOutputChars is plugin config', () => {
 
   it.each([0, -1, 1.5])('rejects an invalid fetchMaxOutputChars value %s at load', async (value) => {
     const ctx = new Context()
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
@@ -1382,6 +1390,29 @@ describe('web tools offered by route readiness', () => {
     expect((await step()).tools).not.toContain('web_search')
     ctx.web.registerFetchProvider(fetchRouteProvider('deepseek-fetch', ['deepseek-account']))
     expect((await step()).tools).toEqual(expect.arrayContaining(['web_search', 'web_fetch']))
+  })
+
+  it('withdraws web_search from existing Agents while the web service turns search off', async () => {
+    const { liveConfig } = await import('../../../settings/settings/tests/live-config.ts')
+    const ctx = new Context()
+    mounted.push(ctx)
+    await mountAgentLoopTestDependencies(ctx)
+    const live = await liveConfig(ctx, WebRuntime)
+    ctx.web.registerSearchProvider(routeProvider('deepseek', ['deepseek-account']))
+    ctx.web.registerFetchProvider(fetchRouteProvider('deepseek-fetch', ['deepseek-account']))
+    await ctx.plugin(ToolWeb, {})
+    const loop = await mountAgentLoopTestHarness(ctx)
+    const agent = await loop.create(brandString<SessionId>('web-search-switch'), { provider: 'deepseek-account', model: 'deepseek-v4-flash' })
+    const step = async () => {
+      await settle()
+      const assembly = await ctx.systemPrompt.assemble({ scope: agent, agent, toolStep: ToolStep.capture(ctx.tools, agent) })
+      return { tools: assembly.tools.map(tool => tool.name).filter(tool => tool.startsWith('web_')), guided: renderPrompt(assembly).includes(searchGuidance) }
+    }
+    expect(await step()).toEqual({ tools: ['web_fetch', 'web_search'], guided: true })
+    await live.update({ searchEnabled: false })
+    expect(await step()).toEqual({ tools: ['web_fetch'], guided: false })
+    await live.update({ searchEnabled: true })
+    expect(await step()).toEqual({ tools: ['web_fetch', 'web_search'], guided: true })
   })
 
   it('checks again after a preset change and for Agents that exist when tool-web loads', async () => {

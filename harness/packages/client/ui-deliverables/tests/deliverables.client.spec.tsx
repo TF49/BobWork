@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
+import { sessionSnapshot, contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 /**
  * ui-deliverables browser half: the derivation contract of produced paths,
  * recorded changes, and deliveries over engine-published Turn data, the
@@ -11,7 +11,7 @@ import { renderFileActions } from './file-actions.tsx'
 import { Context } from '@deepseek-ai/cordis'
 import { cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SessionLiveEventEntry, SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionLiveEventEntry, SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import {
   ConversationNodeAssembler, UiConversation,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -80,7 +80,7 @@ function openProps(
 ) {
   controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
   const diffs = new ChangesDiffStore()
-  const sessions: SessionListState = { ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }
+  const session = sessionSnapshot(brandString<SessionId>('child-session'))
   const openMenu = vi.fn()
   return {
     openMenu,
@@ -93,7 +93,8 @@ function openProps(
     useChangesRestore: <T,>(select: (state: ReturnType<typeof restores.state.getSnapshot>) => T): T => select(restores.state.getSnapshot()),
     restoreChanges: vi.fn((...args: Parameters<ChangesRestoreController['restore']>) => restores.restore(...args)),
     dismissChangesRestore: vi.fn((...args: Parameters<ChangesRestoreController['dismiss']>) => { restores.dismiss(...args) }),
-    useSessions: <T,>(select: (state: SessionListState) => T): T => select(sessions),
+    useSession: <T,>(select: (state: SessionSnapshot) => T): T => select(session),
+    useProjection: () => undefined,
     reloadPresentedHost: vi.fn(() => controller.loadHost()),
     useChangesSummary: <T,>(select: (state: ReturnType<typeof summaries.state.getSnapshot>) => T): T =>
       select(summaries.state.getSnapshot()),
@@ -917,15 +918,13 @@ describe('plugin registration', () => {
     const openResource = vi.fn()
     ctx.provide('sidebarRight', { openResource } as never)
     // ui-theme's Appearance row binds a durable scope through these two.
-    const session = {
-      canOpenWorkspacePath: () => Promise.resolve({ ok: true as const, value: true }),
-    }
+    const session = {}
     ctx.provide('remote', {
       $on: () => () => {},
       $host: { home: undefined, isLoopback: false },
       session,
     } as never)
-    ctx.provide('remote.session', session as never)
+    ctx.provide('remote:session', session as never)
     // The locale plugin reads its settings scope through this.
     ctx.provide('configForms', { get: () => stubConfigForm().scope } as never)
     await ctx.plugin({ inject: localeInject, apply: applyLocale }).await()

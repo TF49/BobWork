@@ -107,13 +107,14 @@ it('validates local tarball contents before reporting success', async () => {
   write(root, 'apps/cli/package.json', JSON.stringify({ name: '@deepseek-ai/dsh', version: '1.2.3', files: ['lib', 'src'] }))
   write(root, 'apps/cli/lib/index.js', 'export const cli = true\n')
   write(root, 'apps/cli/src/bin.ts', 'export const bin = true\n')
-  for (const name of ['subagent-claude-code', 'subagent-codex']) {
+  for (const name of ['subagent-claude-code', 'subagent-codex', 'experimental-voice-input-bundle']) {
     write(root, `packages/subagent/${name}/package.json`, JSON.stringify({ name: `@deepseek-ai/dsh-${name}`, version: '1.2.3', files: ['lib'] }))
     write(root, `packages/subagent/${name}/lib/index.js`, 'export const bundle = true\n')
   }
   const result = await pack(root)
   expect(result.code).not.toBe(0)
-  expect(result.output).toContain('@deepseek-ai/dsh packed no documentation')
+  expect(result.output).toContain('no build staged it into')
+  expect(result.output).toContain('run pnpm run build:official (or pnpm run build), then pack again')
 }, testTimeout)
 
 it('rejects an invalid local pack concurrency before replacing packages', async () => {

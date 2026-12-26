@@ -73,6 +73,7 @@ export default defineConfig([
           },
         }],
         root: fileURLToPath(new URL('.', import.meta.url)),
+        // The repository root has a PostCSS config for another application; Vite would search parent folders and load it.
         css: { postcss: { plugins: [] } },
         esbuild: { jsx: 'automatic' },
         define: { 'process.env.NODE_ENV': JSON.stringify('production') },

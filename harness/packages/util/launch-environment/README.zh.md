@@ -57,7 +57,7 @@ const endpoint = launchEnvironmentOf(ctx).get('DEEPSEEK_BASE_URL')?.value
 
 ### 凭据加密密钥
 
-需要静态保护凭据的启动器在任何条目挂载之前把一把 32 字节密钥放入 `ctx.credentialSealing`；`credentialSealingOf(ctx)` 返回它，凭据保持明文时返回 `undefined`。Bob Work 桌面端把系统钥匙串中的密钥经 Host 私有交接传入，绝不经由智能体进程继承的环境。`SEALED_CREDENTIALS_PREFIX` 与 `isSealedCredentialsDocument` 让丢失密钥的启动器识别自己再也打不开的文档。
+需要静态保护凭据的启动器在任何条目挂载之前把一把 32 字节密钥放入 `ctx.credentialSealing`；`credentialSealingOf(ctx)` 返回它，凭据保持明文时返回 `undefined`。Bob Work 桌面端把系统钥匙串中的密钥经 Host 私有交接传入，绝不经由智能体进程继承的环境。`SEALED_CREDENTIALS_PREFIX` 与 `isSealedCredentialsDocument` 让丢失密钥的启动器识别自己再也打不开的文档，不论其格式版本。
 
 -----
 

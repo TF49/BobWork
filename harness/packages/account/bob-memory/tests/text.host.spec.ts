@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { indexLine, renderMemoryIndex } from '../src/index-text.ts'
-import { parseExtractionAnswer, renderExtractionInput } from '../src/extraction-prompt.ts'
+import { extractionSystemPrompt, parseExtractionAnswer, renderExtractionInput } from '../src/extraction-prompt.ts'
 import type { BobMemoryId, BobMemoryRecord } from '../src/types.ts'
 
 function memory(n: number, content = `text ${n}`): BobMemoryRecord {
@@ -63,6 +63,10 @@ describe('review input and answer', () => {
     expect(input).toContain(`[assistant]\n${'x'.repeat(20)} …`)
     expect(input).not.toContain('old')
     expect(Buffer.byteLength(input, 'utf8')).toBeLessThanOrEqual(200)
+  })
+
+  it('asks for Chinese memories in the fixed JSON fields', () => {
+    expect(extractionSystemPrompt(3)).toContain('使用中文回答: write title and content in Chinese, and keep the JSON field names')
   })
 
   it('leaves out messages without text', () => {

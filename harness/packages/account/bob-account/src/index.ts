@@ -4,7 +4,8 @@
  * The person signs in with their Bob API username and password inside the app. The service then keeps the login
  * session current, finds or creates this installation's model key, stores that key under a credential reference,
  * and registers the account's models as pi-ai provider routes. The password is used for one request and never
- * stored; the login token stays in memory; the session cookie and the model key live in the credential store.
+ * stored; the login token stays in memory; the session cookie, the model key and the account name offered at the next
+ * sign-in live in the credential store.
  *
  * The Remote namespace and the account-state types are the ones the DeepSeek account service publishes, so the
  * desktop shell and the account settings read this service without change.
@@ -18,13 +19,16 @@ import type { PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
-import type { CredentialRef } from '@deepseek-ai/dsh-credentials'
+import type { CredentialRecord, CredentialRef } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-deepseek-account'
 import type {
   AccountClientMetadata, AccountDetails, AccountNotification, AccountNotificationBatch, AccountNotificationEvent,
   AccountNotificationId, AccountUpdate, AccountUserId, AccountView, SignInAttemptId, SignInAttemptView,
 } from '@deepseek-ai/dsh-deepseek-account/types'
+import { LlmError } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-llm-pi-ai'
+import { localTimestamp } from '@deepseek-ai/dsh-local-log/file'
+import { keyEventLogger } from '@deepseek-ai/dsh-local-log/key-event'
 import type { PiAiProviderRegistration } from '@deepseek-ai/dsh-llm-pi-ai'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import Schema from '@deepseek-ai/schemastery'
@@ -37,7 +41,7 @@ import type { BobResponse } from './http.ts'
 import { ExpiryHold } from './expiry-hold.ts'
 import { defaultKey, keyUsable } from './keys.ts'
 import type { DefaultKeyRule, KeyRecord } from './keys.ts'
-import { BOB_ROUTE_KINDS, BOB_ROUTES, catalogOf, EMPTY_CATALOG, preferredModel, routeProfile } from './models.ts'
+import { BOB_ROUTE_KINDS, BOB_ROUTES, catalogOf, EMPTY_CATALOG, preferredModel, routeOutage, routeProfile } from './models.ts'
 import type { BobCatalog, BobListedModel, BobRouteKind } from './models.ts'
 import { proofOfWork } from './pow.ts'
 import { parseSiteNodes } from './nodes.ts'
@@ -47,7 +51,7 @@ import type { BobModelPrice, BobPriceDisplay } from './pricing.ts'
 import type {
   BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaVerification, BobErrorCode, BobFailure, BobKeyList, BobKeySummary,
   BobApiNodeList, BobDefaultModel, BobLoginOptions, BobModelAccess, BobModelAccessReason, BobModelChoice, BobSignInResult,
-  BobUsageContext, BobUsagePath, BobUsageRead, BobSkillRead, BobSkillRequest,
+  BobRememberedLogin, BobUsageContext, BobUsagePath, BobUsageRead, BobSkillRead, BobSkillRequest,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -61,9 +65,9 @@ const DEVICE = credentialKey('bob-account', 'device')
 const KEYS = credentialKey('bob-account', 'keys')
 /** The model API node the person chose; absent or empty for the site itself. */
 const NODE = credentialKey('bob-account', 'api-node')
+/** The account name offered at the next sign-in; it outlasts sign-out and session expiry. */
+const LOGIN_NAME = credentialKey('bob-account', 'login-name')
 
-/** The site tolerates a replayed session cookie for 30 seconds; recovery of a lost refresh stays inside 20. */
-const REFRESH_RECOVERY_BUDGET_MS = 20_000
 /** A login token this close to expiry is renewed before use. */
 const ACCESS_MARGIN_MS = 60_000
 /** Providers of the account's model routes. */
@@ -107,8 +111,6 @@ const storedSession = z.object({
   refresh: z.object({ value: z.string().min(1), path: z.string(), expiresAt: z.number().optional() }),
   /** Unix milliseconds at which the site ends the session whatever is renewed. */
   sessionExpiresAt: z.number(),
-  /** Unix milliseconds at which a renewal was sent whose outcome is not yet known. */
-  refreshPendingSince: z.number().optional(),
 })
 type StoredSession = z.infer<typeof storedSession>
 
@@ -147,6 +149,8 @@ const keyBinding = z.object({
 type KeyBinding = z.infer<typeof keyBinding>
 const storedKeys = z.object({ version: z.literal(1), keys: z.record(z.string(), keyBinding) })
 const storedNode = z.object({ version: z.literal(1), id: z.string() })
+/** `username` is null when the person chose not to keep a name. */
+const storedLoginName = z.object({ version: z.literal(1), issuer: z.string(), username: z.string().min(1).nullable() })
 
 /** Deployment choices of the account service. */
 export interface Config {
@@ -239,6 +243,12 @@ function outcomeText(result: { readonly status: string, readonly code?: BobError
   return `failed (${String(result.code)})${result.message === undefined || result.message === '' ? '' : `: ${result.message}`}`
 }
 
+/** Describe a site answer that did not report success for the local log: HTTP status, error code and message. */
+function answerText(response: BobResponse): string {
+  const message = messageOf(response)
+  return `HTTP ${[response.status, codeOf(response)].join(' ').trimEnd()}${message === '' ? '' : ` (${message})`}`
+}
+
 function failure(code: BobErrorCode, message = '', retryAfterSeconds?: number): BobFailure {
   return { status: 'failed', code, message, ...retryAfterSeconds === undefined ? {} : { retryAfterSeconds } }
 }
@@ -318,6 +328,21 @@ interface PuzzleProof {
   readonly nonce: Promise<string>
 }
 
+/** The account name of a sign-in as typed, and whether to offer it at the next one. */
+interface TypedLogin {
+  readonly username: string
+  readonly remember: boolean
+}
+
+/** The second step the site asked for after accepting a password. */
+interface TwoFactorStep {
+  readonly login: TypedLogin
+  readonly flowToken: string
+  /** Unix milliseconds. */
+  readonly expiresAt: number
+  readonly jar: CookieJar
+}
+
 /** Outcome of one model API request sent under the model key. */
 export type BobModelApiResult =
   | { readonly kind: 'answered'; readonly status: number; readonly body: unknown; readonly retryAfterSeconds?: number }
@@ -340,6 +365,8 @@ export class BobAccount extends TypertRemoteService {
   private readonly userAgent: string
   /** Local record of the key account operations; the Host's local-log plugin writes it to a file. */
   private readonly log: Logger
+  /** Records the sign-ins, sign-outs and session losses the key-event log keeps. */
+  private readonly keyLog: Logger
   private readonly proofMaxBits: number
   private readonly lifetime = new AbortController()
   private readonly listeners = new Set<(kind: 'snapshot' | 'credentials-changed') => void>()
@@ -349,7 +376,7 @@ export class BobAccount extends TypertRemoteService {
   /** Proof of work of the puzzle being shown; computed while the person drags. */
   private proof: PuzzleProof | undefined
   /** The second step of a sign-in whose password was accepted. */
-  private twoFactor: { readonly flowToken: string; readonly expiresAt: number; readonly jar: CookieJar } | undefined
+  private twoFactor: TwoFactorStep | undefined
   private signingIn = false
   private attempt: SignInAttemptView | undefined
   private access: Access | undefined
@@ -357,6 +384,10 @@ export class BobAccount extends TypertRemoteService {
   private removing: Promise<AccountView> | undefined
   /** Advances at every sign-in, sign-out and expiry; work started under an earlier value discards its result. */
   private generation = 0
+  /** Whether an account is signed in and the end of its session is not recorded yet. */
+  private sessionOpen = false
+  /** When the site first failed to renew the session, in Unix milliseconds; undefined while renewals succeed. */
+  private unrenewedSince: number | undefined
   private modelAccess: ModelAccessState = { status: 'signed-out' }
   private preparing: Promise<void> | undefined
   /** Every model the current key listed; the routed catalog below leaves out the models no chat route serves. */
@@ -389,6 +420,7 @@ export class BobAccount extends TypertRemoteService {
     super(ctx, 'bobAccount', { namespace: 'account' })
     const resolved = Config(config)
     this.log = ctx.logger('bob-account')
+    this.keyLog = keyEventLogger(ctx, 'bob-account')
     const site = new URL(resolved.siteOrigin)
     const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(site.hostname)
     if (site.username || site.password || site.pathname !== '/' || site.search || site.hash
@@ -415,14 +447,25 @@ export class BobAccount extends TypertRemoteService {
         return () => { this.routes = undefined }
       }, 'bob-account: model routes')
     })
-    ctx.on('agent/request-error', ({ provider, failure }, next) => {
-      if (BOB_PROVIDERS.has(provider) && CONNECTION_FAILURE_CODES.has(failure.code)) this.noteConnectionFailure()
+    ctx.on('agent/request-finish', ({ config, reason }, next) => {
+      if (reason.kind === 'error' && BOB_PROVIDERS.has(config.provider) && CONNECTION_FAILURE_CODES.has(reason.failure.code)) {
+        this.noteConnectionFailure()
+      }
       return next()
     })
     ctx.on('agent/pre-step', async ({ agent, signal, modelSelection }, next): Promise<PreStepDecision> => {
-      if (!this.expiryHold.active || !BOB_PROVIDERS.has(modelSelection.provider)) return next()
-      this.log.info('session expired: holding the next step of session %s until the account signs in again', agent.session.id)
-      return await this.expiryHold.wait(signal) ? next() : { kind: 'reject' }
+      if (!BOB_PROVIDERS.has(modelSelection.provider)) return next()
+      if (this.expiryHold.active) {
+        this.log.info('session expired: holding the next step of session %s until the account signs in again', agent.session.id)
+        return await this.expiryHold.wait(signal) ? next() : { kind: 'reject' }
+      }
+      // The provider's route is gone because the account signed out or its key is unusable (quota exhausted,
+      // disabled, or refused). End the step with a clear, localized reason instead of letting the dispatch raise the
+      // internal NO_ADAPTER ("no adapter registered for provider ...").
+      const outage = routeOutage(modelSelection.provider, this.catalog, this.modelAccess)
+      if (outage === undefined) return next()
+      this.log.warn('model route unavailable for session %s: %s', agent.session.id, outage.code)
+      throw new LlmError(outage.message, outage.code)
     })
     ctx.effect(() => {
       // Renews the session while idle, so an expiry shows, and holds steps, before the next task needs the account.
@@ -444,15 +487,18 @@ export class BobAccount extends TypertRemoteService {
   async [Service.init](): Promise<void> {
     const stored = await this.readSession()
     if (stored === undefined) {
-      this.log.info('start: no stored session, sign-in is required')
+      this.keyLog.info('start: not signed in, no session is stored')
       return
     }
     if (stored.issuer !== this.origin) {
-      this.log.warn('start: the stored session belongs to another site and was removed')
+      this.keyLog.warn('signed out: the stored session of user #%d belongs to another site (%s) and was removed', stored.userId, stored.issuer)
       await this.clearLocal()
       return
     }
-    this.log.info('start: stored session of user #%d found, preparing model access', stored.userId)
+    this.keyLog.info('start: signed in as user #%d, the session ends %s', stored.userId, localTimestamp(new Date(stored.sessionExpiresAt)))
+    this.sessionOpen = true
+    // A session stored before account names were kept still leaves its name for the sign-in after it.
+    await this.storeLoginName(current => current === undefined && stored.username !== '' ? stored.username : undefined)
     // The models listed last time show at once; the key behind them is checked again before it counts as ready.
     const binding = (await this.readKeys())[this.bindingKey(stored.userId)]
     if (binding?.models !== undefined) {
@@ -658,6 +704,26 @@ export class BobAccount extends TypertRemoteService {
   }
 
   /**
+   * Read the account name to fill in on the sign-in page. It is kept through sign-out and session expiry.
+   * @returns the name kept for this site, and whether to offer keeping the next one.
+   */
+  @Remote
+  async getRememberedLogin(): Promise<BobRememberedLogin> {
+    const username = this.loginName(await this.ctx.credentials.readRecord(LOGIN_NAME))
+    return { username: username ?? null, remember: username !== null }
+  }
+
+  /**
+   * Remove the kept account name at once, and keep none until a sign-in asks for it again.
+   * @returns the state after the removal.
+   */
+  @Remote
+  async forgetLogin(): Promise<BobRememberedLogin> {
+    await this.storeLoginName(() => null)
+    return this.getRememberedLogin()
+  }
+
+  /**
    * Request a new slider puzzle for the sign-in being prepared. Every puzzle allows one answer; a wrong answer or
    * a failed sign-in needs a new one.
    * @returns the puzzle, or why none could be issued.
@@ -771,15 +837,16 @@ export class BobAccount extends TypertRemoteService {
    * kept. A request whose answer is lost is not sent again.
    * @param username - account name as typed.
    * @param password - password exactly as typed.
+   * @param remember - whether a completed sign-in keeps the account name for the next one; otherwise a kept name is removed.
    * @returns signed in, a required second step, a required slider puzzle, or the failure.
    */
   @Remote
-  async signInWithPassword(username: string, password: string): Promise<BobSignInResult> {
+  async signInWithPassword(username: string, password: string, remember: boolean): Promise<BobSignInResult> {
     if (this.signingIn || this.removing !== undefined) return failure('busy')
     this.signingIn = true
     try {
-      const result = await this.passwordSignIn(username, password)
-      if (result.status === 'failed') this.log.warn('sign-in: password step: %s', outcomeText(result))
+      const result = await this.passwordSignIn({ username, remember }, password)
+      if (result.status === 'failed') this.keyLog.warn('sign-in failed at the password: %s', outcomeText(result))
       else this.log.info('sign-in: password step: %s', result.status)
       return result
     } finally { this.signingIn = false }
@@ -795,28 +862,15 @@ export class BobAccount extends TypertRemoteService {
     const flow = this.twoFactor
     if (flow === undefined || flow.expiresAt <= Date.now()) {
       this.twoFactor = undefined
+      this.keyLog.warn('sign-in failed at the second step: the step expired before a code was sent')
       return failure('expired')
     }
     if (this.signingIn || this.removing !== undefined) return failure('busy')
     this.signingIn = true
     try {
-      let response: BobResponse
-      try {
-        response = await this.send('POST', '/api/user/login/2fa', { jar: flow.jar, body: { flow_token: flow.flowToken, code } })
-      } catch (error) {
-        // The site may have consumed the step. A session cookie that did arrive recovers the login; nothing is resent.
-        this.twoFactor = undefined
-        if (error instanceof BobTransportError && error.sent && flow.jar.get(REFRESH_COOKIE) !== undefined) return await this.recover(flow.jar)
-        return failure('network')
-      }
-      if (!succeeded(response)) {
-        const refused = failureOf(response)
-        this.log.warn('sign-in: second step: %s', outcomeText(refused))
-        return refused
-      }
-      this.twoFactor = undefined
-      const result = await this.commit(response.body, flow.jar)
-      this.log.info('sign-in: second step: %s', outcomeText(result))
+      const result = await this.twoFactorSignIn(flow, code)
+      if (result.status === 'failed') this.keyLog.warn('sign-in failed at the second step: %s', outcomeText(result))
+      else this.log.info('sign-in: second step: %s', result.status)
       return result
     } finally { this.signingIn = false }
   }
@@ -875,10 +929,13 @@ export class BobAccount extends TypertRemoteService {
       const token = this.access?.token
       // Renewals and key work of this account stop here; their late results are discarded.
       this.generation++
-      const notified = stored === undefined ? undefined : await this.remoteSignOut(stored, token)
+      const answer = stored === undefined ? undefined : await this.remoteSignOut(stored, token)
       await this.clearLocal()
-      this.log.info('sign-out: local session, key and model routes removed; site %s',
-        notified === undefined ? 'had no session to end' : notified ? 'notified' : 'not reached')
+      if (stored === undefined) this.log.info('sign-out: requested while no session was stored')
+      else {
+        this.keyLog.info('signed out: user #%d signed out in the application; %s', stored.userId,
+          answer === undefined ? 'the site was not reached' : `the site answered HTTP ${String(answer)}`)
+      }
       this.publishSignedOut()
       this.changed('snapshot')
       return this.getState()
@@ -1189,13 +1246,14 @@ export class BobAccount extends TypertRemoteService {
   // ---------------------------------------------------------------------------------------------------------------
   // Sign-in internals
 
-  private async passwordSignIn(username: string, password: string): Promise<BobSignInResult> {
+  private async passwordSignIn(login: TypedLogin, password: string): Promise<BobSignInResult> {
     this.twoFactor = undefined
     const settings = await this.loginSettings()
     if ('status' in settings) return settings
     if (!settings.passwordLogin || settings.captcha === 'unsupported') return failure('unsupported')
     const jar = this.login ?? new CookieJar()
     if (settings.captcha === 'slide' && !hasCaptchaProof(jar)) return { status: 'captcha-required' }
+    const { username } = login
     let body: Record<string, string>
     if (settings.encryption) {
       let key: BobResponse
@@ -1218,7 +1276,7 @@ export class BobAccount extends TypertRemoteService {
     let response: BobResponse
     try { response = await this.send('POST', '/api/user/login', { jar, body }) }
     catch (error) {
-      if (error instanceof BobTransportError && error.sent && jar.get(REFRESH_COOKIE) !== undefined) return this.recover(jar)
+      if (error instanceof BobTransportError && error.sent && jar.get(REFRESH_COOKIE) !== undefined) return this.recover(jar, login)
       return failure('network')
     }
     if (!succeeded(response)) return failureOf(response)
@@ -1226,23 +1284,40 @@ export class BobAccount extends TypertRemoteService {
     if (isRecord(data) && data.require_2fa === true) {
       const expiresAt = milliseconds(data.expires_at)
       if (typeof data.flow_token !== 'string' || data.flow_token === '' || expiresAt === undefined) return failure('protocol')
-      this.twoFactor = { flowToken: data.flow_token, expiresAt, jar }
+      this.twoFactor = { login, flowToken: data.flow_token, expiresAt, jar }
       return { status: 'two-factor', expiresAt }
     }
-    return this.commit(response.body, jar)
+    return this.commit(response.body, jar, login)
+  }
+
+  private async twoFactorSignIn(flow: TwoFactorStep, code: string): Promise<BobSignInResult> {
+    let response: BobResponse
+    try {
+      response = await this.send('POST', '/api/user/login/2fa', { jar: flow.jar, body: { flow_token: flow.flowToken, code } })
+    } catch (error) {
+      // The site may have consumed the step. A session cookie that did arrive recovers the login; nothing is resent.
+      this.twoFactor = undefined
+      if (error instanceof BobTransportError && error.sent && flow.jar.get(REFRESH_COOKIE) !== undefined) {
+        return this.recover(flow.jar, flow.login)
+      }
+      return failure('network')
+    }
+    if (!succeeded(response)) return failureOf(response)
+    this.twoFactor = undefined
+    return this.commit(response.body, flow.jar, flow.login)
   }
 
   /** Complete a sign-in whose answer was lost after its session cookie arrived, by renewing with that cookie once. */
-  private async recover(jar: CookieJar): Promise<BobSignInResult> {
+  private async recover(jar: CookieJar, login: TypedLogin): Promise<BobSignInResult> {
     let response: BobResponse
     try { response = await this.send('POST', '/api/user/auth/refresh', { jar, headers: { origin: this.origin }, timeout: this.refreshTimeout }) }
     catch (_transport) { return failure('network') }
     if (!succeeded(response)) return failure('network')
-    return this.commit(response.body, jar)
+    return this.commit(response.body, jar, login)
   }
 
   /** Store a complete login, then prepare the account's models before the sign-in reports success. */
-  private async commit(body: unknown, jar: CookieJar): Promise<BobSignInResult> {
+  private async commit(body: unknown, jar: CookieJar, login: TypedLogin): Promise<BobSignInResult> {
     const grant = loginGrant(body, Date.now())
     const cookie = jar.get(REFRESH_COOKIE)
     // Without the session cookie the login could not be renewed or restored after a restart.
@@ -1252,6 +1327,7 @@ export class BobAccount extends TypertRemoteService {
       // Another account's key and models must not outlive its session on this machine.
       this.generation++
       await this.clearLocal()
+      this.keyLog.info('signed out: the session of user #%d is replaced by a new sign-in of user #%d', previous.userId, grant.userId)
       this.publishSignedOut()
     }
     this.generation++
@@ -1264,7 +1340,10 @@ export class BobAccount extends TypertRemoteService {
     try { await this.ctx.credentials.modifyRecord(SESSION, () => Promise.resolve({ kind: 'grant', payload: session })) }
     catch (_storage) { return failure('storage') }
     this.access = { token: grant.accessToken, expiresAt: grant.accessExpiresAt, userId: grant.userId }
-    this.log.info('sign-in: session of user #%d stored, preparing model access', grant.userId)
+    this.sessionOpen = true
+    this.unrenewedSince = undefined
+    this.keyLog.info('signed in: user #%d, the session ends %s', grant.userId, localTimestamp(new Date(grant.sessionExpiresAt)))
+    await this.storeLoginName(() => login.remember ? login.username : null)
     this.attempt = { id: brandString<SignInAttemptId>(randomUUID()), phase: 'committing' }
     this.modelAccess = { status: 'preparing' }
     this.changed('credentials-changed')
@@ -1275,6 +1354,27 @@ export class BobAccount extends TypertRemoteService {
     if (held !== 'none') this.log.info('sign-in: %s the steps held since the session expired', held === 'resumed' ? 'continuing' : 'refusing')
     this.changed('snapshot')
     return { status: 'signed-in' }
+  }
+
+  /** The name a login-name record keeps for this site: null when the person declined, undefined without such a record. */
+  private loginName(record: CredentialRecord | undefined): string | null | undefined {
+    const parsed = record?.kind === 'grant' ? storedLoginName.safeParse(record.payload) : undefined
+    return parsed?.success === true && parsed.data.issuer === this.origin ? parsed.data.username : undefined
+  }
+
+  /**
+   * Replace the kept account name. A failure is logged and leaves the sign-in state as it is: the name only saves typing.
+   * @param next - the new name, null to keep none, or undefined to leave the record unchanged.
+   */
+  private async storeLoginName(next: (current: string | null | undefined) => string | null | undefined): Promise<void> {
+    try {
+      await this.ctx.credentials.modifyRecord(LOGIN_NAME, (current) => {
+        const username = next(this.loginName(current))
+        return Promise.resolve(username === undefined ? undefined : { kind: 'grant', payload: { version: 1, issuer: this.origin, username } })
+      })
+    } catch (error) {
+      this.log.warn('sign-in: the account name for the next sign-in was not stored (%s)', error instanceof Error ? error.name : typeof error)
+    }
   }
 
   /** Read the site's sign-in settings for one attempt; they are not reused across attempts. */
@@ -1296,19 +1396,19 @@ export class BobAccount extends TypertRemoteService {
     }
   }
 
-  /** Tell the site to end the session. @returns whether the site answered. */
-  private async remoteSignOut(stored: StoredSession, token: string | undefined): Promise<boolean> {
+  /** Tell the site to end the session. @returns the HTTP status of its answer, or undefined without one. */
+  private async remoteSignOut(stored: StoredSession, token: string | undefined): Promise<number | undefined> {
     const jar = new CookieJar()
     jar.set(REFRESH_COOKIE, stored.refresh)
     try {
-      await this.send('POST', '/api/user/auth/logout', {
+      const response = await this.send('POST', '/api/user/auth/logout', {
         jar, headers: { origin: this.origin, 'x-auth-session': stored.sid }, timeout: LOGOUT_TIMEOUT_MS,
         ...token === undefined ? {} : { bearer: token },
       })
-      return true
+      return response.status
     } catch (_unreachable) {
       // Offline sign-out still removes the local credentials; the site's session then ends by its own expiry.
-      return false
+      return undefined
     }
   }
 
@@ -1317,10 +1417,18 @@ export class BobAccount extends TypertRemoteService {
 
   private async readSession(): Promise<StoredSession | undefined> {
     const record = await this.ctx.credentials.readRecord(SESSION)
-    if (record === undefined) return undefined
+    if (record === undefined) {
+      if (this.sessionOpen) {
+        this.sessionOpen = false
+        this.keyLog.warn('signed out: the credential store no longer has the session, and this service did not remove it')
+      }
+      return undefined
+    }
     const parsed = record.kind === 'grant' ? storedSession.safeParse(record.payload) : undefined
     if (parsed?.success !== true) {
       // A record this version cannot read is no session; removing it returns the app to the sign-in page.
+      this.sessionOpen = false
+      this.keyLog.warn('signed out: the stored session could not be read and was removed')
       await this.ctx.credentials.deleteRecord(SESSION)
       return undefined
     }
@@ -1352,30 +1460,25 @@ export class BobAccount extends TypertRemoteService {
     return this.refreshing
   }
 
+  /**
+   * Renew the session with the stored cookie. Only the site's refusal ends the session. A renewal without an answer
+   * may have rotated the cookie on the site; the site answers a replay of the retired cookie within 30 seconds with
+   * the same renewal, so that renewal is sent once more at once. A cookie retired longer ago is refused by the site,
+   * which ends the session just as a local sign-out would; until the site answers, the session is kept.
+   * @returns the renewed login token, `signed-out` when the site refused the session, or `unavailable`.
+   */
   private async runRefresh(): Promise<Access | AccessMiss> {
     const generation = this.generation
-    let stored = await this.readSession()
-    if (stored === undefined) return 'signed-out'
-    const started = Date.now()
-    // A renewal whose outcome stayed unknown past the site's tolerance may have retired this cookie; replaying it
-    // would revoke the whole session, so the person signs in again instead.
-    const unknownSince = stored.refreshPendingSince
-    if (stored.sessionExpiresAt <= started || (unknownSince !== undefined && started - unknownSince > REFRESH_RECOVERY_BUDGET_MS)) {
-      await this.expire(generation, stored.userId)
+    const session = await this.readSession()
+    if (session === undefined) return 'signed-out'
+    if (session.sessionExpiresAt <= Date.now()) {
+      await this.expire(generation, session.userId, `it reached its end at ${localTimestamp(new Date(session.sessionExpiresAt))}`)
       return 'signed-out'
     }
-    const pendingSince = unknownSince ?? started
-    if (unknownSince === undefined) {
-      stored = await this.writeSession(stored.sid, current => ({ ...current, refreshPendingSince: started }))
-      if (stored === undefined) return 'signed-out'
-    }
-    const session = stored
-    const clearMarker = async (): Promise<void> => {
-      // Only a marker this renewal set may be cleared: an earlier unknown outcome stays unknown.
-      if (unknownSince === undefined) await this.writeSession(session.sid, ({ refreshPendingSince: _marker, ...rest }) => rest)
-    }
     let sid: string | undefined = session.sid
-    for (let round = 0; round < 2; round++) {
+    let repeated = false
+    // One send, one without the session header after a mismatch, and one repeat of a send without an answer.
+    for (let round = 0; round < 3; round++) {
       const jar = new CookieJar()
       jar.set(REFRESH_COOKIE, session.refresh)
       let response: BobResponse
@@ -1385,30 +1488,39 @@ export class BobAccount extends TypertRemoteService {
           headers: { origin: this.origin, ...sid === undefined ? {} : { 'x-auth-session': sid } },
         })
       } catch (error) {
-        if (error instanceof BobTransportError && !error.sent) {
-          await clearMarker()
-          return 'unavailable'
+        if (error instanceof BobTransportError && error.sent && !repeated && !this.closed) {
+          repeated = true
+          continue
         }
-        // The site may have rotated the cookie. One more try fits the tolerance; after that the marker decides.
-        if (round === 0 && Date.now() - pendingSince + this.refreshTimeout <= REFRESH_RECOVERY_BUDGET_MS) continue
+        this.noteUnrenewed(session.userId, 'the site gave no answer')
         return 'unavailable'
       }
       if (this.generation !== generation) return 'signed-out'
       if (succeeded(response)) {
         const grant = loginGrant(response.body, Date.now())
         const cookie = jar.get(REFRESH_COOKIE)
-        if (grant === undefined || cookie === undefined || cookie.value === session.refresh.value) return 'unavailable'
+        if (grant === undefined || cookie === undefined || cookie.value === session.refresh.value) {
+          this.noteUnrenewed(session.userId, 'the answer carried no usable login token or session cookie')
+          return 'unavailable'
+        }
         // A renewal that names another account must not take over this one's key and models.
         if (grant.userId !== session.userId) {
-          await this.expire(generation, session.userId)
+          await this.expire(generation, session.userId, `the site renewed it for user #${String(grant.userId)}`)
           return 'signed-out'
         }
-        const written = await this.writeSession(session.sid, ({ refreshPendingSince: _marker, ...rest }) => ({
-          ...rest, sid: grant.sid, sessionExpiresAt: grant.sessionExpiresAt,
+        const written = await this.writeSession(session.sid, current => ({
+          ...current, sid: grant.sid, sessionExpiresAt: grant.sessionExpiresAt,
           refresh: { value: cookie.value, path: cookie.path, ...cookie.expiresAt === undefined ? {} : { expiresAt: cookie.expiresAt } },
         }))
-        if (written === undefined || this.generation !== generation) return 'signed-out'
+        if (written === undefined || this.generation !== generation) {
+          this.log.warn('session: the stored session changed while it was renewed; the renewal is discarded')
+          return 'signed-out'
+        }
         this.access = { token: grant.accessToken, expiresAt: grant.accessExpiresAt, userId: grant.userId }
+        if (this.unrenewedSince !== undefined) {
+          this.keyLog.info('session renewed: user #%d, after failed renewals since %s', grant.userId, localTimestamp(new Date(this.unrenewedSince)))
+          this.unrenewedSince = undefined
+        }
         this.log.info('session: renewed, login token valid for %d s', Math.round((grant.accessExpiresAt - Date.now()) / 1000))
         return this.access
       }
@@ -1418,12 +1530,16 @@ export class BobAccount extends TypertRemoteService {
         continue
       }
       if (response.status === 401 || code === 'AUTH_UNAUTHORIZED' || code === 'AUTH_SESSION_REVOKED') {
-        await this.expire(generation, session.userId)
+        await this.expire(generation, session.userId, `the site refused to renew it with ${answerText(response)}`)
         return 'signed-out'
       }
-      // An explicit refusal (wrong origin, rate limit, a renewal race) leaves the cookie valid.
-      if ([403, 409, 429].includes(response.status)) await clearMarker()
-      this.log.warn('session: renewal refused with HTTP %d %s', response.status, code)
+      // A server error may follow a renewal the site already made; the repeat collects it.
+      if (response.status >= 500 && !repeated && !this.closed) {
+        this.log.warn('session: renewal failed with HTTP %d %s; sending it once more', response.status, code)
+        repeated = true
+        continue
+      }
+      this.noteUnrenewed(session.userId, `the site answered ${answerText(response)}`)
       return 'unavailable'
     }
     return 'unavailable'
@@ -1434,16 +1550,27 @@ export class BobAccount extends TypertRemoteService {
    * Bob-routed step waits until the same account signs in again.
    * @param generation - the account generation the caller read the session under.
    * @param userId - the expired session's user.
+   * @param reason - why the session ended, for the key-event log.
    */
-  private async expire(generation: number, userId: number): Promise<void> {
+  private async expire(generation: number, userId: number, reason: string): Promise<void> {
     if (this.generation !== generation || this.closed) return
     this.generation++
+    const unrenewed = this.unrenewedSince === undefined ? '' : `; renewals had failed since ${localTimestamp(new Date(this.unrenewedSince))}`
     await this.clearLocal()
-    this.log.warn('session: the site no longer accepts this session; signed out locally, tasks wait for sign-in')
+    this.keyLog.warn('signed out: the session of user #%d ended without a sign-out: %s%s; tasks wait for sign-in', userId, reason, unrenewed)
     this.expiryHold.start(userId)
     this.ctx.emit('deepseek-account/session-expired')
     this.ctx.emit('deepseek-account/signed-out')
     this.changed('snapshot')
+  }
+
+  /** Record a renewal that failed and left the session in place; of failures in a row only the first is a key event. */
+  private noteUnrenewed(userId: number, reason: string): void {
+    // Stopping the service aborts a renewal in progress, which says nothing about the session.
+    if (this.closed) return
+    const log = this.unrenewedSince === undefined ? this.keyLog : this.log
+    this.unrenewedSince ??= Date.now()
+    log.warn('session not renewed: %s; user #%d stays signed in and the renewal is sent again later', reason, userId)
   }
 
   /** Renew a session that is about to lapse; an expired one is removed and its tasks wait for sign-in. */
@@ -1452,8 +1579,10 @@ export class BobAccount extends TypertRemoteService {
     await this.ensureAccess()
   }
 
-  /** Remove this machine's session cookie and model key; the key binding stays for the next sign-in. */
+  /** Remove this machine's session cookie and model key; the key binding and the account name stay for the next sign-in. */
   private async clearLocal(): Promise<void> {
+    this.sessionOpen = false
+    this.unrenewedSince = undefined
     this.access = undefined
     this.attempt = undefined
     this.login = undefined
@@ -1546,6 +1675,7 @@ export class BobAccount extends TypertRemoteService {
         ...options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes },
       })
       if (response.status !== 401 || round > 0 || !options.repeatable) return response
+      this.log.info('session: the site refused the login token with %s; renewing the session', answerText(response))
       if (this.access === access) this.access = undefined
     }
   }

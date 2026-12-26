@@ -1,13 +1,15 @@
 /** Desktop welcome presentation: Bob API password sign-in. Every account operation stays behind the preload. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent, SyntheticEvent } from 'react'
+import { Checkbox } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Checkbox.tsx'
 import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Toast.tsx'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/src/client/StateDot.tsx'
+import { ICON_SYMBOLS } from '@deepseek-ai/dsh-client-ui-primitives/src/client/icons/artwork.ts'
 import type {
   BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaTracePoint, BobErrorCode, BobFailure, BobPointerType,
 } from '@deepseek-ai/dsh-bob-account/types'
 import type { DesktopMessages } from '../locale.ts'
-import type { WelcomeAccountPage, WelcomeApi } from '../welcome-api.ts'
+import type { WelcomeAccountPage, WelcomeApi, WelcomeNotice } from '../welcome-api.ts'
 
 type Page = 'form' | 'captcha' | 'two-factor' | 'done'
 
@@ -17,6 +19,16 @@ const TRACE_RECORDED = 4096
 const TRACE_SENT = 128
 /** Tile travel of one PageUp, PageDown or Shift+arrow press, in puzzle-image pixels. */
 const KEY_STRIDE = 10
+
+/** Symbol the checkbox's check mark refers to. */
+const CHECK_SYMBOL = 'dsw-icon-check-outline-regular'
+
+/** Supplies the check mark's artwork: product icons only refer to a document symbol, and ui-theme's sprite is not mounted here. */
+function CheckSymbol() {
+  return <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
+    <symbol id={CHECK_SYMBOL} dangerouslySetInnerHTML={{ __html: ICON_SYMBOLS[CHECK_SYMBOL] }} />
+  </svg>
+}
 
 /** Text for a failed account operation; a refusal shows the site's own reason when it gave one. */
 function failureText(m: DesktopMessages, failure: BobFailure): string {
@@ -193,10 +205,11 @@ function SlidePuzzle({ challenge, disabled, messages: m, onAnswer }: {
  */
 export function Welcome({ api }: { api: WelcomeApi }) {
   const { messages: m } = api
-  const [expiryNotice, setExpiryNotice] = useState(false)
+  const [notice, setNotice] = useState<WelcomeNotice>()
   const [page, setPage] = useState<Page>('form')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(true)
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -207,7 +220,10 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   const mounted = useRef(true)
   /** Advances whenever the person leaves a step; results of the step they left are dropped. */
   const revision = useRef(0)
+  /** Whether the person changed the name or the checkbox; a kept name that arrives later no longer applies. */
+  const edited = useRef(false)
   const usernameInput = useRef<HTMLInputElement>(null)
+  const passwordInput = useRef<HTMLInputElement>(null)
   const codeInput = useRef<HTMLInputElement>(null)
 
   const stale = (current: number): boolean => !mounted.current || revision.current !== current
@@ -222,7 +238,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     document.title = m.welcomeTitle
     const takeNotice = (): void => {
       void api.takeNotice().then((notice) => {
-        if (mounted.current && notice === 'session-expired') setExpiryNotice(true)
+        if (mounted.current && notice !== undefined) setNotice(notice)
       }).catch((_closedChannel: unknown) => {
         // A closed Welcome IPC channel must not interrupt the sign-in page.
       })
@@ -236,7 +252,20 @@ export function Welcome({ api }: { api: WelcomeApi }) {
   }, [api, m.welcomeTitle])
 
   useEffect(() => {
-    if (page === 'form') usernameInput.current?.focus()
+    void api.rememberedLogin().then((login) => {
+      if (!mounted.current || edited.current) return
+      setRemember(login.remember)
+      if (login.username === null) return
+      credentials.current = { ...credentials.current, username: login.username }
+      setUsername(login.username)
+      passwordInput.current?.focus()
+    }).catch((_unavailable: unknown) => {
+      // Without the kept name the person types it; the sign-in itself does not depend on it.
+    })
+  }, [api])
+
+  useEffect(() => {
+    if (page === 'form') (credentials.current.username === '' ? usernameInput : passwordInput).current?.focus()
     else if (page === 'two-factor') codeInput.current?.focus()
   }, [page])
 
@@ -267,7 +296,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     working(true)
     setError('')
     try {
-      const result = await api.signIn(credentials.current.username.trim(), credentials.current.password)
+      const result = await api.signIn(credentials.current.username.trim(), credentials.current.password, remember)
       if (stale(current)) return
       if (result.status === 'failed') {
         setError(failureText(m, result))
@@ -384,6 +413,16 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     })
   }
 
+  const changeRemember = useCallback((next: boolean): void => {
+    edited.current = true
+    setRemember(next)
+    if (next) return
+    // On a shared computer the kept name disappears without another sign-in.
+    void api.forgetLogin().catch((_unavailable: unknown) => {
+      // The next completed sign-in applies the choice.
+    })
+  }, [api])
+
   function openPage(target: WelcomeAccountPage) {
     void api.openAccountPage(target).catch((_unavailable: unknown) => {
       // The site could not be reached for its page addresses; the form stays usable.
@@ -392,9 +431,11 @@ export function Welcome({ api }: { api: WelcomeApi }) {
 
   const heading = page === 'form' ? 'sign-in-title' : page === 'captcha' ? 'captcha-title' : page === 'two-factor' ? 'two-factor-title' : 'done-title'
   const alert = <p className="bob-error" role="alert" hidden={error === ''}>{error}</p>
+  const dismissNotice = useCallback((): void => { setNotice(undefined) }, [])
 
   return <>
-    {expiryNotice && <Toast text={m.welcomeSessionExpired} onDone={() => { setExpiryNotice(false) }} />}
+    {notice !== undefined && <Toast text={notice === 'session-expired' ? m.welcomeSessionExpired : m.welcomeCredentialsReset} onDone={dismissNotice} />}
+    <CheckSymbol />
     <div className="titlebar" aria-hidden="true" />
     <main className="welcome bob" aria-labelledby={heading}>
       <img className="bob-logo" src="assets/bob-work-logo.svg" alt={m.welcomeBrand} width="80" height="80" />
@@ -405,14 +446,15 @@ export function Welcome({ api }: { api: WelcomeApi }) {
             <label className="visually-hidden" htmlFor="bob-username">{m.bobUsername}</label>
             <input ref={usernameInput} id="bob-username" type="text" autoComplete="username" autoCapitalize="off" spellCheck={false}
               placeholder={m.bobUsername} value={username} disabled={busy} aria-invalid={error !== ''}
-              onChange={(event) => { credentials.current = { ...credentials.current, username: event.target.value }; setUsername(event.target.value); setError('') }} />
+              onChange={(event) => { edited.current = true; credentials.current = { ...credentials.current, username: event.target.value }; setUsername(event.target.value); setError('') }} />
           </div>
           <div className="key-field">
             <label className="visually-hidden" htmlFor="bob-password">{m.bobPassword}</label>
-            <input id="bob-password" type="password" autoComplete="current-password" autoCapitalize="off" spellCheck={false}
+            <input ref={passwordInput} id="bob-password" type="password" autoComplete="current-password" autoCapitalize="off" spellCheck={false}
               placeholder={m.bobPassword} value={password} disabled={busy} aria-invalid={error !== ''}
               onChange={(event) => { credentials.current = { ...credentials.current, password: event.target.value }; setPassword(event.target.value); setError('') }} />
           </div>
+          <Checkbox className="bob-remember" checked={remember} disabled={busy} label={m.bobRememberUsername} onChange={changeRemember} />
           {page === 'form' && alert}
         </div>
         <div className="actions">

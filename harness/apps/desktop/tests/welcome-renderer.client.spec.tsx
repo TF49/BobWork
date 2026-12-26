@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveDesktopLocale } from '../src/locale.ts'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import type {
-  BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaVerification, BobFailure, BobLoginOptions, BobSignInResult,
+  BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaVerification, BobFailure, BobLoginOptions, BobRememberedLogin, BobSignInResult,
 } from '@deepseek-ai/dsh-bob-account/types'
 import type { WelcomeAccountPage, WelcomeNotice } from '../src/welcome-api.ts'
 
@@ -24,7 +24,8 @@ const puzzle = (captchaId: string): BobCaptchaChallenge => ({
   masterWidth: 300, masterHeight: 180, tileWidth: 50, tileHeight: 50, tileY: 40, expiresAt: Date.now() + 120_000,
 })
 
-function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotice | undefined>>().mockResolvedValue(undefined)) {
+function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotice | undefined>>().mockResolvedValue(undefined),
+  rememberedLogin = vi.fn<() => Promise<BobRememberedLogin>>().mockResolvedValue({ username: null, remember: true })) {
   cleanup()
   const stopAccount = vi.fn()
   let puzzles = 0
@@ -33,10 +34,12 @@ function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotic
     analytics: vi.fn(async (_event: string, _attributes: object) => {}),
     analyticsEnabled: async () => true,
     onAccountState: vi.fn((_listener: (state: AccountView) => void) => stopAccount),
+    rememberedLogin,
+    forgetLogin: vi.fn<() => Promise<BobRememberedLogin>>().mockResolvedValue({ username: null, remember: false }),
     loginOptions: vi.fn<() => Promise<BobLoginOptions | BobFailure>>().mockResolvedValue(options('none')),
     createCaptcha: vi.fn<() => Promise<BobCaptchaChallenge | BobFailure>>().mockImplementation(async () => puzzle(`puzzle-${String(++puzzles)}`)),
     verifyCaptcha: vi.fn<(answer: BobCaptchaAnswer) => Promise<BobCaptchaVerification>>().mockResolvedValue({ status: 'verified' }),
-    signIn: vi.fn<(username: string, password: string) => Promise<BobSignInResult>>().mockResolvedValue({ status: 'signed-in' }),
+    signIn: vi.fn<(username: string, password: string, remember: boolean) => Promise<BobSignInResult>>().mockResolvedValue({ status: 'signed-in' }),
     submitTwoFactor: vi.fn<(code: string) => Promise<BobSignInResult>>().mockResolvedValue({ status: 'signed-in' }),
     abandonSignIn: vi.fn<() => Promise<AccountView>>().mockResolvedValue(signedOut),
     openAccountPage: vi.fn<(page: WelcomeAccountPage) => Promise<void>>().mockResolvedValue(undefined),
@@ -59,7 +62,10 @@ function mount(language = 'zh-CN', takeNotice = vi.fn<() => Promise<WelcomeNotic
     return [
       document.title, element<HTMLImageElement>('img.bob-logo').alt,
       ...[...page.querySelectorAll('h1, header p, .bob-slider-hint')].map(item => item.textContent),
-      ...[...page.querySelectorAll('input')].map(item => `${item.placeholder} [${item.type}]`),
+      ...[...page.querySelectorAll('input')].map((item) => {
+        if (item.type !== 'checkbox') return `${item.placeholder} [${item.type}]`
+        return `${item.closest('label')!.textContent} [checkbox${item.checked ? ' checked' : ''}]`
+      }),
       ...[...page.querySelectorAll('button')].map(item => `${item.textContent || item.getAttribute('aria-label')}${item.disabled ? ' [disabled]' : ''}`),
       '',
     ].join('\n')
@@ -106,7 +112,7 @@ describe('desktop welcome presentation', () => {
     view.fill('  user  ', ' secret ')
     await view.submit()
     await view.submit()
-    expect(view.api.signIn).toHaveBeenCalledExactlyOnceWith('user', ' secret ')
+    expect(view.api.signIn).toHaveBeenCalledExactlyOnceWith('user', ' secret ', true)
     expect(view.button('#sign-in').disabled).toBe(true)
     expect(view.button('#sign-in').textContent).toBe(view.api.messages.bobSigningIn)
     expect(view.input('#bob-password').disabled).toBe(true)
@@ -136,7 +142,7 @@ describe('desktop welcome presentation', () => {
     expect(answer.trace.at(-1)).toMatchObject({ x: 250, y: 0 })
     expect(answer.trace.length).toBeGreaterThanOrEqual(2)
     expect(answer.trace.every((point, index) => index === 0 || point.t > answer.trace[index - 1]!.t)).toBe(true)
-    expect(view.api.signIn).toHaveBeenCalledExactlyOnceWith('user', 'secret')
+    expect(view.api.signIn).toHaveBeenCalledExactlyOnceWith('user', 'secret', true)
     expect(view.hidden('#done-page')).toBe(false)
   })
 
@@ -168,7 +174,7 @@ describe('desktop welcome presentation', () => {
     expect(view.hidden('#captcha-page')).toBe(false)
     await view.slide()
     expect(view.api.verifyCaptcha).toHaveBeenLastCalledWith(expect.objectContaining({ captchaId: 'puzzle-2' }))
-    expect(view.api.signIn).toHaveBeenCalledExactlyOnceWith('user', 'secret')
+    expect(view.api.signIn).toHaveBeenCalledExactlyOnceWith('user', 'secret', true)
   })
 
   it('returns to the puzzle when the site asks for one at sign-in', async () => {
@@ -291,6 +297,81 @@ describe('desktop welcome presentation', () => {
   })
 })
 
+describe('kept account name', () => {
+  const kept = (login: BobRememberedLogin) => vi.fn<() => Promise<BobRememberedLogin>>().mockResolvedValue(login)
+  const checkbox = (view: ReturnType<typeof mount>) => view.input('.bob-remember input')
+
+  it('draws the check mark from artwork the page itself supplies', () => {
+    const view = mount()
+    const references = [...view.document.querySelectorAll('.bob-remember use')].map(use => use.getAttribute('href')!)
+    expect(references).toHaveLength(1)
+    expect(view.document.querySelector(`symbol${references[0]!}`)?.querySelectorAll('path')).toHaveLength(1)
+  })
+
+  it('fills in the name and asks only for the password', async () => {
+    const view = mount('zh-CN', undefined, kept({ username: 'demo', remember: true }))
+    await act(async () => {})
+    expect(view.input('#bob-username').value).toBe('demo')
+    expect(view.input('#bob-password').value).toBe('')
+    expect(view.document.activeElement).toBe(view.input('#bob-password'))
+    expect(checkbox(view).checked).toBe(true)
+    fireEvent.change(view.input('#bob-password'), { target: { value: 'secret' } })
+    await view.submit()
+    expect(view.api.signIn).toHaveBeenCalledExactlyOnceWith('demo', 'secret', true)
+  })
+
+  it('removes the name as soon as the box is cleared, and signs in without keeping it', async () => {
+    const view = mount('zh-CN', undefined, kept({ username: 'demo', remember: true }))
+    await act(async () => {})
+    await act(async () => { fireEvent.click(checkbox(view)) })
+    expect(view.api.forgetLogin).toHaveBeenCalledOnce()
+    expect(view.input('#bob-username').value).toBe('demo')
+    fireEvent.change(view.input('#bob-password'), { target: { value: 'secret' } })
+    await view.submit()
+    expect(view.api.signIn).toHaveBeenCalledExactlyOnceWith('demo', 'secret', false)
+  })
+
+  it('keeps the box cleared for a person who declined before, and does not ask the Host again when it is set', async () => {
+    const view = mount('zh-CN', undefined, kept({ username: null, remember: false }))
+    await act(async () => {})
+    expect(checkbox(view).checked).toBe(false)
+    expect(view.document.activeElement).toBe(view.input('#bob-username'))
+    await act(async () => { fireEvent.click(checkbox(view)) })
+    expect(view.api.forgetLogin).not.toHaveBeenCalled()
+    view.fill('user', 'secret')
+    await view.submit()
+    expect(view.api.signIn).toHaveBeenCalledExactlyOnceWith('user', 'secret', true)
+  })
+
+  it('does not replace what the person typed before the name arrived', async () => {
+    const pending = Promise.withResolvers<BobRememberedLogin>()
+    const view = mount('zh-CN', undefined, vi.fn(() => pending.promise))
+    fireEvent.change(view.input('#bob-username'), { target: { value: 'other' } })
+    await act(async () => { pending.resolve({ username: 'demo', remember: true }) })
+    expect(view.input('#bob-username').value).toBe('other')
+  })
+
+  it('stays usable when the name cannot be read or removed', async () => {
+    const view = mount('zh-CN', undefined, vi.fn<() => Promise<BobRememberedLogin>>().mockRejectedValue(new Error('closed')))
+    view.api.forgetLogin.mockRejectedValue(new Error('closed'))
+    await act(async () => {})
+    await act(async () => { fireEvent.click(checkbox(view)) })
+    view.fill('user', 'secret')
+    await view.submit()
+    expect(view.api.signIn).toHaveBeenCalledExactlyOnceWith('user', 'secret', false)
+  })
+
+  it('returns to the password field when the second step is left', async () => {
+    const view = mount('zh-CN', undefined, kept({ username: 'demo', remember: true }))
+    await act(async () => {})
+    view.api.signIn.mockResolvedValue({ status: 'two-factor', expiresAt: Date.now() + 300_000 })
+    fireEvent.change(view.input('#bob-password'), { target: { value: 'secret' } })
+    await view.submit()
+    fireEvent.click(view.button('#two-factor-back'))
+    expect(view.document.activeElement).toBe(view.input('#bob-password'))
+  })
+})
+
 it('shows the hand-over when the account reports a completed sign-in and releases the subscription on unmount', () => {
   const view = mount()
   const publish = view.api.onAccountState.mock.calls[0]![0]
@@ -327,6 +408,20 @@ it.each(['zh-CN', 'en'])('keeps the expiry notice visible after returning to Wel
   } finally { cleanup(); vi.useRealTimers() }
 })
 
+it.each(['zh-CN', 'en'])('says once that a startup recovery reset the credentials: %s', async (language) => {
+  const takeNotice = vi.fn<() => Promise<WelcomeNotice | undefined>>().mockResolvedValue(undefined).mockResolvedValueOnce('credentials-reset')
+  const view = mount(language, takeNotice)
+  await act(async () => {})
+  const notice = screen.getByRole('alert')
+  expect(notice.textContent).toBe(view.api.messages.welcomeCredentialsReset)
+  await expect(`${notice.textContent}\n`).toMatchFileSnapshot(`./expected/welcome/${language}-credentials-reset.expected.txt`)
+  expect(view.button('#sign-in').closest('[hidden]')).toBeNull()
+  view.unmount()
+  mount(language, takeNotice)
+  await act(async () => {})
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 it('does not infer a notification from a retained expired account snapshot', async () => {
   const view = mount()
   await act(async () => { view.api.onAccountState.mock.calls[0]![0](signedOut) })
@@ -339,7 +434,7 @@ it('keeps the form usable when notification IPC fails', async () => {
   expect(screen.queryByRole('alert')).toBeNull()
   view.fill('user', 'secret')
   await view.submit()
-  expect(view.api.signIn).toHaveBeenCalledExactlyOnceWith('user', 'secret')
+  expect(view.api.signIn).toHaveBeenCalledExactlyOnceWith('user', 'secret', true)
 })
 
 it('ignores a notification received after its renderer unmounts', async () => {

@@ -14,7 +14,8 @@
   },
   "files": [
     "lib/index.js",
-    "lib/cli.js"
+    "lib/cli.js",
+    "cordis.patch.yml"
   ],
   "dependencies": {
     "koffi": "3.1.1",
@@ -31,7 +32,9 @@
     "@deepseek-ai/dsh-workspace": "workspace:*",
     "@deepseek-ai/dsh-plugin-manager": "workspace:*",
     "@deepseek-ai/dsh-shared-texture": "workspace:*",
-    "@deepseek-ai/dsh-site-browser": "workspace:*"
+    "@deepseek-ai/dsh-site-browser": "workspace:*",
+    "@deepseek-ai/dsh-remote-config": "workspace:*",
+    "@deepseek-ai/dsh-credentials-local": "workspace:*"
   },
   "devDependencies": {
     "ws": "^8.21.3",
@@ -43,12 +46,19 @@
     "@deepseek-ai/dsh-fs": "workspace:*",
     "@deepseek-ai/dsh-fs-local": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
+    "@deepseek-ai/dsh-session-store": "workspace:*",
     "@deepseek-ai/dsh-session-persistence": "workspace:*",
     "@deepseek-ai/dsh-sandbox-policy": "workspace:*",
     "@deepseek-ai/dsh-util-workspace-path": "workspace:*",
     "@deepseek-ai/dsh-brand": "workspace:*",
     "@deepseek-ai/dsh-tool-registry-native": "workspace:*",
+    "@deepseek-ai/dsh-web-search-local": "workspace:*",
     "@deepseek-ai/dsh-api-workspace-files": "workspace:*",
-    "@deepseek-ai/dsh-web-search-local": "workspace:*"
+    "@deepseek-ai/dsh-agent-loop-testkit": "workspace:*"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
   }
 }

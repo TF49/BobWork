@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Codex крючков",
-    "description": "Запускайте перехватчики из Codexooks.json в точках перехвата Bob Work."
+    "title": "Хуки Codex",
+    "description": "Запускает в точках перехвата Bob Work хуки Codex из файла hooks.json."
   }
 }

@@ -6,13 +6,13 @@ import { needsWelcome, WELCOME_IPC, type WelcomeOperations } from '../src/welcom
 const electron = vi.hoisted(() => ({
   create: vi.fn<(options: unknown) => ReturnType<typeof createWindow>>(),
   root: '/desktop-app',
-  handlers: new Map<string, (event: unknown, value?: unknown, attributes?: unknown) => Promise<unknown>>(),
+  handlers: new Map<string, (event: unknown, ...values: unknown[]) => Promise<unknown>>(),
 }))
 vi.mock('electron', () => ({
   app: { getAppPath: () => electron.root },
   BrowserWindow: vi.fn(function (options: unknown) { return electron.create(options) }),
   ipcMain: {
-    handle: (name: string, handler: (event: unknown, value?: unknown, attributes?: unknown) => Promise<unknown>) => {
+    handle: (name: string, handler: (event: unknown, ...values: unknown[]) => Promise<unknown>) => {
       if (electron.handlers.has(name)) throw new Error(`duplicate IPC handler: ${name}`)
       electron.handlers.set(name, handler)
     },
@@ -42,6 +42,8 @@ beforeEach(() => { electron.create.mockReset(); electron.handlers.clear() })
 const operations: WelcomeOperations = {
   analyticsEnabled: async () => true,
   takeNotice: async () => undefined,
+  rememberedLogin: async () => ({ username: 'user', remember: true }),
+  forgetLogin: async () => ({ username: null, remember: false }),
   loginOptions: async () => ({
     status: 'ready', passwordLogin: true, captcha: 'slide',
     registerUrl: 'http://localhost/sign-up', resetPasswordUrl: 'http://localhost/forgot-password',
@@ -74,6 +76,7 @@ describe('desktop welcome window', () => {
       expect(options.backgroundMaterial).toBe('acrylic')
       expect(options.titleBarOverlay).toMatchObject({ height: 42 })
     } else {
+      expect(options).toMatchObject({ frame: false, autoHideMenuBar: true })
       expect(options.backgroundColor).toBe('#FFFFFF')
       expect(options.vibrancy).toBeUndefined()
       expect(options.backgroundMaterial).toBeUndefined()
@@ -132,13 +135,20 @@ describe('desktop welcome window', () => {
     expect(await take(own)).toBe('session-expired')
     expect(takeNotice).toHaveBeenCalledOnce()
     const sign = electron.handlers.get(WELCOME_IPC.signIn)!
-    await expect(sign({ sender: {}, senderFrame: {} }, 'user', 'secret')).rejects.toThrow('unowned frame')
-    await expect(sign({ ...own, senderFrame: {} }, 'user', 'secret')).rejects.toThrow('unowned frame')
-    await expect(sign(own, '', 'secret')).rejects.toThrow('invalid sign-in')
-    await expect(sign(own, 'user', 'x'.repeat(1025))).rejects.toThrow('invalid sign-in')
+    await expect(sign({ sender: {}, senderFrame: {} }, 'user', 'secret', true)).rejects.toThrow('unowned frame')
+    await expect(sign({ ...own, senderFrame: {} }, 'user', 'secret', true)).rejects.toThrow('unowned frame')
+    await expect(sign(own, '', 'secret', true)).rejects.toThrow('invalid sign-in')
+    await expect(sign(own, 'user', 'x'.repeat(1025), true)).rejects.toThrow('invalid sign-in')
+    await expect(sign(own, 'user', 'secret', 'yes')).rejects.toThrow('invalid sign-in')
     expect(signIn).not.toHaveBeenCalled()
-    expect(await sign(own, 'user', 'secret')).toEqual({ status: 'signed-in' })
-    expect(signIn).toHaveBeenCalledExactlyOnceWith('user', 'secret')
+    expect(await sign(own, 'user', 'secret', false)).toEqual({ status: 'signed-in' })
+    expect(signIn).toHaveBeenCalledExactlyOnceWith('user', 'secret', false)
+    const remembered = electron.handlers.get(WELCOME_IPC.rememberedLogin)!
+    await expect(remembered({ ...own, senderFrame: {} })).rejects.toThrow('unowned frame')
+    expect(await remembered(own)).toEqual({ username: 'user', remember: true })
+    const forget = electron.handlers.get(WELCOME_IPC.forgetLogin)!
+    await expect(forget({ ...own, senderFrame: {} })).rejects.toThrow('unowned frame')
+    expect(await forget(own)).toEqual({ username: null, remember: false })
     const verify = electron.handlers.get(WELCOME_IPC.verifyCaptcha)!
     const answer = {
       captchaId: 'c1', x: 120, y: 40, interaction: 'pointer', pointerType: 'mouse', automation: false,

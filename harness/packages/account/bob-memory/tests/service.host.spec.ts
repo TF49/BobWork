@@ -213,7 +213,7 @@ describe('background review', () => {
 
   it('drops the collected text of a Session that closed', async () => {
     const { ctx, adapter } = await setup([textResponse('noted')], { reviewEnabled: true, reviewIdleMs: 50 })
-    const handle = await ctx.agentLoop.createAgent(ctx, {
+    const handle = await ctx.agents.create({
       sessionId: brandString<SessionId>('memory-closing'), agentOptions: { provider: 'mock', model: 'mock' }, meta: { cwd: project },
     })
     await turn(handle.agent, '记住：开发端口是 3100')

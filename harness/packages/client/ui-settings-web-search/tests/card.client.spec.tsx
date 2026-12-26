@@ -51,6 +51,7 @@ function shipped(): WebSearchCardState {
     ...settled,
     selectionBlocked: false,
     providersFailed: false,
+    providersRetrying: false,
     search: { selected: 'deepseek-search-api', options: SEARCH_OPTIONS, kind: 'deepseek', auto: false },
     fetch: { selected: 'http', options: FETCH_OPTIONS, kind: 'local', auto: false },
     count: field('10'),
@@ -59,7 +60,8 @@ function shipped(): WebSearchCardState {
     messagesBaseURL: field(''),
     maxUses: field('5'),
     legacyKey: undefined,
-    searchSwitch: undefined,
+    firecrawlKey: undefined,
+    searchSwitch: { enabled: true, overridden: false },
     engines: undefined,
   }
 }
@@ -80,6 +82,20 @@ function legacy(key: Partial<NonNullable<WebSearchCardState['legacyKey']>> = {})
     search: { ...base.search, selected: 'deepseek-official', kind: 'legacy' },
     searchBilling: undefined,
     legacyKey: { ...field(''), ref: 'DEEPSEEK_API_KEY', configured: false, writable: true, ...key },
+  }
+}
+
+/** Firecrawl search selected, with its key control. */
+function firecrawl(key: Partial<NonNullable<WebSearchCardState['firecrawlKey']>> = {}): WebSearchCardState {
+  const base = shipped()
+  return {
+    ...base,
+    search: {
+      selected: 'firecrawl', kind: 'firecrawl', auto: false,
+      options: [{ id: 'firecrawl', title: 'Firecrawl', description: { en: 'Firecrawl search.', zh: 'Firecrawl 搜索' }, missing: false }],
+    },
+    searchBilling: undefined,
+    firecrawlKey: { ...field(''), ref: 'FIRECRAWL_API_KEY', configured: false, writable: true, ...key },
   }
 }
 
@@ -206,6 +222,34 @@ describe('WebSearchCard billing', () => {
   })
 })
 
+describe('WebSearchCard Firecrawl search', () => {
+  it('shows the provider description, where to get a key, and the key control alone', () => {
+    const { actions } = renderPage(firecrawl())
+    expect(searchMenu().textContent).toBe('Firecrawl')
+    expect(paragraphs(en.searchSection)).toEqual([en.searchSwitchOnHint, 'Firecrawl 搜索', en.firecrawlKeyLink, en.firecrawlKeyHint])
+    const link = screen.getByRole('link', { name: en.firecrawlKeyLink })
+    expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')])
+      .toEqual(['https://www.firecrawl.dev/app/api-keys', '_blank', 'noopener noreferrer'])
+    for (const label of [en.count, en.baseUrl, en.maxUses]) expect(screen.queryByLabelText(label)).toBeNull()
+    const key = region(en.searchSection).getByLabelText(en.credential)
+    expect(key).toHaveProperty('type', 'password')
+    fireEvent.change(key, { target: { value: 'fc-new' } })
+    expect(actions.edit.mock.calls).toEqual([['firecrawlApiKey', 'fc-new']])
+  })
+
+  it('states whether a key is configured, and locks a key set outside the page or being saved', () => {
+    renderPage(firecrawl())
+    expect(region(en.searchSection).getByText(en.apiKeyUnsetApi)).toBeTruthy()
+    cleanup()
+    renderPage(firecrawl({ configured: true, writable: false }))
+    expect(region(en.searchSection).getByText(en.apiKeySet)).toBeTruthy()
+    expect(screen.getByLabelText(en.credential)).toHaveProperty('disabled', true)
+    cleanup()
+    renderPage({ ...firecrawl(), saving: true })
+    expect(screen.getByLabelText(en.credential)).toHaveProperty('disabled', true)
+  })
+})
+
 describe('WebSearchCard', () => {
   it('offers legacy search in both locales and renders its own settings', () => {
     const { actions } = renderPage(legacy())
@@ -297,7 +341,7 @@ describe('WebSearchCard', () => {
     expect(guide.getAttribute('target')).toBe('_blank')
     expect(guide.getAttribute('rel')).toBe('noopener noreferrer')
     // The description comes first; the guide link is the page's own line after it.
-    expect(paragraphs(en.searchSection).slice(0, 2)).toEqual([DESCRIPTIONS['deepseek-search-api']!.zh, en.searchGuide])
+    expect(paragraphs(en.searchSection).slice(1, 3)).toEqual([DESCRIPTIONS['deepseek-search-api']!.zh, en.searchGuide])
   })
 
   it('shows no settings while neither provider takes them', () => {
@@ -337,7 +381,7 @@ describe('WebSearchCard', () => {
       search: { ...base.search, options: [{ id: 'exa', title: 'Exa', description: { en: 'Exa search.', zh: 'Exa 搜索' }, missing: false }] },
       fetch: { ...base.fetch, selected: 'jina', kind: 'plugin', options: [{ id: 'jina', description: { en: 'Jina.', zh: '' }, missing: false }] },
     })
-    expect(paragraphs(en.searchSection)).toEqual(['Exa 搜索', en.pluginProviderHint])
+    expect(paragraphs(en.searchSection)).toEqual([en.searchSwitchOnHint, 'Exa 搜索', en.pluginProviderHint])
     // An empty translation shows no paragraph.
     expect(paragraphs(en.fetchSection)).toEqual([en.pluginProviderHint])
   })
@@ -418,15 +462,34 @@ describe('WebSearchCard', () => {
     expect(screen.queryByRole('link', { name: en.searchGuide })).toBeNull()
   })
 
-  it('reports a failed provider list read in each section and retries it', () => {
-    const { actions } = renderPage({ ...shipped(), providersFailed: true })
-    for (const name of [en.searchSection, en.fetchSection]) {
-      expect(region(name).getByRole('status').textContent).toBe(`${en.providersFailed}${en.retry}`)
-      fireEvent.click(region(name).getByRole('button', { name: en.retry }))
+  it.each([searchMenu, fetchMenu])('keeps the provider menu open through a failed retry and recovery', (trigger) => {
+    vi.useFakeTimers()
+    try {
+      const failed = { ...shipped(), providersFailed: true }
+      const { actions, store } = renderPage(failed)
+      expect(screen.queryByText(en.providersFailed)).toBeNull()
+      fireEvent.click(trigger())
+      const retry = () => screen.getByRole('menuitem', { name: /Retry/ })
+      expect(retry().textContent).toContain(en.providersFailed)
+      fireEvent.click(retry())
+      const progress = () => screen.getByRole('status', { name: en.providersLoading })
+      act(() => { vi.advanceTimersByTime(799) })
+      expect(progress().closest('button')?.disabled).toBe(true)
+      expect(within(progress()).getByText(en.providersFailed)).toBeTruthy()
+      expect(progress().querySelector('[data-state="ongoing"]')).not.toBeNull()
+      act(() => { vi.advanceTimersByTime(1) })
+      fireEvent.click(retry())
+      act(() => { store.set({ ...failed, providersRetrying: true }) })
+      act(() => { vi.advanceTimersByTime(1200) })
+      expect(progress()).toBeTruthy()
+      act(() => { store.set(shipped()) })
+      expect(screen.queryByRole('status')).toBeNull()
+      expect(trigger().getAttribute('aria-expanded')).toBe('true')
+      expect(actions.retryProviders).toHaveBeenCalledTimes(2)
+      expect(actions.selectProvider).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
     }
-    expect(zh.providersFailed).toBe('无法读取提供方列表，此菜单可能不完整')
-    expect(actions.retryProviders).toHaveBeenCalledTimes(2)
-    expect(searchMenu().textContent).toBe(en.providerDeepSeek)
   })
 
   it('shows no provider list notice while the list read succeeds', () => {
@@ -487,14 +550,13 @@ describe('WebSearchCard', () => {
   })
 })
 
-/** Local search selected with the web search switch served, as Bob Work composes it. */
+/** Local search selected, as Bob Work composes it. */
 function localSearch(state: Partial<WebSearchCardState> = {}): WebSearchCardState {
   const base = shipped()
   return {
     ...base,
     search: { selected: 'local', kind: 'local', auto: false, options: [...SEARCH_OPTIONS, { id: 'local', missing: false }] },
     searchBilling: undefined,
-    searchSwitch: { enabled: true, overridden: false },
     engines: { selected: ['baidu', 'bing', 'sogou'], overridden: false, invalid: false },
     ...state,
   }

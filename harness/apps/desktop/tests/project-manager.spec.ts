@@ -2,9 +2,10 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DESKTOP_HOST_PACKAGE } from '../src/core-package-set.ts'
 import { resolveDesktopPaths } from '../src/paths.ts'
-import { DesktopProjectManager } from '../src/project-manager.ts'
-import { readProfilePlugins } from '@deepseek-ai/dsh-app-boot'
+import { createPluginProfile, DesktopProjectManager } from '../src/project-manager.ts'
+import { readProfileManifest, writeProfileManifest, readProfilePlugins } from '@deepseek-ai/dsh-app-boot'
 import { runtimeFixture } from './runtime-fixture.ts'
 
 const CONNECTORS = '@deepseek-ai/dsh-client-ui-connectors'
@@ -140,7 +141,7 @@ describe('desktop external plugin profile', () => {
     const path = join(manager.paths.profile, 'package.json')
     const bundles = () => (JSON.parse(readFileSync(path, 'utf8')) as { dsh: { profile: { bundles: string[] } } }).dsh.profile.bundles
     await manager.applyRelease()
-    expect(bundles()).toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', CONNECTORS])
+    expect(bundles()).toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', DESKTOP_HOST_PACKAGE, CONNECTORS])
     const manifest = JSON.parse(readFileSync(path, 'utf8')) as { dsh: { profile: { bundles: string[] } } }
     manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(name => name !== CONNECTORS)
     writeFileSync(path, JSON.stringify(manifest))
@@ -156,7 +157,7 @@ describe('desktop external plugin profile', () => {
     writeFileSync(join(manager.paths.profile, DEFAULTS), '{broken')
     await manager.applyRelease()
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
-      name: 'p', dependencies: { plugin: '1.0.0' }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'plugin', CONNECTORS] } },
+      name: 'p', dependencies: { plugin: '1.0.0' }, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', DESKTOP_HOST_PACKAGE, 'plugin', CONNECTORS] } },
     })
     expect(JSON.parse(readFileSync(join(manager.paths.profile, DEFAULTS), 'utf8'))).toEqual({ enabled: [CONNECTORS] })
   })
@@ -165,7 +166,7 @@ describe('desktop external plugin profile', () => {
     const { manager } = setup()
     mkdirSync(manager.paths.profile, { recursive: true })
     const path = join(manager.paths.profile, 'package.json')
-    const before = JSON.stringify({ dsh: { profile: { bundles: [CONNECTORS] } } })
+    const before = JSON.stringify({ dsh: { profile: { bundles: [DESKTOP_HOST_PACKAGE, CONNECTORS] } } })
     writeFileSync(path, before)
     writeFileSync(join(manager.paths.profile, DEFAULTS), JSON.stringify({ enabled: ['retired', 3] }))
     await manager.applyRelease()
@@ -175,18 +176,6 @@ describe('desktop external plugin profile', () => {
       writeFileSync(join(manager.paths.profile, DEFAULTS), record)
       await manager.applyRelease()
       expect(JSON.parse(readFileSync(join(manager.paths.profile, DEFAULTS), 'utf8'))).toEqual({ enabled: [CONNECTORS] })
-    }
-  })
-
-  it('leaves a profile without a readable bundle list for the Host to report', async () => {
-    const { manager } = setup()
-    mkdirSync(manager.paths.profile, { recursive: true })
-    const path = join(manager.paths.profile, 'package.json')
-    for (const content of ['{broken', JSON.stringify({ name: 'p' })]) {
-      writeFileSync(path, content)
-      await expect(manager.applyRelease()).resolves.toBeUndefined()
-      expect(readFileSync(path, 'utf8')).toBe(content)
-      expect(existsSync(join(manager.paths.profile, DEFAULTS))).toBe(false)
     }
   })
 
@@ -386,4 +375,17 @@ describe('desktop link-backend projections', () => {
     expect(lstatSync(join(profile, 'node_modules', 'bridge'), { throwIfNoEntry: false })).toBeUndefined()
     expect(existsSync(join(target, 'package.json'))).toBe(true)
   })
+})
+
+
+it('adds the Desktop bundle to an existing profile before third-party overrides only once', () => {
+  const root = temporaryRoot()
+  createPluginProfile(root)
+  const manifest = readProfileManifest('test', root)
+  writeProfileManifest(root, { ...manifest, dsh: { profile: { bundles: ['@deepseek-ai/dsh-web-app', 'third-party'] } } })
+  createPluginProfile(root)
+  createPluginProfile(root)
+  expect(readProfileManifest('test', root).dsh?.profile?.bundles).toEqual([
+    '@deepseek-ai/dsh-web-app', '@deepseek-ai/dsh-desktop-host', 'third-party',
+  ])
 })

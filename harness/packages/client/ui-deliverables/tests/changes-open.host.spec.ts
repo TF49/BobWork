@@ -71,9 +71,10 @@ async function fixture() {
   const restore = vi.fn(async (sessionId: SessionId, seq: number, _options: { force: boolean }, _signal: AbortSignal) =>
     sessionId === 'owner' && seq === 9 ? restored : undefined)
   ctx.provide('workspaceChanges', { summary, diff, restore })
-  const opener = vi.fn(async (_request: { path: string; action?: 'reveal' }, _signal: AbortSignal) => ({ opened: true as const }))
-  const applications = vi.fn(async () => [{ id: 'player', name: 'Player', default: true, icon: null }])
-  ctx.provide('sessionController', { workspacePathApplications: applications, openWorkspacePath: opener, workspaceDesktop: () => ({ name: 'desktop', available: true, fileManager: 'finder' }) } as never)
+  const opener = vi.spyOn(ctx.desktopFiles, 'open').mockResolvedValue({ opened: true })
+  const applications = vi.spyOn(ctx.desktopFiles, 'applications')
+    .mockResolvedValue([{ id: 'player', name: 'Player', default: true, icon: null }])
+  const desktop = vi.spyOn(ctx.desktopFiles, 'hostDesktop').mockReturnValue({ name: 'desktop', available: true, fileManager: 'finder' })
   new ConnectionAuthentication(ctx)
   const connection = new HostConnectionService(ctx, [])
   await ctx.plugin(deliverables)
@@ -85,7 +86,7 @@ async function fixture() {
     handler.fetch(new Request(`http://localhost${CHANGES_RESTORE_PATH}${query}`, { method }), connection.browserPeer)
   return {
     browserPeer: connection.browserPeer, handler, applications, root, cwd, ctx, data, readEvent, open, read, compare, comparison, diff,
-    opener, outside, summary, restore, restored, restoreTurn,
+    desktop, opener, outside, summary, restore, restored, restoreTurn,
   }
 }
 
@@ -206,10 +207,9 @@ describe('changed files native open route', () => {
   })
 
   it('refuses opening without a desktop or a verified Host mapping and reports launcher failures', async () => {
-    const { ctx, open, opener } = await fixture()
-    const desktop = vi.spyOn(ctx.sessionController, 'workspaceDesktop').mockReturnValue({ name: 'desktop', available: false, fileManager: null })
+    const { ctx, desktop, open, opener } = await fixture()
+    desktop.mockReturnValueOnce({ name: 'desktop', available: false, fileManager: null })
     expect((await open()).status).toBe(409)
-    desktop.mockRestore()
     const mapping = vi.spyOn(ctx.fs, 'processPathFromHostPath').mockReturnValue(undefined)
     expect((await open()).status).toBe(422)
     mapping.mockRestore()

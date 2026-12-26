@@ -5,7 +5,7 @@
  */
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
-import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createDetachedSession, MemorySessionDataService, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -16,7 +16,7 @@ import type { BobModelApiResult } from '@deepseek-ai/dsh-bob-account'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { SESSION_FORMAT_VERSION, Session, type SessionId } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -46,6 +46,7 @@ async function setup(answer: Answer, listed = ['gpt-5', 'gpt-image-2', 'gpt-imag
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   provideWorkingDirectoryFixture(ctx, dir)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
@@ -66,9 +67,9 @@ async function setup(answer: Answer, listed = ['gpt-5', 'gpt-image-2', 'gpt-imag
 }
 
 let sessions = 0
-function newAgent() {
+async function newAgent(ctx: Context) {
   const id = brandString<SessionId>(`image-session-${++sessions}`)
-  return { options: {}, session: Session.create(id, [], { version: SESSION_FORMAT_VERSION, id, createdAt: 0, cwd: dir, isSeeded: false }) }
+  return { options: {}, session: await createDetachedSession(ctx, { id, meta: { cwd: dir } }) }
 }
 
 let calls = 0
@@ -105,7 +106,7 @@ describe('image-generation skill', () => {
 describe('generate_images', () => {
   it('is offered to every Agent without a skill, until the plugin is disposed', async () => {
     const { ctx, fiber } = await setup(queued([]))
-    const [first, second] = [newAgent(), newAgent()]
+    const [first, second] = [await newAgent(ctx), await newAgent(ctx)]
     expect(ctx.tools.get(IMAGE_TOOL, first as never)?.name).toBe('generate_images')
     expect(ctx.tools.get(IMAGE_TOOL, second as never)?.name).toBe('generate_images')
     await fiber.dispose()
@@ -114,7 +115,7 @@ describe('generate_images', () => {
 
   it('saves the image in the working directory and reports the path, model and attempt', async () => {
     const { ctx, sent } = await setup(queued([image()]))
-    const result = await generate(ctx, newAgent(), [{ prompt: '  a red square  ', size: '1536x1024', quality: 'high', file_name: 'Red Square!.PNG' }])
+    const result = await generate(ctx, await newAgent(ctx), [{ prompt: '  a red square  ', size: '1536x1024', quality: 'high', file_name: 'Red Square!.PNG' }])
     expect(result.isError).toBe(false)
     const [saved] = outcomes(result.value) as Saved[]
     expect(saved).toMatchObject({ model: 'gpt-image-2.5-flare', attempts: 1, bytes: PNG.byteLength, media_type: 'image/png' })
@@ -130,14 +131,14 @@ describe('generate_images', () => {
 
   it('names the file after the part of the suggestion before its first dot', async () => {
     const { ctx } = await setup(queued([image()]))
-    const result = await generate(ctx, newAgent(), [{ prompt: 'a red square', file_name: 'Story-01.png, then story-02' }])
+    const result = await generate(ctx, await newAgent(ctx), [{ prompt: 'a red square', file_name: 'Story-01.png, then story-02' }])
     const [saved] = outcomes(result.value) as Saved[]
     expect(basename(saved!.path)).toMatch(/^story-01-\d{8}-\d{6}-[0-9a-f]{4}\.png$/u)
   })
 
   it('retries three times across the listed models before it saves the image', async () => {
     const { ctx, sent } = await setup(queued([busy, { kind: 'no-answer', sent: false }, busy, image()]))
-    const result = await generate(ctx, newAgent(), [{ prompt: 'a red square' }])
+    const result = await generate(ctx, await newAgent(ctx), [{ prompt: 'a red square' }])
     expect(result.isError).toBe(false)
     expect(outcomes(result.value)[0]).toMatchObject({ model: 'gpt-image-2', attempts: 4 })
     expect(sent.map(request => (request.body as { model: string }).model)).toEqual(['gpt-image-2.5-flare', 'gpt-image-2', 'gpt-image-2.5-flare', 'gpt-image-2'])
@@ -146,7 +147,7 @@ describe('generate_images', () => {
 
   it('reports the last failure and writes no file when every attempt fails', async () => {
     const { ctx, sent } = await setup(() => busy)
-    const result = await generate(ctx, newAgent(), [{ prompt: 'a red square' }])
+    const result = await generate(ctx, await newAgent(ctx), [{ prompt: 'a red square' }])
     expect(result.isError).toBe(true)
     expect(text(result)).toContain('Image generation failed after 4 attempts')
     expect(text(result)).toContain('HTTP 503: no available channel')
@@ -156,7 +157,7 @@ describe('generate_images', () => {
 
   it('creates the images of a batch independently and reports each outcome in order', async () => {
     const { ctx, sent } = await setup((_path, body) => promptOf(body).includes('blocked') ? busy : image())
-    const result = await generate(ctx, newAgent(), [
+    const result = await generate(ctx, await newAgent(ctx), [
       { prompt: 'a red square', file_name: 'one' }, { prompt: 'a blocked square', file_name: 'two' }, { prompt: 'a green square', file_name: 'three' },
     ])
     expect(result.isError).toBe(false)
@@ -175,7 +176,7 @@ describe('generate_images', () => {
   it('fails the call when no image of a batch is created, keeping the failure class they share', async () => {
     const refused: BobModelApiResult = { kind: 'answered', status: 400, body: { error: { message: 'content policy' } } }
     const { ctx } = await setup(() => refused)
-    const result = await generate(ctx, newAgent(), [{ prompt: 'a' }, { prompt: 'b' }])
+    const result = await generate(ctx, await newAgent(ctx), [{ prompt: 'a' }, { prompt: 'b' }])
     expect(result.isError).toBe(true)
     expect(text(result)).toContain('None of the 2 images was created. 1. The image request was refused')
     expect(text(result)).toContain('2. The image request was refused')
@@ -190,7 +191,7 @@ describe('generate_images', () => {
       inFlight--
       return image()
     })
-    const result = await generate(ctx, newAgent(), [{ prompt: 'a' }, { prompt: 'b' }, { prompt: 'c' }, { prompt: 'd' }])
+    const result = await generate(ctx, await newAgent(ctx), [{ prompt: 'a' }, { prompt: 'b' }, { prompt: 'c' }, { prompt: 'd' }])
     expect(result.isError).toBe(false)
     expect(sent).toHaveLength(4)
     expect(peak).toBe(2)
@@ -202,7 +203,7 @@ describe('generate_images', () => {
     const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3])
     await writeFile(join(dir, 'logo.jpg'), JPEG)
     const { ctx, sent } = await setup(queued([image()]))
-    const result = await generate(ctx, newAgent(), [{ prompt: 'put the logo on the photo', references: ['in/photo.png', join(dir, 'logo.jpg')], file_name: 'edited' }])
+    const result = await generate(ctx, await newAgent(ctx), [{ prompt: 'put the logo on the photo', references: ['in/photo.png', join(dir, 'logo.jpg')], file_name: 'edited' }])
     expect(result.isError).toBe(false)
     expect(basename((outcomes(result.value)[0] as Saved).path)).toMatch(/^edited-/u)
     expect(sent).toHaveLength(1)
@@ -222,7 +223,7 @@ describe('generate_images', () => {
     await writeFile(join(dir, 'notes.txt'), 'plain text')
     await writeFile(join(dir, 'big.png'), Buffer.concat([PNG, Buffer.alloc(1_000)]))
     const { ctx, sent } = await setup(queued([image()]))
-    const result = await generate(ctx, newAgent(), [{ prompt: 'edit it', references: [reference] }, { prompt: 'a new square' }])
+    const result = await generate(ctx, await newAgent(ctx), [{ prompt: 'edit it', references: [reference] }, { prompt: 'a new square' }])
     expect(result.isError).toBe(false)
     expect(outcomes(result.value)[0]).toEqual({ error: expect.stringContaining(message) as string })
     expect(sent.map(request => request.path)).toEqual(['/v1/images/generations'])
@@ -230,7 +231,7 @@ describe('generate_images', () => {
 
   it('fails without a request when the key lists no model of the configured series', async () => {
     const { ctx, sent } = await setup(queued([image()]), ['gpt-5', 'gpt-image-1', 'claude-sonnet-5'])
-    const result = await generate(ctx, newAgent(), [{ prompt: 'a red square' }])
+    const result = await generate(ctx, await newAgent(ctx), [{ prompt: 'a red square' }])
     expect(result.isError).toBe(true)
     expect(text(result)).toContain('lists no image model')
     expect(sent).toEqual([])
@@ -246,7 +247,7 @@ describe('generate_images', () => {
     [[{ prompt: 'a', file_name: `story-01.png ${'x'.repeat(60)}` }], 'file_name must be a short name of at most 64 characters'],
   ])('refuses %j before any request', async (images, message) => {
     const { ctx, sent } = await setup(queued([image()]))
-    const result = await generate(ctx, newAgent(), images)
+    const result = await generate(ctx, await newAgent(ctx), images)
     expect(result.isError).toBe(true)
     expect(text(result)).toContain(message)
     expect(sent).toEqual([])

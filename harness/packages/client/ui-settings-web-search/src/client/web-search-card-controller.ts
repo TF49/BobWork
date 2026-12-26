@@ -1,32 +1,10 @@
 /**
- * The web search and fetch page's staged form over five settings namespaces:
- * `web`, whose `searchProvider` and `fetchProvider` the two provider menus
- * write, `web-deepseek-api` for the DeepSeek Search and Fetch APIs,
- * `web-search-deepseek` for legacy Messages search, `tool-web`, whose
- * `search` switch decides whether the model gets the `web_search` tool, and
- * `web-search-local` for the engines local search tries.
- *
- * A selection equal to the deployment's composed value clears the override
- * instead of storing a copy of it, and while the deployment composes no
- * provider for a capability its menu also offers automatic selection, which
- * clears the override. The menus offer the providers the Host reports through
- * `web/listProviders`, the official ones first in a fixed order and the rest
- * in registration order, plus a selected id the Host no longer registers. A
- * failed read is reported on the page with a retry.
- *
- * The DeepSeek Search and Fetch APIs take no credential values here: each
- * has a billing menu, written to `searchBilling` or `fetchBilling`, that
- * chooses which DeepSeek credential it sends. Their own endpoint fields are
- * YAML-only: the page reads them to report that they override billing and
- * never writes them. Legacy Messages search keeps its key control.
- *
- * The legacy key's literal never rides a response, so the page learns only
- * whether one is configured and writes it through the credentials domain,
- * addressed by the reference `web-search-deepseek.apiKeyEnv` names. A key
- * draft belongs to the reference its control addressed when it was typed: it
- * is dropped when that reference changes or the page stops showing the
- * control, and a save writes it under that reference. The key is still staged
- * with the rest of the form, so one save covers everything the page shows.
+ * Stages provider, billing and API key changes together. Selecting a deployment default clears the
+ * override. Endpoint overrides are read-only here. Never save a key draft after its credential
+ * reference changes or its control disappears.
+ * The web service's `searchEnabled` switch decides whether the model gets the `web_search` tool, and
+ * `web-search-local` holds the engines local search tries.
+ * @see [Understand the implementation](../../README.md#understand-the-implementation)
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
@@ -46,12 +24,12 @@ import {
 export const WEB_SEARCH_NS = 'web-search-deepseek'
 /** Namespace of the DeepSeek Search and Fetch API providers. */
 export const WEB_API_NS = 'web-deepseek-api'
-/** Namespace of the web service's provider selection. */
+/** Namespace of the web service's search switch and provider selection. */
 export const WEB_NS = 'web'
-/** Namespace of the model-facing web tools. */
-export const TOOL_WEB_NS = 'tool-web'
 /** Namespace of the local search provider. */
 export const LOCAL_SEARCH_NS = 'web-search-local'
+/** Namespace of the Firecrawl search provider. */
+export const FIRECRAWL_NS = 'web-search-firecrawl'
 
 /** Engines local search can try, in the order the page lists them; spelled here for the same reason as the namespaces. */
 export const LOCAL_SEARCH_ENGINES = ['baidu', 'bing', 'sogou', 'duckduckgo'] as const
@@ -70,6 +48,7 @@ export const PROVIDER_IDS = {
   apiSearch: 'deepseek-search-api',
   legacySearch: 'deepseek-official',
   localSearch: 'local',
+  firecrawlSearch: 'firecrawl',
   localFetch: 'http',
   apiFetch: 'deepseek-fetch-api',
 } as const
@@ -86,14 +65,17 @@ const MENU_ORDER = {
 /** Credential reference legacy Messages search resolves when its section names none. */
 const DEFAULT_API_KEY_REF = 'DEEPSEEK_API_KEY'
 
-/** Form field the credential control stages under. */
-const API_KEY_FIELD = 'legacyApiKey'
+/** Credential reference Firecrawl search resolves when its section names none. */
+const DEFAULT_FIRECRAWL_KEY_REF = 'FIRECRAWL_API_KEY'
+
+/** Form field the shown key control stages under; the page shows at most one. */
+const API_KEY_FIELD = 'apiKey'
 
 /** Settings-section fields the face edits as text. */
 export type WebSectionField = 'count' | 'messagesBaseURL' | 'maxUses'
 
-/** The legacy key control. */
-export type WebApiKeyField = 'legacyApiKey'
+/** The key controls: the one of legacy Messages search, and the one of Firecrawl search. */
+export type WebApiKeyField = 'legacyApiKey' | 'firecrawlApiKey'
 
 /** Controls the face edits as text: the key controls and the settings-section fields. */
 export type WebSearchCardField = WebApiKeyField | WebSectionField
@@ -106,6 +88,12 @@ export interface WebProviderSelection {
   fetchProvider?: string
 }
 
+/** The web service fields this page edits. */
+export interface WebServiceSettings extends WebProviderSelection {
+  /** Whether searches run, and with them whether the model gets the `web_search` tool. */
+  searchEnabled?: boolean
+}
+
 /** The Messages search fields this page edits. */
 export interface WebLegacySettings {
   /** Credential reference naming the environment key. */
@@ -116,10 +104,10 @@ export interface WebLegacySettings {
   maxUses?: number
 }
 
-/** The model-facing web tool field this page edits. */
-export interface WebToolSettings {
-  /** Whether the model gets the `web_search` tool. */
-  search?: boolean
+/** The Firecrawl search field this page reads. */
+export interface WebFirecrawlSettings {
+  /** Credential reference naming the Firecrawl API key. */
+  apiKeyEnv?: string
 }
 
 /** The local search field this page edits. */
@@ -175,17 +163,17 @@ export interface WebProviderOption {
 }
 
 /** What the Search section shows for its selected provider. */
-export type WebSearchKind = 'deepseek' | 'legacy' | 'local' | 'plugin' | 'none'
+export type WebSearchKind = 'deepseek' | 'legacy' | 'local' | 'firecrawl' | 'plugin' | 'none'
 /** What the Fetch section shows for its selected provider. */
 export type WebFetchKind = 'local' | 'deepseek' | 'plugin' | 'none'
 
-/** The legacy key control. */
+/** One key control. */
 export interface WebApiKeyState extends SettingsFieldState {
   /** Whether the Host reports a credential configured for the referenced key. */
   configured: boolean
   /** Whether the credentials domain accepts a write for it; false disables the control. */
   writable: boolean
-  /** The credential reference the control writes: `web-search-deepseek.apiKeyEnv`, or its default. */
+  /** The credential reference the control writes: the selected provider's `apiKeyEnv`, or its default. */
   ref: string
 }
 
@@ -229,6 +217,8 @@ export interface WebSearchCardState extends SettingsFormShell {
    * incomplete.
    */
   providersFailed: boolean
+  /** Both menus share the same pending provider read. */
+  providersRetrying: boolean
   /** The Search section. */
   search: WebProviderSectionState<WebSearchKind>
   /** The Fetch section. */
@@ -245,8 +235,10 @@ export interface WebSearchCardState extends SettingsFormShell {
   maxUses: SettingsFieldState
   /** Legacy key control, present only while the legacy provider is selected. */
   legacyKey: WebApiKeyState | undefined
-  /** The web search switch, present while the Host serves the web tools' namespace. */
-  searchSwitch: WebSearchSwitchState | undefined
+  /** Firecrawl key control, present only while Firecrawl search is selected. */
+  firecrawlKey: WebApiKeyState | undefined
+  /** The web search switch. */
+  searchSwitch: WebSearchSwitchState
   /** Local search engines, present only while the Search section selects local search. */
   engines: WebSearchEnginesState | undefined
 }
@@ -290,19 +282,19 @@ function isBilling(text: string): text is WebBilling {
 
 /** Settings scopes for the namespaces the page edits. */
 export interface WebSearchCardScopes {
-  /** The web service's provider selection. */
-  web: SettingsFormScope<WebProviderSelection>
+  /** The web service's search switch and provider selection. */
+  web: SettingsFormScope<WebServiceSettings>
   /** Search and Fetch API settings. */
   api: SettingsFormScope<WebApiSettings>
   /** Legacy Messages search settings. */
   legacy: SettingsFormScope<WebLegacySettings>
-  /** The model-facing web tools. */
-  tools: SettingsFormScope<WebToolSettings>
   /** Local search settings. */
   local: SettingsFormScope<WebLocalSearchSettings>
+  /** Firecrawl search settings. */
+  firecrawl: SettingsFormScope<WebFirecrawlSettings>
 }
 
-/** What the credentials domain last reported for the legacy key control. */
+/** What the credentials domain last reported for the reference the key control addresses. */
 interface CredentialState {
   /** Reference this answer describes; a stale response for another one is dropped. */
   ref: string
@@ -317,11 +309,11 @@ type CredentialViews = Readonly<Record<string, { configured: boolean; writable: 
 
 /** Bridges the settings scopes, the provider lists, and the credentials domain onto the page. */
 export class WebSearchCardController {
-  private readonly selection: SettingsFormModel<WebProviderSelection>
+  private readonly selection: SettingsFormModel<WebServiceSettings>
   private readonly api: SettingsFormModel<WebApiSettings>
   private readonly legacy: SettingsFormModel<WebLegacySettings>
-  private readonly tools: SettingsFormModel<WebToolSettings>
   private readonly local: SettingsFormModel<WebLocalSearchSettings>
+  private readonly firecrawl: SettingsFormModel<WebFirecrawlSettings>
   private readonly store: SnapshotStore<WebSearchCardState>
   private readonly unsubscribe: (() => void)[]
   private credential: CredentialState
@@ -334,24 +326,28 @@ export class WebSearchCardController {
   private droppingDraft = false
   private providers: ProviderList | undefined
   private providersFailed = false
+  private providersRetrying = false
   private providerReadSequence = 0
   private selectionServed = false
   private disposed = false
 
   /**
    * @param scopes - the bound settings scopes for the page's namespaces.
-   * @param ctx - the page plugin's context, whose `remote.credentials` namespace
-   * answers for the credential the legacy key control references, and whose
-   * `remote.web` namespace lists the registered providers.
+   * @param ctx - the page plugin's context, whose `remote:credentials` namespace
+   * answers for the credential the shown key control references, and whose
+   * `remote:web` namespace lists the registered providers.
    */
   constructor(
     private readonly scopes: WebSearchCardScopes,
     private readonly ctx: ClientContext,
   ) {
-    this.credential = { ref: this.ref(), configured: false, writable: true }
-    this.draftRef = this.ref()
-    this.savingRef = this.draftRef
     this.selection = new SettingsFormModel(scopes.web, [
+      {
+        field: 'searchEnabled',
+        format: value => value === false ? 'false' : 'true',
+        // Drafts come only from setSearchEnabled, which stages `true` or `false`.
+        parse: text => ({ kind: 'set', value: text !== 'false' }),
+      },
       settingsTextField('searchProvider'), settingsTextField('fetchProvider'),
     ], [{ field: API_KEY_FIELD, write: text => this.writeKey(text) }])
     this.api = new SettingsFormModel(scopes.api, [
@@ -374,12 +370,6 @@ export class WebSearchCardController {
         return Number.isInteger(value) && value >= 1 ? { kind: 'set', value } : undefined
       } },
     ])
-    this.tools = new SettingsFormModel(scopes.tools, [{
-      field: 'search',
-      format: value => value === false ? 'false' : 'true',
-      // Drafts come only from setSearchEnabled, which stages `true` or `false`.
-      parse: text => ({ kind: 'set', value: text !== 'false' }),
-    }])
     this.local = new SettingsFormModel(scopes.local, [{
       field: 'browserEngines',
       format: value => Array.isArray(value) ? value.filter(item => typeof item === 'string').join(',') : '',
@@ -389,11 +379,16 @@ export class WebSearchCardController {
         return engines.length === 0 ? undefined : { kind: 'set', value: engines }
       },
     }])
+    // The page only reads this section, for the reference its key control writes.
+    this.firecrawl = new SettingsFormModel(scopes.firecrawl, [])
+    this.credential = { ref: this.ref(), configured: false, writable: true }
+    this.draftRef = this.ref()
+    this.savingRef = this.draftRef
     this.selectionServed = this.selection.shell().available
     this.store = createSnapshotStore(this.projection())
     this.unsubscribe = [
       ...this.forms().map(form => form.bind(() => form.shell()).subscribe(() => { this.publish() })),
-      ...[scopes.web, scopes.api, scopes.legacy].map(scope => scope.subscribe(() => { this.queueCredentialRead() })),
+      ...[scopes.web, scopes.api, scopes.legacy, scopes.firecrawl].map(scope => scope.subscribe(() => { this.queueCredentialRead() })),
       scopes.web.subscribe(() => {
         // The provider list comes from the web service; a Host that starts
         // serving it registers providers this page has not read.
@@ -425,7 +420,7 @@ export class WebSearchCardController {
 
   /** Every form the page stages, in save order: the selection last. */
   private forms(): readonly SettingsFormModel<unknown>[] {
-    return [this.api, this.legacy, this.local, this.tools, this.selection] as readonly SettingsFormModel<unknown>[]
+    return [this.api, this.legacy, this.firecrawl, this.local, this.selection] as readonly SettingsFormModel<unknown>[]
   }
 
   /** The provider id a selection field stages. */
@@ -468,6 +463,7 @@ export class WebSearchCardController {
     if (id === PROVIDER_IDS.apiSearch) return this.api.shell().available ? 'deepseek' : 'none'
     if (id === PROVIDER_IDS.legacySearch) return this.legacy.shell().available ? 'legacy' : 'none'
     if (id === PROVIDER_IDS.localSearch) return this.local.shell().available ? 'local' : 'none'
+    if (id === PROVIDER_IDS.firecrawlSearch) return this.firecrawl.shell().available ? 'firecrawl' : 'none'
     return this.providers === undefined ? 'none' : 'plugin'
   }
 
@@ -479,14 +475,26 @@ export class WebSearchCardController {
     return this.providers === undefined ? 'none' : 'plugin'
   }
 
-  /** The reference the key control addresses, from the legacy settings or the default. */
+  /**
+   * The reference the key control addresses: the Firecrawl one while Firecrawl search is selected, otherwise the
+   * legacy one. Each comes from its provider's section, or is that provider's default.
+   */
   private ref(): string {
-    return this.scopes.legacy.getSnapshot().value?.apiKeyEnv || DEFAULT_API_KEY_REF
+    return this.keyShown() === 'firecrawlApiKey'
+      ? this.scopes.firecrawl.getSnapshot().value?.apiKeyEnv || DEFAULT_FIRECRAWL_KEY_REF
+      : this.scopes.legacy.getSnapshot().value?.apiKeyEnv || DEFAULT_API_KEY_REF
   }
 
-  /** Whether the page shows the key control. */
-  private keyShown(): boolean {
-    return this.searchKind() === 'legacy'
+  /** The key control the page shows, if any. */
+  private keyShown(): WebApiKeyField | undefined {
+    const kind = this.searchKind()
+    if (kind === 'legacy') return 'legacyApiKey'
+    return kind === 'firecrawl' ? 'firecrawlApiKey' : undefined
+  }
+
+  /** The state of one key control, or undefined while the page does not show it. */
+  private key(control: WebApiKeyField): WebApiKeyState | undefined {
+    return this.keyShown() === control ? { ...this.selection.field(API_KEY_FIELD), ...this.credential } : undefined
   }
 
   /**
@@ -496,7 +504,7 @@ export class WebSearchCardController {
    */
   private dropStaleKeyDraft(): void {
     if (this.selection.field(API_KEY_FIELD).text === '') return
-    if (this.keyShown() && this.draftRef === this.ref()) return
+    if (this.keyShown() !== undefined && this.draftRef === this.ref()) return
     this.droppingDraft = true
     try {
       this.selection.actions().edit(API_KEY_FIELD, '')
@@ -507,11 +515,12 @@ export class WebSearchCardController {
 
   /**
    * Stage a key draft for the reference the control addresses now.
+   * @param control - the key control the text was typed into.
    * @param text - the draft text.
    */
-  private editKey(text: string): void {
-    // The page shows no key control, so a draft would belong to no reference.
-    if (!this.keyShown()) return
+  private editKey(control: WebApiKeyField, text: string): void {
+    // The page does not show this control, so its draft would belong to no reference or to another provider's.
+    if (this.keyShown() !== control) return
     this.draftRef = this.ref()
     this.selection.actions().edit(API_KEY_FIELD, text)
   }
@@ -534,6 +543,7 @@ export class WebSearchCardController {
       ...shell,
       selectionBlocked: shell.invalid || shell.failed,
       providersFailed: this.providersFailed,
+      providersRetrying: this.providersRetrying,
       search: {
         selected: searchSelected,
         options: this.options('search', searchSelected),
@@ -551,10 +561,12 @@ export class WebSearchCardController {
       fetchBilling: this.fetchKind() === 'deepseek' ? this.billing('fetch') : undefined,
       messagesBaseURL: this.legacy.field('baseURL'),
       maxUses: this.legacy.field('maxUses'),
-      legacyKey: this.keyShown() ? { ...this.selection.field(API_KEY_FIELD), ...this.credential } : undefined,
-      searchSwitch: this.tools.shell().available
-        ? { enabled: this.tools.field('search').text !== 'false', overridden: this.tools.field('search').overridden }
-        : undefined,
+      legacyKey: this.key('legacyApiKey'),
+      firecrawlKey: this.key('firecrawlApiKey'),
+      searchSwitch: {
+        enabled: this.selection.field('searchEnabled').text !== 'false',
+        overridden: this.selection.field('searchEnabled').overridden,
+      },
       engines: this.searchKind() === 'local' ? this.engines() : undefined,
     }
   }
@@ -591,10 +603,15 @@ export class WebSearchCardController {
   private async readProviders(): Promise<void> {
     if (this.disposed) return
     const sequence = ++this.providerReadSequence
+    if (this.providersFailed && !this.providersRetrying) {
+      this.providersRetrying = true
+      this.publish()
+    }
     const response = await this.ctx.remote.web.listProviders()
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- dispose() can run during the await.
     if (this.disposed || sequence !== this.providerReadSequence) return
     if (response.ok) this.providers = response.value
+    this.providersRetrying = false
     this.providersFailed = !response.ok
     this.publish()
   }
@@ -677,7 +694,7 @@ export class WebSearchCardController {
     return {
       hooks: { webSearchCard: this.store },
       edit: (field, text) => {
-        if (field === 'legacyApiKey') { this.editKey(text); return }
+        if (field === 'legacyApiKey' || field === 'firecrawlApiKey') { this.editKey(field, text); return }
         if (field === 'messagesBaseURL' || field === 'maxUses') {
           this.legacy.actions().edit(field === 'messagesBaseURL' ? 'baseURL' : field, text)
           return
@@ -733,9 +750,9 @@ export class WebSearchCardController {
    * @param enabled - whether the model gets the `web_search` tool.
    */
   private setSearchEnabled(enabled: boolean): void {
-    const composed = (this.scopes.tools.getSnapshot().base as WebToolSettings | undefined)?.search ?? true
-    if (composed === enabled) this.tools.actions().resetField('search')
-    else this.tools.actions().edit('search', String(enabled))
+    const composed = (this.scopes.web.getSnapshot().base as WebServiceSettings | undefined)?.searchEnabled ?? true
+    if (composed === enabled) this.selection.actions().resetField('searchEnabled')
+    else this.selection.actions().edit('searchEnabled', String(enabled))
   }
 
   /**
@@ -760,7 +777,7 @@ export class WebSearchCardController {
   private async save(): Promise<void> {
     const state = this.projection()
     if (!state.available || state.invalid || state.saving) return
-    for (const form of [this.api, this.legacy, this.local, this.tools]) {
+    for (const form of [this.api, this.legacy, this.local]) {
       if (!form.shell().available || !form.shell().dirty) continue
       await form.save()
       if (form.shell().failed) return

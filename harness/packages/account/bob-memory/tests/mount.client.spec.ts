@@ -98,7 +98,7 @@ async function fixture() {
     edit: vi.fn(() => Promise.resolve<unknown>({ ok: false, error: new RemoteError('bobMemory/rejected', 'secret', { reason: 'MEMORY_SECRET' }) })),
     forget: vi.fn(() => Promise.resolve<unknown>({ ok: true, value: undefined })),
   }
-  ctx.provide('remote.bobMemory', calls as never)
+  ctx.provide('remote:bobMemory', calls as never)
   ctx.provide('locale', new LocaleRuntime(ctx))
   await ctx.plugin(SlotRegistry)
   ctx.slots.register({

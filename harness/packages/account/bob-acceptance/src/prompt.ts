@@ -54,7 +54,7 @@ export function acceptanceSystemPrompt(maxChecks: number): string {
     '',
     'Answer with one JSON object and nothing else:',
     '{"verdict":"pass|partial|fail","summary":"...","checks":[{"requirement":"...","result":"met|partial|unmet|unknown","evidence":"...","sources":["..."]}]}',
-    'verdict is pass when every requirement is met, fail when the main requirement is not met, and partial otherwise. Write summary, requirement and evidence in the language of the user\'s request. Keep summary under 60 words and each evidence under 80 words.',
+    'verdict is pass when every requirement is met, fail when the main requirement is not met, and partial otherwise. 使用中文回答: write summary, requirement and evidence in Chinese, quote file text as it is, and keep the JSON field names and the listed verdict and result values as given. Keep summary under 60 words and each evidence under 80 words.',
   ].join('\n')
 }
 

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Firecrawl-Websuche",
+    "description": "Durchsucht das Web über die Firecrawl-Such-API mit deinem Firecrawl-API-Schlüssel. Jede Suche verbraucht Firecrawl-Guthaben, und der Suchtext geht an Firecrawl."
+  }
+}

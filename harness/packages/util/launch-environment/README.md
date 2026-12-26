@@ -57,7 +57,7 @@ Names match the way the platform matches them: exactly on POSIX, case-insensitiv
 
 ### Credential sealing key
 
-A launcher that protects credentials at rest fills `ctx.credentialSealing` with a 32-byte key before any entry mounts; `credentialSealingOf(ctx)` returns it, or `undefined` when credentials stay plaintext. Bob Work desktop passes the key from its OS keychain through the private Host handoff, never through the environment that agent processes inherit. `SEALED_CREDENTIALS_PREFIX` and `isSealedCredentialsDocument` let a launcher that lost its key recognize a document it can no longer open.
+A launcher that protects credentials at rest fills `ctx.credentialSealing` with a 32-byte key before any entry mounts; `credentialSealingOf(ctx)` returns it, or `undefined` when credentials stay plaintext. Bob Work desktop passes the key from its OS keychain through the private Host handoff, never through the environment that agent processes inherit. `SEALED_CREDENTIALS_PREFIX` and `isSealedCredentialsDocument` let a launcher that lost its key recognize a document it can no longer open, whatever its format version.
 
 -----
 

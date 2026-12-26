@@ -56,7 +56,7 @@ function registerUi(ctx: Context): void {
  */
 export async function mountNotify(ctx: Context, contribution: TypertRemoteContribution): Promise<() => Promise<void>> {
   const unmountRemote = await ctx.remote.$mount(contribution)
-  const ui = ctx.inject(['remote.bobNotify', ...inject.slice(1)], registerUi)
+  const ui = ctx.inject(['remote:bobNotify', ...inject.slice(1)], registerUi)
   return async () => {
     await ui.dispose()
     await unmountRemote()

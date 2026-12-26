@@ -22,9 +22,7 @@ import {
 import type { DesktopPaths } from './paths.ts'
 import type { DesktopRelease } from './release.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
-import {
-  initProfile, readProfileManifest, removeLinkProjections, sanitizeProfile, writeProfileManifest, type ProfileManifest,
-} from '@deepseek-ai/dsh-app-boot'
+import { initProfile, readProfileManifest, writeProfileBundles, removeLinkProjections, sanitizeProfile } from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES, type ProfileTemplate } from '@deepseek-ai/dsh-official-bundles'
 
 const PROJECT_NAME = '@deepseek-ai/dsh-desktop-runtime'
@@ -34,7 +32,7 @@ const WEB_PROFILE = PROFILE_TEMPLATES.web as ProfileTemplate
 /** Optional bundles Desktop switches on in its profile: the Connectors tab of the Plugins page. */
 const DESKTOP_DEFAULT_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-client-ui-connectors']
 /** Bundle layers of a new or recovered Desktop profile. */
-const DESKTOP_BUNDLES: readonly string[] = [...WEB_PROFILE.bundles, ...DESKTOP_DEFAULT_BUNDLES]
+const DESKTOP_BUNDLES: readonly string[] = [...WEB_PROFILE.bundles, DESKTOP_HOST_PACKAGE, ...DESKTOP_DEFAULT_BUNDLES]
 /** Profile file naming the default bundles Desktop has already switched on, so one the person switches off stays off. */
 const DEFAULTS_FILE = 'bob-work-defaults.json'
 const WORKSPACE_SETTINGS = 'nodeLinker: hoisted\nautoInstallPeers: false\n'
@@ -52,32 +50,22 @@ function workspaceFile(overrides: Readonly<Record<string, string>> = {}): string
   const coreBuildKey = coreBuildSpec === undefined
     ? CORE_BUILD_PACKAGE
     : `${CORE_BUILD_PACKAGE}@${coreBuildSpec.replace('file:./', 'file:')}`
-  return `packages:\n  - .\n\n${overrideSection}${WORKSPACE_SETTINGS}allowBuilds:\n  node-pty: true\n  koffi: true\n  fs-ext: true\n  ${JSON.stringify(coreBuildKey)}: true\n  '@google/genai': false\n  protobufjs: false\n  node-addon-require-builtin: false\n`
+  return `packages:\n  - .\n\n${overrideSection}${WORKSPACE_SETTINGS}allowBuilds:\n  node-pty: true\n  koffi: false\n  fs-ext: true\n  ${JSON.stringify(coreBuildKey)}: true\n  '@google/genai': false\n  protobufjs: false\n  node-addon-require-builtin: false\n`
 }
 
 /**
  * Add each Desktop default bundle that this profile has not received yet to the end of its bundle list, then record it.
- * A profile whose manifest cannot be read or has no bundle list is left for the Host to report.
+ * Requires the readable bundle list that {@link createPluginProfile} leaves behind.
  */
 function enableDefaultBundles(projectDir: string): void {
   const path = join(projectDir, DEFAULTS_FILE)
   const applied = appliedDefaults(path)
   const pending = DESKTOP_DEFAULT_BUNDLES.filter(name => !applied.includes(name))
   if (pending.length === 0) return
-  let manifest: ProfileManifest
-  try {
-    manifest = readProfileManifest('dsh', projectDir)
-  } catch (_unreadable) {
-    // The Host reports an unreadable profile manifest when it loads the profile.
-    return
-  }
-  const bundles = manifest.dsh?.profile?.bundles
-  if (!Array.isArray(bundles)) return
+  const manifest = readProfileManifest('dsh', projectDir)
+  const bundles = manifest.dsh?.profile?.bundles ?? []
   const added = pending.filter(name => !bundles.includes(name))
-  if (added.length > 0) {
-    const profile = { ...manifest.dsh?.profile, bundles: [...bundles, ...added] }
-    writeProfileManifest(projectDir, { ...manifest, dsh: { ...manifest.dsh, profile } })
-  }
+  if (added.length > 0) writeProfileBundles(projectDir, manifest, [...bundles, ...added])
   writeJson(path, { enabled: [...applied, ...pending] })
 }
 
@@ -187,7 +175,7 @@ export function createRuntimeProjectMetadata(projectDir: string, release: Deskto
     private: true,
     version: '0.0.0',
     dependencies: desktopCorePackageOverrides(packageSet),
-    dsh: { profile: { bundles: [...WEB_PROFILE.bundles] } },
+    dsh: { profile: { bundles: [...DESKTOP_BUNDLES] } },
   }
   writeJson(join(projectDir, 'package.json'), manifest)
   writeFileSync(
@@ -212,13 +200,20 @@ export function createDevelopmentProjectMetadata(projectDir: string, release: De
       [DSH_PACKAGE]: release.version,
       [DESKTOP_HOST_PACKAGE]: release.version,
     },
-    dsh: { profile: { bundles: [...WEB_PROFILE.bundles] } },
+    dsh: { profile: { bundles: [...DESKTOP_BUNDLES] } },
   }
   writeJson(join(projectDir, 'package.json'), manifest)
   writeFileSync(join(projectDir, 'pnpm-workspace.yaml'), workspaceFile(), { mode: 0o600 })
 }
 
-/** Create the first external plugin profile without running a package manager. */
+/** Initialize the desktop profile and retain its private bundle in existing compositions. */
 export function createPluginProfile(projectDir: string): void {
   initProfile(projectDir, DESKTOP_BUNDLES)
+  const manifest = readProfileManifest('dsh', projectDir)
+  const bundles = manifest.dsh?.profile?.bundles ?? []
+  if (bundles.includes(DESKTOP_HOST_PACKAGE)) return
+  const hostIndex = bundles.findLastIndex(name => WEB_PROFILE.bundles.includes(name)) + 1
+  writeProfileBundles(projectDir, manifest, [
+    ...bundles.slice(0, hostIndex), DESKTOP_HOST_PACKAGE, ...bundles.slice(hostIndex),
+  ])
 }

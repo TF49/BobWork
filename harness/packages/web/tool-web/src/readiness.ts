@@ -11,7 +11,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
  * step is ready. The check asks about the provider `agent.model.current()`
  * names and runs when the Agent is created, which awaits it; when its Session
  * records a model selection, a request on another route, or a preset change;
- * when a credential or the set of Web providers changes; and for Agents that
+ * when a credential, the set of Web providers, or the web service's settings change; and for Agents that
  * exist when the plugin loads. A step that starts while a check runs uses the
  * previous answer, and a newer check for the same Agent discards an older
  * one's answer. A rejected check hides the tool from that Agent and logs one

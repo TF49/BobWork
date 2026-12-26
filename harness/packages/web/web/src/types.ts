@@ -11,11 +11,13 @@ import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 declare module '@deepseek-ai/cordis' {
   interface Events {
     /**
-     * The set of registered search or fetch providers changed: one provider
-     * registered, or its registration was disposed. Payload-free; consumers
-     * re-read `ctx.web.listProviders()` (Remote `web/listProviders`) for the
-     * new list. Fires after each committed registry mutation. Observer failures
-     * are contained and cannot veto the mutation.
+     * The registered search or fetch providers, or the settings that select
+     * among them, changed: one provider registered, its registration was
+     * disposed, or a config field of the web service was saved. Payload-free;
+     * consumers re-read `ctx.web.listProviders()` (Remote `web/listProviders`),
+     * `ctx.web.searchReady()`, or `ctx.web.fetchReady()`. Fires after each
+     * committed change. Observer failures are contained and cannot veto the
+     * change.
      * @mode emit
      */
     'web/providers-changed'(): void

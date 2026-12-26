@@ -213,7 +213,7 @@ export const en = {
 export const ja = {
   'panel': 'スキル',
   'title': 'スキル',
-  'intro': 'スキルはタスクのやり方をまとめたものです。該当するタスクではエージェントがそれに従い、会話で /名前 と入力して直接呼び出すこともできます。',
+  'intro': 'スキルはタスクのやり方をまとめたものです。該当するタスクではエージェントがそれに従い、会話で /name と入力して直接呼び出すこともできます。',
   'tabs': 'スキルの表示',
   'tab.catalog': 'スキル一覧',
   'tab.mine': '自分のスキル',
@@ -314,7 +314,7 @@ export const ja = {
 export const es = {
   'panel': 'Habilidades',
   'title': 'Habilidades',
-  'intro': 'Una habilidad es una forma escrita de hacer una tarea: el agente la sigue cuando surge una tarea parecida, y puedes llamarla en una conversación escribiendo /nombre.',
+  'intro': 'Una habilidad es una forma escrita de hacer una tarea: el agente la sigue cuando surge una tarea parecida, y puedes llamarla en una conversación escribiendo /name.',
   'tabs': 'Vistas de habilidades',
   'tab.catalog': 'Catálogo',
   'tab.mine': 'Mis habilidades',
@@ -415,7 +415,7 @@ export const es = {
 export const fr = {
   'panel': 'Compétences',
   'title': 'Compétences',
-  'intro': 'Une compétence décrit par écrit comment faire une tâche : l’agent la suit quand une tâche correspondante se présente, et vous pouvez l’appeler dans une conversation en tapant /nom.',
+  'intro': 'Une compétence décrit par écrit comment faire une tâche : l’agent la suit quand une tâche correspondante se présente, et vous pouvez l’appeler dans une conversation en tapant /name.',
   'tabs': 'Vues des compétences',
   'tab.catalog': 'Catalogue',
   'tab.mine': 'Mes compétences',
@@ -516,7 +516,7 @@ export const fr = {
 export const de = {
   'panel': 'Skills',
   'title': 'Skills',
-  'intro': 'Ein Skill beschreibt schriftlich, wie eine Aufgabe erledigt wird: Der Agent folgt ihm bei passenden Aufgaben, und du kannst ihn im Gespräch mit /Name direkt aufrufen.',
+  'intro': 'Ein Skill beschreibt schriftlich, wie eine Aufgabe erledigt wird: Der Agent folgt ihm bei passenden Aufgaben, und du kannst ihn im Gespräch mit /name direkt aufrufen.',
   'tabs': 'Skill-Ansichten',
   'tab.catalog': 'Katalog',
   'tab.mine': 'Meine Skills',
@@ -617,7 +617,7 @@ export const de = {
 export const ru = {
   'panel': 'Навыки',
   'title': 'Навыки',
-  'intro': 'Навык — это записанный способ выполнить задачу: агент следует ему, когда появляется подходящая задача, а в разговоре его можно вызвать, набрав /имя.',
+  'intro': 'Навык — это записанный способ выполнить задачу: агент следует ему, когда появляется подходящая задача, а в разговоре его можно вызвать, набрав /name.',
   'tabs': 'Разделы навыков',
   'tab.catalog': 'Каталог',
   'tab.mine': 'Мои навыки',
@@ -718,7 +718,7 @@ export const ru = {
 export const pt = {
   'panel': 'Habilidades',
   'title': 'Habilidades',
-  'intro': 'Uma habilidade é uma forma escrita de fazer uma tarefa: o agente a segue quando surge uma tarefa parecida, e você pode chamá-la numa conversa digitando /nome.',
+  'intro': 'Uma habilidade é uma forma escrita de fazer uma tarefa: o agente a segue quando surge uma tarefa parecida, e você pode chamá-la numa conversa digitando /name.',
   'tabs': 'Visões de habilidades',
   'tab.catalog': 'Catálogo',
   'tab.mine': 'Minhas habilidades',
