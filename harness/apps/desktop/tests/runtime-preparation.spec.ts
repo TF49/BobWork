@@ -192,23 +192,31 @@ it.each(['electron', 'primary'] as const)('drains the sibling after Windows %s f
   }
 })
 
-it.each(['mac-arm64', 'mac-x64'] as const)('keeps %s primary preparation after Electron extraction', async (target) => {
+it.each(['mac-arm64', 'mac-x64'] as const)('overlaps %s Electron extraction and primary preparation', async (target) => {
   state.target = target
   const electron = Promise.withResolvers<undefined>()
-  let extracting = false
+  const primary = Promise.withResolvers<undefined>()
+  const started = new Set<string>()
+  const preparePrimary = state.preparePrimary.getMockImplementation()!
   state.extractElectron.mockImplementation(async () => {
-    extracting = true
+    started.add('electron')
     await electron.promise
+  })
+  state.preparePrimary.mockImplementation(async () => {
+    started.add('primary')
+    await primary.promise
+    await preparePrimary()
   })
   const outcome = import('../scripts/prepare-runtime.ts').then(() => undefined, (error: unknown) => error)
   try {
-    await vi.waitFor(() => { expect(extracting).toBe(true) }, { timeout: 5000 })
-    expect(state.preparePrimary).not.toHaveBeenCalled()
+    await vi.waitFor(() => { expect([...started].sort()).toEqual(['electron', 'primary']) }, { timeout: 5000 })
     electron.resolve(undefined)
+    primary.resolve(undefined)
     expect(await outcome).toBeUndefined()
     expect(state.preparePrimary).toHaveBeenCalledOnce()
   } finally {
     electron.resolve(undefined)
+    primary.resolve(undefined)
     await outcome
   }
 })

@@ -60,6 +60,26 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24'
+      - name: Get pnpm store directory
+        id: pnpm-store
+        working-directory: harness
+        run: |
+          $store = (pnpm store path --silent).Trim()
+          "path=$store" >> $env:GITHUB_OUTPUT
+      - name: Cache pnpm store
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('harness/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Cache desktop runtime downloads
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: harness/apps/desktop/.desktop-build/downloads
+          key: ${{ runner.os }}-x64-desktop-downloads-${{ hashFiles('harness/apps/desktop/package.json', 'harness/scripts/primary-runtime/lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-x64-desktop-downloads-
       - name: Install Harness dependencies
         working-directory: harness
         run: |
@@ -81,6 +101,7 @@ jobs:
         working-directory: harness
         env:
           BOB_WORK_RELEASE_REPOSITORY: ${{ github.repository }}
+          DSH_TYPESCRIPT_COMPILER: typescript7
         run: pnpm --filter @deepseek-ai/dsh-desktop run package:win:x64:unsigned
       - name: Package Windows release
         run: ./scripts/package-release.ps1 -Tag "${{ needs.check-version.outputs.tag }}"
@@ -100,7 +121,7 @@ jobs:
     if: needs.check-version.outputs.should_release == 'true'
     permissions:
       contents: read
-    runs-on: ${{ matrix.target == 'mac-x64' && 'macos-15-intel' || vars.BOBWORK_MAC_ARM64_RUNNER || 'macos-26' }}
+    runs-on: ${{ matrix.target == 'mac-x64' && (vars.BOBWORK_MAC_X64_RUNNER || 'macos-15-intel') || (vars.BOBWORK_MAC_ARM64_RUNNER || 'macos-15') }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -117,6 +138,24 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24'
+      - name: Get pnpm store directory
+        id: pnpm-store
+        working-directory: harness
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - name: Cache pnpm store
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('harness/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Cache desktop runtime downloads
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: harness/apps/desktop/.desktop-build/downloads
+          key: ${{ runner.os }}-${{ matrix.target }}-desktop-downloads-${{ hashFiles('harness/apps/desktop/package.json', 'harness/scripts/primary-runtime/lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.target }}-desktop-downloads-
       - name: Install Harness dependencies
         working-directory: harness
         run: |
@@ -131,6 +170,7 @@ jobs:
           BOB_WORK_RELEASE_REPOSITORY: ${{ github.repository }}
           DESKTOP_TARGET: ${{ matrix.target }}
           DSH_DESKTOP_SMOKE_SKIP_OFFICE: ${{ matrix.target == 'mac-x64' && '1' || '0' }}
+          DSH_TYPESCRIPT_COMPILER: typescript7
         run: pnpm --filter @deepseek-ai/dsh-desktop run "package:mac:${DESKTOP_TARGET#mac-}:unsigned"
       - name: Package macOS release
         run: |
