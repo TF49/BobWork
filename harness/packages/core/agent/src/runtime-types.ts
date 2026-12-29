@@ -9,7 +9,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { Scoped } from '@deepseek-ai/dsh-scope'
 import type {
-  FinishReason, LlmAttemptId, LlmCallConfig, MessageId, ReasoningEffortId, ResolvedRetryPolicy, StreamChunk, TokenUsage,
+  FinishReason, LlmAttemptId, LlmCallConfig, LlmFailure, MessageId, ReasoningEffortId, ResolvedRetryPolicy, StreamChunk, TokenUsage,
 } from '@deepseek-ai/dsh-llm'
 import type { AgentCancelCause, Session, SessionSeq, UserMessage } from '@deepseek-ai/dsh-session'
 export type { AgentCancelCause } from '@deepseek-ai/dsh-session'
@@ -147,6 +147,8 @@ export type PreStepDecision =
     messages: UserMessage[]
     /** Start a distinct model-message series before this step's admitted messages. */
     startsRequestSeries?: true
+    /** Close the turn with this failure once the messages are in history, without sending a request. */
+    failure?: LlmFailure
   }
 
 /**
@@ -238,7 +240,8 @@ declare module './types.ts' {
     readonly ctx: Context
 
     /**
-   * Clear queued and steering work — unless `keepInbox` — and abort the active
+   * Clear queued and steering work — unless `keepInbox`, and except the user's
+   * own messages when the cause is `disposed` — and abort the active
    * turn or between-turn task. The first cause wins for that activity. With no
    * active activity, cancellation is a no-op and does not arm later work.
    * Queue-write failures still abort the activity and propagate to the caller.
@@ -421,9 +424,10 @@ declare module '@deepseek-ai/cordis' {
      * replacement may adjust controls but must keep the provider, model, and
      * reasoning effort selection. On step admission,
      * this runs after assembly and `step/start`, before the system prompt and
-     * accepted user batch are committed. Cancellation here or during subsequent
-     * `prepareCall()` resolution commits neither. The prepared call capability
-     * governs prompt admission. Model-visible content must use logged channels;
+     * accepted user batch are committed. A failure here or during subsequent
+     * `prepareCall()` resolution commits both before the turn closes, and so
+     * does a cancellation that keeps the inbox; one that clears it commits
+     * neither. The prepared call capability governs prompt admission. Model-visible content must use logged channels;
      * this waterfall cannot mutate messages.
      * @deprecated Retained for existing listeners; do not add new listeners.
      * Use agent.model.select() before step preparation for model and reasoning

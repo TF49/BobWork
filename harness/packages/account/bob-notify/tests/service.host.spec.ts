@@ -125,7 +125,7 @@ function guest(ctx: Context): Context {
 }
 
 describe('system notifications of turns', () => {
-  it('reports a long turn that finished or failed, and nothing for a short, stopped, or switched-off one', async () => {
+  it('reports a long turn that finished or failed, and nothing for a short, stopped, or capped one', async () => {
     let now = 0
     vi.spyOn(Date, 'now').mockImplementation(() => now)
     const { ctx, notified } = await setup({ config: { language: 'en', longTaskMs: 60_000 } })
@@ -145,6 +145,9 @@ describe('system notifications of turns', () => {
     main.start(4)
     now = 301_000
     main.end({ kind: 'completed' }, 4)
+    main.start(5)
+    now = 390_000
+    main.end({ kind: 'error', error: { message: 'cap reached', code: 'SPENDING_LIMIT' } }, 5)
     const untitled = emitter(ctx, sessionOf())
     now = 400_000
     untitled.start()

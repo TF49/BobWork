@@ -123,9 +123,11 @@ it.each(['loop', 'root'] as const)('unloads %s while a background child is stopp
   })
   expect(started.isError).toBe(false)
   const child = await requestEntered.promise
-  for (const target of ['next-step', 'next-turn'] as const) {
-    child.send(createUserMessage({ content: [{ type: 'text', text: target }], source: { kind: 'user' } }), target, false)
-  }
+  const [steering, queued] = (['next-step', 'next-turn'] as const).map((target) => {
+    const sent = createUserMessage({ content: [{ type: 'text', text: target }], source: { kind: 'user' } })
+    child.send(sent, target, false)
+    return sent
+  })
   const disposal = owner === 'loop' ? loop.dispose() : ctx.fiber.dispose()
   // Teardown cancels the in-flight child while it is still inside agent/request.
   await childCancelObserved.promise
@@ -134,11 +136,10 @@ it.each(['loop', 'root'] as const)('unloads %s while a background child is stopp
   expect(child.status).toBe('idle')
   const events = child.session.snapshotEvents()
   expect(events.at(-1)).toMatchObject({ type: 'turn/end', data: { reason: { kind: 'aborted' } } })
+  // Disposal moves the steering message to the head of next-turn and keeps both.
   expect(events.filter(event => event.type === 'agent/inbox/spliced' && event.data.outcome === 'canceled'))
-    .toMatchObject([
-      { data: { target: 'next-step', removedCount: 1 } },
-      { data: { target: 'next-turn', removedCount: 1 } },
-    ])
+    .toMatchObject([{ data: { target: 'next-step', removedCount: 1 } }])
+  expect(child.inbox.nextTurn).toEqual([steering, queued])
   if (owner === 'loop') {
     const verify = new Context()
     onTestFinished(async () => { await verify.fiber.dispose() })

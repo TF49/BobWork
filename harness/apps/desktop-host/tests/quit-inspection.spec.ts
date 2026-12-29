@@ -70,9 +70,16 @@ describe('Desktop Host quit inspection', () => {
     const owner = agent('busy')
     if (kind === 'running') owner.status = 'running'
     else if (kind === 'job') jobs.set(owner.id, ['stopping'])
-    else owner.inbox[kind].push({ queued: true })
+    else owner.inbox[kind].push({ source: { kind: 'schedule' } })
     agents.push(owner)
     expect(await inspect()).toEqual({ activeTasks: true, scheduledTasks: false })
+  })
+
+  it.each(['nextTurn', 'nextStep'] as const)('does not count the user\'s own messages waiting in %s, which stay after a quit', async (queue) => {
+    const owner = agent('waiting')
+    owner.inbox[queue].push({ source: { kind: 'user' } })
+    agents.push(owner)
+    expect(await inspect()).toEqual({ activeTasks: false, scheduledTasks: false })
   })
 
   it('counts an armed schedule family in any loaded session and stops at the first one', async () => {

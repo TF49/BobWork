@@ -8,24 +8,34 @@ import { z } from 'zod'
 // Explicit manual requests use a fixed product policy, independent of automatic retry configuration.
 const CONTINUABLE_FAILURES: ReadonlySet<string> = new Set([
   'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_RESPONSE', 'STREAM_CLOSED', 'INVALID_TOOL_ARGUMENTS',
+  // Choosing another key or model lets the same turn go on.
+  'MODEL_GROUP_UNAVAILABLE', 'MODEL_NOT_IN_GROUP',
 ])
 
 const endingSchema = z.number().int().nonnegative().transform(brandNumber<SessionSeq>).nullable()
 const stateSchema = z.object({
   admitted: z.boolean(),
-  failedAttempt: z.boolean(),
+  /** What became of the last step's request; `unsent` until an attempt settles. */
+  request: z.enum(['unsent', 'failed', 'answered']),
   ending: endingSchema,
 })
 
 /** Recoverable manual-continuation facts over admitted user input and empty retry messages. */
 export type ContinuationState = z.infer<typeof stateSchema>
 
-const EMPTY: ContinuationState = { admitted: false, failedAttempt: false, ending: null }
+const EMPTY: ContinuationState = { admitted: false, request: 'unsent', ending: null }
 
-/** Eligibility requires admitted human work and a failed settlement in the last request step. */
+function withRequest(state: ContinuationState, request: ContinuationState['request']): ContinuationState {
+  return state.request === request ? state : { ...state, request }
+}
+
+/**
+ * Eligibility requires admitted human work whose last step failed without an answer. A request that was never sent can
+ * be sent again whatever stopped it; one the model service refused needs a code of the manual policy.
+ */
 export const continuationProjectionDefinition = {
   key: 'conversationContinuation',
-  stateVersion: 4,
+  stateVersion: 5,
   stateSchema,
   init: (): ContinuationState => EMPTY,
   apply: (state, event) => {
@@ -33,19 +43,21 @@ export const continuationProjectionDefinition = {
       case 'turn/start':
         return EMPTY
       case 'step/start':
+        return withRequest(state, 'unsent')
       case 'assistant/message':
-        return state.failedAttempt ? { ...state, failedAttempt: false } : state
+        return withRequest(state, 'answered')
+      case 'assistant/attempt':
+        return withRequest(state, 'failed')
       case 'user/message':
         return !state.admitted && event.surfaceOp === 'append'
           && ((event.data.source.kind === 'user' && event.data.content.length > 0)
             || (event.data.source.kind === 'retry' && event.data.content.length === 0))
           ? { ...state, admitted: true } : state
-      case 'assistant/attempt':
-        return state.failedAttempt ? state : { ...state, failedAttempt: true }
       case 'turn/end': {
-        const ending = event.data.reason.kind === 'error' && CONTINUABLE_FAILURES.has(event.data.reason.error.code)
-          && state.admitted && state.failedAttempt ? event.seq : null
-        return ending === null ? EMPTY : { ...EMPTY, ending }
+        const { reason } = event.data
+        const continuable = reason.kind === 'error' && state.admitted
+          && (state.request === 'unsent' || (state.request === 'failed' && CONTINUABLE_FAILURES.has(reason.error.code)))
+        return continuable ? { ...EMPTY, ending: event.seq } : EMPTY
       }
       default:
         return state

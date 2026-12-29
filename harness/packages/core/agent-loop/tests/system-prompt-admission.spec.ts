@@ -621,7 +621,7 @@ describe('prepared-route prompt admission', () => {
     { selected: undefined, proposed: brandString<ReasoningEffortId>('high') },
     { selected: brandString<ReasoningEffortId>('high'), proposed: brandString<ReasoningEffortId>('low') },
     { selected: brandString<ReasoningEffortId>('high'), proposed: undefined },
-  ])('rejects an agent/request effort change from $selected to $proposed before input admission', async ({ selected, proposed }) => {
+  ])('rejects an agent/request effort change from $selected to $proposed and keeps the step input', async ({ selected, proposed }) => {
     const adapter = new MockAdapter([textResponse('never')], {
       efforts: [{ id: brandString<ReasoningEffortId>('low'), name: 'Low' }, { id: brandString<ReasoningEffortId>('high'), name: 'High' }],
       defaultEffort: brandString<ReasoningEffortId>('low'),
@@ -638,7 +638,8 @@ describe('prepared-route prompt admission', () => {
     await send(h.agent, 'reject the changed effort')
     expect(adapter.requests).toEqual([])
     const events = h.agent.session.snapshotEvents()
-    expect(events.filter(event => ['request/header', 'user/message', 'system/message'].includes(event.type))).toEqual([])
+    expect(events.map(event => event.type).filter(type => ['request/header', 'user/message', 'system/message'].includes(type)))
+      .toEqual(['system/message', 'user/message'])
     expect(events.at(-1)).toMatchObject({
       type: 'turn/end', data: { reason: { kind: 'error', error: {
         message: `agent "admission": agent/request proposed reasoning effort "${proposed ?? 'adapter default'}" after step preparation fixed "${selected ?? 'adapter default'}"; use agent.model.select() before step preparation`,

@@ -789,9 +789,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the model IDs in the site\'s order; empty until a key listed its models.',
       },
       {
-        signature: 'async requestModelApi(path: string, body: unknown, options: { timeoutMs: number; signal?: AbortSignal }): Promise<BobModelApiResult>',
+        signature: 'async requestModelApi( path: string, body: unknown, options: { timeoutMs: number; signal?: AbortSignal; sessionId?: string }, ): Promise<BobModelApiResult>',
         description: 'Send one request to the site\'s model API under the current model key. The key goes only to the configured site origin and is never returned.',
-        parameters: [{ name: 'path', description: 'path of the model API below `/v1/`, such as `/v1/images/generations`.' }, { name: 'body', description: 'a `FormData`, sent as `multipart/form-data`, or a JSON value.' }, { name: 'options', description: 'deadline of the request in milliseconds, and the caller\'s cancellation.' }],
+        parameters: [{ name: 'path', description: 'path of the model API below `/v1/`, such as `/v1/images/generations`.' }, { name: 'body', description: 'a `FormData`, sent as `multipart/form-data`, or a JSON value.' }, { name: 'options', description: 'deadline of the request in milliseconds, the caller\'s cancellation, and the conversation the request belongs to, which the site receives in its headers.' }],
         returns: 'the answer, or why there is none. The caller\'s cancellation rejects with the signal\'s reason.',
       },
       {
@@ -8942,7 +8942,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BobModelAccessReason',
-    declaration: 'export type BobModelAccessReason = \'network\' | \'key-status-unknown\' | \'key-unusable\' | \'key-creation-pending\' | \'key-duplicated\' | \'key-refused\' | \'no-models\' | \'storage\';',
+    declaration: 'export type BobModelAccessReason = \'network\' | \'key-status-unknown\' | \'key-unusable\' | \'group-unavailable\' | \'key-creation-pending\' | \'key-duplicated\' | \'key-refused\' | \'no-models\' | \'storage\';',
   },
   {
     name: 'BobModelApiResult',
@@ -11738,7 +11738,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmFailure',
-    declaration: 'export interface LlmFailure {\n    readonly message: string;\n    readonly code: string;\n    readonly status?: number;\n    readonly providerRetryAfterMs?: number;\n    readonly requestId?: ProviderRequestId;\n    readonly traceId?: ProviderTraceId;\n    readonly offloadImages?: number;\n}',
+    declaration: 'export interface LlmFailure {\n    readonly message: string;\n    readonly code: string;\n    readonly status?: number;\n    readonly providerRetryAfterMs?: number;\n    readonly requestId?: ProviderRequestId;\n    readonly traceId?: ProviderTraceId;\n    readonly offloadImages?: number;\n    readonly modelGroup?: LlmModelGroup;\n}',
   },
   {
     name: 'LlmImageRequestPrice',
@@ -11763,6 +11763,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'LlmModelDiscoveryRequest',
     declaration: 'export interface LlmModelDiscoveryRequest {\n    provider?: string;\n    baseURL?: string;\n    api?: string;\n    apiKey?: string;\n}',
+  },
+  {
+    name: 'LlmModelGroup',
+    declaration: 'export interface LlmModelGroup {\n    readonly name: string;\n    readonly chosen?: string;\n}',
   },
   {
     name: 'LlmModelInfo',
@@ -12474,7 +12478,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PiAiProviderProfile',
-    declaration: 'export interface PiAiProviderProfile {\n    apiKeyEnv?: string;\n    displayName?: string;\n    api?: string;\n    baseURL?: string;\n    models?: PiAiModelProfile[];\n    modelOverrides?: Record<string, PiAiModelOverride>;\n    compat?: PiAiCompatProfile;\n    defaultContextWindow?: number;\n    defaultMaxTokens?: number;\n    defaultInput?: PiAiModality[];\n    headers?: Record<string, string>;\n    reasoning?: ModelThinkingLevel;\n    thinkingBudgets?: ThinkingBudgets;\n    cacheRetention?: CacheRetention;\n    transport?: Transport;\n    timeoutMs?: number;\n    websocketConnectTimeoutMs?: number;\n    streamIdleTimeoutMs?: number;\n    maxRequestImageBytes?: number;\n    maxRequestImages?: number;\n    imageOffloadCountQuantum?: number;\n    requestImageBudgetCount?: number;\n    requestImagePixelBudget?: number;\n    requestImageMaxDimension?: number;\n    requestImageMaxBytes?: number;\n    retryPolicy?: RetryPolicyConfig;\n    billing?: \'account\';\n}',
+    declaration: 'export interface PiAiProviderProfile {\n    apiKeyEnv?: string;\n    displayName?: string;\n    api?: string;\n    baseURL?: string;\n    models?: PiAiModelProfile[];\n    modelOverrides?: Record<string, PiAiModelOverride>;\n    compat?: PiAiCompatProfile;\n    defaultContextWindow?: number;\n    defaultMaxTokens?: number;\n    defaultInput?: PiAiModality[];\n    headers?: Record<string, string>;\n    reasoning?: ModelThinkingLevel;\n    thinkingBudgets?: ThinkingBudgets;\n    cacheRetention?: CacheRetention;\n    transport?: Transport;\n    timeoutMs?: number;\n    websocketConnectTimeoutMs?: number;\n    streamIdleTimeoutMs?: number;\n    maxRequestImageBytes?: number;\n    maxRequestImages?: number;\n    imageOffloadCountQuantum?: number;\n    requestImageBudgetCount?: number;\n    requestImagePixelBudget?: number;\n    requestImageMaxDimension?: number;\n    requestImageMaxBytes?: number;\n    retryPolicy?: RetryPolicyConfig;\n    billing?: \'account\';\n    sessionMetadata?: boolean;\n}',
   },
   {
     name: 'PiAiProviderRegistration',
@@ -12650,7 +12654,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PreStepDecision',
-    declaration: 'export type PreStepDecision = {\n    kind: \'reject\';\n} | {\n    kind: \'enter\';\n    messages: UserMessage[];\n    startsRequestSeries?: true;\n};',
+    declaration: 'export type PreStepDecision = {\n    kind: \'reject\';\n} | {\n    kind: \'enter\';\n    messages: UserMessage[];\n    startsRequestSeries?: true;\n    failure?: LlmFailure;\n};',
   },
   {
     name: 'PreToolDecision',

@@ -14,6 +14,18 @@ export const CAPTCHA_COOKIE = 'new_api_slide_captcha'
 /** Cookie that renews the login session; rotated by every refresh. */
 export const REFRESH_COOKIE = 'new_api_refresh'
 
+/** Names this application on every request to the site and its model API. */
+export const SOURCE_HEADERS: Readonly<Record<string, string>> = { 'x-request-source': 'bob-work' }
+
+/**
+ * The headers that name a model request's conversation, spelled as the Codex client spells them.
+ * @param id - the conversation's id.
+ * @returns the headers.
+ */
+export function conversationHeaders(id: string): Record<string, string> {
+  return { 'session-id': id, 'thread-id': id }
+}
+
 /** One stored cookie. */
 export interface StoredCookie {
   readonly value: string
@@ -191,7 +203,9 @@ export interface BobRequestOptions {
 export async function bobRequest(origin: string, method: 'GET' | 'POST' | 'PATCH' | 'PUT', path: string,
   options: BobRequestOptions): Promise<BobResponse> {
   const url = new URL(path, origin)
-  const headers: Record<string, string> = { accept: 'application/json', 'user-agent': options.userAgent, ...options.headers }
+  const headers: Record<string, string> = {
+    accept: 'application/json', 'user-agent': options.userAgent, ...SOURCE_HEADERS, ...options.headers,
+  }
   const cookie = options.jar?.header(url.pathname)
   if (cookie !== undefined) headers.cookie = cookie
   if (options.bearer !== undefined) headers.authorization = `Bearer ${options.bearer}`

@@ -9,7 +9,7 @@ import { appendFile, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
-import type { ContextFormed } from '@deepseek-ai/dsh-llm'
+import type { ContextFormed, MessageSource } from '@deepseek-ai/dsh-llm'
 import { buildForkSeed, buildSessionHeader, interruptedTurnClosers, SessionLogOffset, SessionSeq, type SessionId, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '@deepseek-ai/dsh-session'
 import SessionStore, { Session } from '@deepseek-ai/dsh-session-store'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
@@ -314,7 +314,7 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
   it('stores setup events exactly once after Session creation completes', async () => {
     const { ctx } = await persistentHarness(new MockAdapter([]))
     const sessionId = brandString<SessionId>('setup-event-feed')
-    const pending = createUserMessage({ content: [{ type: 'text', text: 'setup context' }], source: { kind: 'user' } })
+    const pending = createUserMessage({ content: [{ type: 'text', text: 'setup context' }], source: { kind: 'tool-bash' } })
     const seen: SessionEvent[] = []
     ctx.on('session/event', (session, event) => {
       expect(ctx.sessions.get(sessionId)).toBe(session)
@@ -872,9 +872,43 @@ describe('the session-persistence Agent Note: AgentLoop factory create/resume', 
     const retry = await ctx.agents.resume({ resumeSessionId: sessionId })
     expect(retry.agent.inbox.nextStep).toEqual([pending])
     await retry.dispose()
-    const disposed = await readStoredEvents(ctx, sessionId)
-    expect(disposed.filter(event => event.type === 'agent/inbox/spliced').at(-1)?.data)
-      .toMatchObject({ target: 'next-step', removedCount: 1, outcome: 'canceled' })
+    const reopened = await ctx.agents.resume({ resumeSessionId: sessionId })
+    expect(reopened.agent.inbox.nextStep).toEqual([])
+    expect(reopened.agent.inbox.nextTurn).toEqual([pending])
+    await reopened.dispose()
+    await ctx.fiber.dispose()
+  })
+
+  it('keeps the user\'s waiting messages across a disposal and sends them only when the next Agent is woken', async () => {
+    const sessionId = brandString<SessionId>('resume-kept-queue')
+    const adapter = new MockAdapter(['hang', textResponse('one'), textResponse('two'), textResponse('three')])
+    const { ctx } = await persistentHarness(adapter)
+    const agentOptions = { provider: 'mock', model: 'mock' }
+    const from = (text: string, source: MessageSource = { kind: 'user' }) => createUserMessage({ content: [{ type: 'text', text }], source })
+    const first = await ctx.agents.create({ sessionId, agentOptions })
+    first.agent.followup(from('running'))
+    await vi.waitFor(() => { expect(adapter.requests).toHaveLength(1) })
+    first.agent.followup(from('queued'))
+    first.agent.followup(from('job finished', { kind: 'tool-bash' }))
+    first.agent.steer(from('steering'))
+    first.agent.inject(from('job progress', { kind: 'tool-bash' }))
+    await first.dispose()
+
+    const second = await ctx.agents.resume({ resumeSessionId: sessionId, agentOptions })
+    await second.agent.whenIdle()
+    expect(second.agent.inbox.nextStep).toEqual([])
+    expect(second.agent.inbox.nextTurn.map(message => message.content)).toEqual([
+      [{ type: 'text', text: 'steering' }], [{ type: 'text', text: 'queued' }],
+    ])
+    expect(adapter.requests).toHaveLength(1)
+
+    second.agent.wake()
+    await second.agent.whenIdle()
+    expect(second.agent.inbox.nextTurn).toEqual([])
+    expect(second.agent.session.snapshotEvents().flatMap(event => event.type === 'user/message' && event.data.source.kind === 'user'
+      ? event.data.content.flatMap(block => block.type === 'text' ? [block.text] : []) : [])).toEqual(['running', 'steering', 'queued'])
+    expect(adapter.requests).toHaveLength(3)
+    await second.dispose()
     await ctx.fiber.dispose()
   })
 

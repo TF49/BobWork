@@ -120,6 +120,8 @@ export type BobModelAccessReason =
   | 'key-status-unknown'
   /** The key is disabled, expired or out of its own quota; fix it on the site. */
   | 'key-unusable'
+  /** The account may no longer use the key's group; choose another key, or change the key's group on the site. */
+  | 'group-unavailable'
   /** A key was requested but could not be confirmed; check the site before trying again. */
   | 'key-creation-pending'
   /** Several keys carry this installation's name; keep one on the site. */

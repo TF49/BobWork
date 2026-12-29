@@ -9,6 +9,7 @@ import { builtinProviders, getBuiltinModels } from '@earendil-works/pi-ai/provid
 import type { BuiltinProvider } from '@earendil-works/pi-ai/providers/all'
 import type { Api, Model, ModelThinkingLevel } from '@earendil-works/pi-ai'
 import type { PiAiModelProfile, PiAiProviderProfile, PiAiReasoningEfforts } from '@deepseek-ai/dsh-llm-pi-ai'
+import { isRecord } from './http.ts'
 
 /** The protocol family a model is served over. */
 export type BobRouteKind = 'claude' | 'gpt' | 'chat'
@@ -37,19 +38,53 @@ export interface BobListedModel {
 /** The limits the site reports for one model. */
 export type BobModelLimits = Pick<BobListedModel, 'contextWindow' | 'maxOutputTokens'>
 
+/** A token count the site reported: a positive whole number, or undefined for any other value. */
+function tokenCount(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
+}
+
+/**
+ * Read the models the site lists for a key.
+ * @param body - the response body of `GET /v1/models`.
+ * @returns the models in the site's order, or undefined when the body is not a model list.
+ */
+export function parseListedModels(body: unknown): BobListedModel[] | undefined {
+  const entries: unknown = isRecord(body) ? body.data : undefined
+  if (!Array.isArray(entries)) return undefined
+  return entries.flatMap((entry: unknown): BobListedModel[] => {
+    if (!isRecord(entry) || typeof entry.id !== 'string') return []
+    const endpoints = Array.isArray(entry.supported_endpoint_types) ? entry.supported_endpoint_types.filter((type): type is string => typeof type === 'string') : []
+    const contextWindow = tokenCount(entry.context_length)
+    const maxOutputTokens = tokenCount(entry.max_output_tokens)
+    return [{
+      id: entry.id, endpoints,
+      ...contextWindow === undefined ? {} : { contextWindow },
+      ...maxOutputTokens === undefined ? {} : { maxOutputTokens },
+    }]
+  })
+}
+
 /** Model ids per route kind, in listing order. */
 export type BobCatalog = Readonly<Record<BobRouteKind, readonly string[]>>
 
 /** A catalog offering nothing. */
 export const EMPTY_CATALOG: BobCatalog = { claude: [], gpt: [], chat: [] }
 
+/** English failure text of a key whose group the account can no longer use. */
+export const GROUP_UNAVAILABLE_MESSAGE = 'The Bob API account can no longer use the group of the selected key; choose another key in settings, or change the key\'s group on the site.'
+/** English failure text of a model the site does not offer to the key in its group. */
+export const MODEL_NOT_OFFERED_MESSAGE = 'The group of the selected Bob API key does not offer this model; choose another model, or another key in settings.'
+
 /** How a Bob-routed step must end when its provider serves no model. */
 export interface RouteOutage {
-  /** The failure code: the account is signed out, or its key cannot be used. */
-  readonly code: 'ACCOUNT_SIGN_IN_REQUIRED' | 'AUTH'
+  /** The failure code: the account is signed out, its key's group is gone, or its key cannot be used. */
+  readonly code: 'ACCOUNT_SIGN_IN_REQUIRED' | 'MODEL_GROUP_UNAVAILABLE' | 'AUTH'
   /** English failure text; the chat view shows a localized message keyed by the code. */
   readonly message: string
 }
+
+/** The failure of a step whose account is signed out. */
+export const SIGN_IN_REQUIRED: RouteOutage = { code: 'ACCOUNT_SIGN_IN_REQUIRED', message: 'Sign in to Bob API to run this model.' }
 
 /**
  * Why a step routed to a Bob provider cannot run, when that provider currently offers no model. The routes are torn
@@ -57,19 +92,20 @@ export interface RouteOutage {
  * the step reaches the dispatch and fails with the internal `NO_ADAPTER` ("no adapter registered for provider ...").
  * @param provider - the provider the step selected.
  * @param catalog - the models each route kind currently offers.
- * @param access - the account's model-access status, and its message when it needs attention.
+ * @param access - the account's model-access status, with its reason and message when it needs attention.
  * @returns the failure the step should end with, or undefined when the route is live, the provider is not a Bob
  * route, or model access is still being prepared.
  */
 export function routeOutage(
   provider: string,
   catalog: BobCatalog,
-  access: { readonly status: string; readonly message?: string },
+  access: { readonly status: string; readonly reason?: string; readonly message?: string },
 ): RouteOutage | undefined {
   const kind = BOB_ROUTE_KINDS.find(candidate => BOB_ROUTES[candidate].provider === provider)
   if (kind === undefined || catalog[kind].length > 0) return undefined
-  if (access.status === 'signed-out') {
-    return { code: 'ACCOUNT_SIGN_IN_REQUIRED', message: 'Sign in to Bob API to run this model.' }
+  if (access.status === 'signed-out') return SIGN_IN_REQUIRED
+  if (access.status === 'needs-attention' && access.reason === 'group-unavailable') {
+    return { code: 'MODEL_GROUP_UNAVAILABLE', message: GROUP_UNAVAILABLE_MESSAGE }
   }
   if (access.status === 'needs-attention') {
     const detail = access.message !== undefined && access.message !== '' ? ` (${access.message})` : ''
@@ -255,8 +291,14 @@ export function routeProfile(kind: BobRouteKind, ids: readonly string[], options
     defaultInput: ['text', 'image'],
     defaultContextWindow: kind === 'claude' ? 200_000 : 128_000,
     defaultMaxTokens: DEFAULT_MAX_TOKENS,
-    // The relay forwards Chat Completions to many vendors; these are the fields all of them accept.
-    ...kind === 'chat' ? { compat: { supportsStore: false, supportsDeveloperRole: false, maxTokensField: 'max_tokens' as const } } : {},
+    // The site keeps a conversation on one upstream, where its prompt cache is, by the conversation named in the body:
+    // `metadata.user_id` for Claude and `prompt_cache_key` for the others. GPT requests carry the key by default.
+    ...kind === 'claude' ? { sessionMetadata: true } : {},
+    // The relay forwards Chat Completions to many vendors; these are the fields all of them accept. The site drops
+    // `prompt_cache_key` for the vendors whose requests it rebuilds.
+    ...kind === 'chat' ? { compat: {
+      supportsStore: false, supportsDeveloperRole: false, maxTokensField: 'max_tokens' as const, promptCacheKeyMode: 'enabled' as const,
+    } } : {},
     models,
   }
 }

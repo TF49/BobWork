@@ -247,10 +247,11 @@ listedModelIds(): string[]
  * site origin and is never returned.
  * @param path - path of the model API below `/v1/`, such as `/v1/images/generations`.
  * @param body - a `FormData`, sent as `multipart/form-data`, or a JSON value.
- * @param options - deadline of the request in milliseconds, and the caller's cancellation.
+ * @param options - deadline of the request in milliseconds, the caller's cancellation, and the conversation the
+ * request belongs to, which the site receives in its headers.
  * @returns the answer, or why there is none. The caller's cancellation rejects with the signal's reason.
  */
-async requestModelApi(path: string, body: unknown, options: { timeoutMs: number; signal?: AbortSignal }): Promise<BobModelApiResult>
+async requestModelApi( path: string, body: unknown, options: { timeoutMs: number; signal?: AbortSignal; sessionId?: string }, ): Promise<BobModelApiResult>
 
 /**
  * List the account's keys, so the person can choose the one model requests use.

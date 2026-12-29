@@ -61,6 +61,7 @@ function failureMessage(
   if (code === 'ACCOUNT_SIGNED_OUT') return t('message.failure.accountSignedOut')
   if (code === 'INTERRUPTED') return t('message.failure.interrupted')
   if (code === 'ACCOUNT_SIGN_IN_REQUIRED') return t('message.failure.accountSignInRequired')
+  if (code === 'SPENDING_LIMIT') return t('message.failure.spendingLimit')
   if (code === 'QUOTA' || code === 'ACCOUNT_QUOTA') return t('message.failure.quota')
   return code === 'AUTH' ? t('message.failure.auth') : message
 }
@@ -158,17 +159,52 @@ function ModelRetryItem({ node, active, inFlight, failed, grouped, inspect, t }:
   )
 }
 
+/**
+ * A model group as the person knows it. A key without a group is served in the account's own group, and an automatic
+ * choice also names the group it chose.
+ */
+function groupLabel({ name, chosen }: NonNullable<TurnErrorNode['modelGroup']>, t: ChatViewSlotProps['t']): string {
+  if (name === '') return chosen ?? t('message.failure.group.own')
+  const group = name === 'auto' ? t('message.failure.group.auto') : name
+  return chosen === undefined ? group : t('message.failure.group.chosen', { group, chosen })
+}
+
+/** Endings that stopped the task without a failed request. */
+const STOPPED_CODES: ReadonlySet<string> = new Set(['ACCOUNT_SIGNED_OUT', 'INTERRUPTED', 'SPENDING_LIMIT'])
+
+/** Title, explanation and site answer of a terminal failure. */
+function turnErrorCopy(node: TurnErrorNode, t: ChatViewSlotProps['t']): { title: string; message: string; answer?: string } {
+  if (node.modelGroup === undefined) {
+    const stopped = node.code !== undefined && STOPPED_CODES.has(node.code)
+    return { title: stopped ? t('message.taskStopped') : t('message.turnError'), message: failureMessage(node.message, node.code, t) }
+  }
+  const group = groupLabel(node.modelGroup, t)
+  switch (node.code) {
+    case 'MODEL_GROUP_UNAVAILABLE':
+      return { title: t('message.failure.groupUnavailable', { group }), message: t('message.failure.groupUnavailable.hint') }
+    case 'MODEL_NOT_IN_GROUP':
+      return { title: t('message.failure.modelNotInGroup'), message: t('message.failure.modelNotInGroup.hint', { group }) }
+    default:
+      return {
+        title: t('message.failure.groupFailing', { group }), message: t('message.failure.groupFailing.hint'),
+        ...node.message === '' ? {} : { answer: t('message.failure.site', { message: node.message }) },
+      }
+  }
+}
+
 /** Persistent, turn-positioned feedback for a terminal failure. */
 function TurnErrorItem({ node, t }: {
   node: TurnErrorNode
   t: ChatViewSlotProps['t']
 }) {
+  const { title, message, answer } = turnErrorCopy(node, t)
   return (
     <div className={css.turnErrorRow} role="status">
       <StateDot state="error" className={css.turnErrorDot} />
       <div className={css.turnErrorCopy}>
-        <span className={css.turnErrorTitle}>{node.code === 'ACCOUNT_SIGNED_OUT' || node.code === 'INTERRUPTED' ? t('message.taskStopped') : t('message.turnError')}</span>
-        <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
+        <span className={css.turnErrorTitle}>{title}</span>
+        <span className={css.turnErrorMessage}>{message}</span>
+        {answer !== undefined && <div className={css.turnErrorMessage}>{answer}</div>}
       </div>
       {node.code !== undefined && node.code !== 'INTERRUPTED' && <code className={css.turnErrorCode}>{node.code}</code>}
     </div>

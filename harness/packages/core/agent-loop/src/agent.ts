@@ -18,7 +18,7 @@ import type {
   RequestFinishAction,
 } from '@deepseek-ai/dsh-agent'
 import { AgentModel, agentEvents, assembleContextFor } from '@deepseek-ai/dsh-agent'
-import type { GenerateOptions, LlmCallConfig, Message, PreparedLlmCall } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, LlmCallConfig, LlmFailure, Message, PreparedLlmCall } from '@deepseek-ai/dsh-llm'
 import {
   LlmError,
   createAssistantMessage,
@@ -67,6 +67,8 @@ type PreparedStep =
     kind: 'enter'
     messages: UserMessage[]
     startsRequestSeries?: true
+    /** Failure that ends the step in place of its request. */
+    failure?: LlmFailure
     assembly: PromptAssembly
     selection: Readonly<ModelSelection>
     /** Entries the step declared; its tool batch and program calls execute only these. */
@@ -193,7 +195,10 @@ export class ReactLoopAgent implements Agent {
 
   cancel(cause: AgentCancelCause, options: CancelOptions = {}): void {
     try {
-      if (!options.keepInbox) this.inbox.clear()
+      if (!options.keepInbox) {
+        if (cause.kind === 'disposed') this.inbox.retire()
+        else this.inbox.clear()
+      }
     } finally {
       // Queue persistence must not prevent cancellation of admitted work.
       if (this.phase.kind !== 'idle') {
@@ -417,7 +422,8 @@ export class ReactLoopAgent implements Agent {
         this.throwError(error)
       }
     }
-    if (!this.inbox.hasPending) return false
+    // Disposal can keep the user's queued messages; they wait for the Session's next Agent.
+    if (!this.inbox.hasPending || this.lifetimeSignal.aborted) return false
     phase.abort = new AbortController()
     // A fresh controller makes a latch set on the old one stale: the live driver claims the queue itself.
     phase.wakeRequested = false
@@ -431,39 +437,17 @@ export class ReactLoopAgent implements Agent {
     const { turn, step, abort: { signal } } = this.phase
     signal.throwIfAborted()
 
-    const { assembly } = decision
     let firstAttempt = true
     while (true) {
-      const { config, preparedCall } = await this.prepareRequest(turn, step, decision.selection, signal)
-      const currentContext = this.loopCtx.systemPrompt.refreshContext(assembly, {
-        ...assembleContextFor(this, signal), modelSelection: decision.selection,
-      })
-      const sections = renderContextSections(currentContext)
-      const context = this.runtimeContext.project(sections)
+      const { config, preparedCall } = firstAttempt
+        ? await this.prepareFirstRequest(turn, step, decision, signal)
+        : await this.prepareRequest(turn, step, decision.selection, signal)
+      const context = this.currentContext(decision, signal)
       signal.throwIfAborted()
       const startsRequestSeries = firstAttempt && decision.startsRequestSeries === true
-      let contextAdmitted = false
-      // A retry writes only the rebuild that an intervening compaction requires.
-      for (const { message, intent } of assembly.systemUpdates(!firstAttempt)) {
-        this.session.append('system/message', { turn, step, message }, intent)
-      }
-      if (firstAttempt) {
-        for (const message of decision.messages) {
-          if (message.source.kind === 'runtime-context') {
-            if (context !== undefined && !contextAdmitted) {
-              this.session.append('user/message', context, { surfaceOp: 'append' })
-              contextAdmitted = true
-            }
-          } else {
-            this.session.append('user/message', message, { surfaceOp: 'append' })
-          }
-        }
-      }
-      if (context !== undefined && !contextAdmitted) {
-        this.session.append('user/message', context, { surfaceOp: 'append' })
-      }
+      this.commitInput(turn, step, decision, context, firstAttempt)
       firstAttempt = false
-      const request = this.buildRequest(config, preparedCall, assembly.tools, { turn, step }, startsRequestSeries, signal)
+      const request = this.buildRequest(config, preparedCall, decision.assembly.tools, { turn, step }, startsRequestSeries, signal)
       const live = new AssistantStreamAttempt(
         this.session.id,
         ++this.assistantAttemptCounter,
@@ -610,6 +594,73 @@ export class ReactLoopAgent implements Agent {
         if (!live.ended) live.abandon()
         throw error
       }
+    }
+  }
+
+  /**
+   * Prepare the step's first request. The step has already taken its input out of the inbox, so a step that ends here
+   * commits the input before it closes, unless the inbox was cleared.
+   */
+  private async prepareFirstRequest(
+    turn: number,
+    step: number,
+    decision: Extract<PreparedStep, { kind: 'enter' }>,
+    signal: AbortSignal,
+  ): Promise<{ config: LlmCallConfig; preparedCall?: PreparedLlmCall }> {
+    try {
+      if (decision.failure !== undefined) throw LlmError.fromFailure(decision.failure)
+      return await this.prepareRequest(turn, step, decision.selection, signal)
+    } catch (error: unknown) {
+      if (this.inbox.claimDiscarded) throw error
+      try {
+        this.commitInput(turn, step, decision, this.currentContext(decision, signal), true)
+      } catch (commitError: unknown) {
+        throw /* plain-error: groups two failures that keep their own codes. */ new AggregateError(
+          [error, commitError], 'Request preparation failed and the step input could not be recorded', { cause: error },
+        )
+      }
+      throw error
+    }
+  }
+
+  /** Project the runtime facts current for one attempt; undefined when history already holds them. */
+  private currentContext(
+    { assembly, selection }: Extract<PreparedStep, { kind: 'enter' }>,
+    signal: AbortSignal,
+  ): UserMessage | undefined {
+    const current = this.loopCtx.systemPrompt.refreshContext(assembly, {
+      ...assembleContextFor(this, signal), modelSelection: selection,
+    })
+    return this.runtimeContext.project(renderContextSections(current))
+  }
+
+  /** Commit one attempt's model-visible input: system updates, the accepted messages, and changed runtime facts. */
+  private commitInput(
+    turn: number,
+    step: number,
+    { assembly, messages }: Extract<PreparedStep, { kind: 'enter' }>,
+    context: UserMessage | undefined,
+    firstAttempt: boolean,
+  ): void {
+    let contextAdmitted = false
+    // A retry writes only the rebuild that an intervening compaction requires.
+    for (const { message, intent } of assembly.systemUpdates(!firstAttempt)) {
+      this.session.append('system/message', { turn, step, message }, intent)
+    }
+    if (firstAttempt) {
+      for (const message of messages) {
+        if (message.source.kind === 'runtime-context') {
+          if (context !== undefined && !contextAdmitted) {
+            this.session.append('user/message', context, { surfaceOp: 'append' })
+            contextAdmitted = true
+          }
+        } else {
+          this.session.append('user/message', message, { surfaceOp: 'append' })
+        }
+      }
+    }
+    if (context !== undefined && !contextAdmitted) {
+      this.session.append('user/message', context, { surfaceOp: 'append' })
     }
   }
 

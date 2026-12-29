@@ -20,6 +20,7 @@ The service owns the `account` Remote namespace that the desktop welcome window 
 - [Session](#session)
 - [Model key and model routes](#model-key-and-model-routes)
 - [Choosing another key](#choosing-another-key)
+- [Failed requests](#failed-requests)
 - [Local log](#local-log)
 - [Testing against a local site](#testing-against-a-local-site)
 - [Model Experience](#model-experience)
@@ -51,10 +52,12 @@ The base bundle mounts the service as `bob-account` and reads two environment va
 | `clientName`, `clientVersion` | `BobWork-Desktop`, `0.1.0` | Reported in the `User-Agent` of site requests. |
 | `captchaProofMaxBits` | `26` | Most zero bits of a puzzle's proof of work this client computes. Each bit doubles the processor time; a puzzle that asks for more fails with `unsupported`. |
 | `sessionCheckIntervalMs` | `300000` | Interval of the background session check, which renews a session that is due so an expiry is noticed while no task runs. 10 seconds to 1 hour. |
+| `failureCheckTimeoutMs` | `10000` | Longest time a failed model request waits for the check of its key and group. At most 1 minute. |
+| `failureCheckReuseMs` | `60000` | How long one such check answers further failures before the site is read again. At most 1 hour. |
 
 Clients call the service through `ctx.remote.account`. Every value that crosses the Remote namespace is declared in the `/types` entry; passwords, cookies, login tokens, and model keys never appear in them.
 
-Host plugins reach the service as `ctx.bobAccount`. `listedModelIds()` returns every model ID the key in use listed, including the image and other models no chat route serves. `requestModelApi(path, body, { timeoutMs, signal })` sends one request below `/v1/` to the site under that key, a `FormData` body as `multipart/form-data` and any other body as JSON, and returns the answer, `no-answer`, or `unavailable`; the key itself is never returned. [`bob-image`](../bob-image/README.md) creates and edits images through these two methods.
+Host plugins reach the service as `ctx.bobAccount`. `listedModelIds()` returns every model ID the key in use listed, including the image and other models no chat route serves. `requestModelApi(path, body, { timeoutMs, signal, sessionId })` sends one request below `/v1/` to the site under that key, a `FormData` body as `multipart/form-data` and any other body as JSON, and returns the answer, `no-answer`, or `unavailable`; the key itself is never returned. [`bob-image`](../bob-image/README.md) creates and edits images through these two methods.
 
 <a id="sign-in"></a>
 ## Sign-in
@@ -76,7 +79,7 @@ If the answer to a sign-in request is lost after the site has already issued the
 <a id="session"></a>
 ## Session
 
-The session is stored in the `bob-account/session` credential record: the access token, its expiry, the session ID, and the site's cookies. The access token is refreshed through `POST /api/user/auth/refresh` 60 seconds before it expires, and on start. Refreshes are single-flight. The refresh cookie rotates on every use, and the site answers a replay of the cookie it retired within 30 seconds with the same refresh, so a refresh that got no answer or an HTTP 5xx answer is sent once more at once. Only the site's refusal ends the session: HTTP 401 from the refresh endpoint signs the account out locally and emits `deepseek-account/session-expired`, which returns the desktop app to the welcome window. A refresh that still has no answer keeps the session and the stored cookie, and the next session check or request that needs the access token refreshes again. Agents on a Bob route are not cancelled: each next model step waits in `agent/pre-step`. When the same user signs in again the held steps continue; another user's sign-in, a sign-out, or stopping the service refuses them, and a turn cancelled while held ends at once.
+The session is stored in the `bob-account/session` credential record: the access token, its expiry, the session ID, and the site's cookies. The access token is refreshed through `POST /api/user/auth/refresh` 60 seconds before it expires, and on start. Refreshes are single-flight. The refresh cookie rotates on every use, and the site answers a replay of the cookie it retired within 30 seconds with the same refresh, so a refresh that got no answer or an HTTP 5xx answer is sent once more at once. Only the site's refusal ends the session: HTTP 401 from the refresh endpoint signs the account out locally and emits `deepseek-account/session-expired`, which returns the desktop app to the welcome window. A refresh that still has no answer keeps the session and the stored cookie, and the next session check or request that needs the access token refreshes again. Agents on a Bob route are not cancelled: each next model step waits in `agent/pre-step`. When the same user signs in again the held steps continue; another user's sign-in, a sign-out, or stopping the service ends them with `ACCOUNT_SIGN_IN_REQUIRED`, and a turn cancelled while held ends at once.
 
 `getState()` links usage to `/usage-logs` and top-up to `/wallet` with `openInBrowser` set: the site's web pages renew a session of their own, which would retire the session this service holds, so Desktop opens them in the system browser.
 
@@ -104,13 +107,24 @@ After a sign-in, and on every start with a stored session, the service prepares 
 | `bob-gpt` | Bob API · GPT | OpenAI Responses | `<siteOrigin>/v1` |
 | `bob` | Bob API | OpenAI Chat Completions | `<siteOrigin>/v1` |
 
+Every model request names its conversation, so the site can keep the conversation on the upstream that holds its prompt cache. All of them carry the conversation's id in the `session-id` and `thread-id` headers; the body names it in the field the site reads for the protocol:
+
+| Request | Body field | Prompt-cache markers |
+|---|---|---|
+| `bob-claude` | `metadata.user_id` | `cache_control` on the system prompt, the last tool, and the last message |
+| `bob-gpt` | `prompt_cache_key`, with the id in `x-client-request-id` too | None; OpenAI caches prefixes by itself |
+| `bob` | `prompt_cache_key` | None; the vendors behind it cache prefixes by themselves |
+| `requestModelApi()` | None | None |
+
+A request made outside any conversation, such as a background analysis, carries an id of this launch, `launch-<uuid>`, in the two headers and nothing in the body. Every request to the site, account requests included, also carries `x-request-source: bob-work`. Cache entries keep the provider's default lifetime; no route asks for the longer one, which costs more to write on Claude.
+
 Every route is marked `billing: 'account'`, so pi-ai reports an exhausted balance on it as `ACCOUNT_QUOTA`, which opens the account's top-up notice. `routeOf()` in `src/models.ts` chooses the route of one model from the site's `supported_endpoint_types` and the model's family. Image, audio, video, embedding, and rerank models are left out. The context window is the `context_length` the site lists for the model, otherwise the installed pi-ai entry of the same model ID, otherwise the route default: 200,000 tokens for Claude and 128,000 for the others. The answer length a Claude model is asked for is the site's `max_output_tokens`, otherwise that of the pi-ai entry, otherwise a limit by Claude generation; the other routes ask for 16,384 tokens, or the site's `max_output_tokens` when it is lower. Input modalities and reasoning levels come from the pi-ai entry when one exists. The Bob API server takes both limits from the models.dev catalog and leaves them out for a model the catalog does not describe.
 
 When the saved default model is not among the listed models, `preferredModel()` chooses the newest Claude Sonnet, then other families in a fixed order. That choice also drops a pin on the missing model.
 
 `setDefaultModel(choice)` sets the model new conversations start with. A `{ provider, model }` the routes offer is pinned in [`agent-default-model`](../../core/agent-default-model/README.md), so a model chosen in a conversation no longer replaces it; the reasoning effort is kept when the model stays the same. `null` drops the pin, and the default follows the model last chosen in a conversation again. A model the routes do not offer, or a call while the models are not ready, returns `rejected`. After the change the service emits `llm/models-updated`, so model selectors read the new default. `getModelAccess()` reports the default as `defaultModel: { provider, model, pinned }` while ready.
 
-`getModelAccess()` reports `signed-out`, `preparing`, `ready`, or `needs-attention` with a reason from `BobModelAccessReason`. When ready it also carries the key's ID and the model IDs of each route (`catalog`). `retryModelAccess()` runs the preparation again: it reads the key and its group from the site, lists the group's models again, and reads the prices again instead of using the cached ones. A network failure is retried after 30 seconds, doubling to 10 minutes. The last model list is cached in the `bob-account/keys` record so the routes exist immediately on the next start.
+`getModelAccess()` reports `signed-out`, `preparing`, `ready`, or `needs-attention` with a reason from `BobModelAccessReason`. When ready it also carries the key's ID and the model IDs of each route (`catalog`). `retryModelAccess()` runs the preparation again: it reads the key and its group from the site, lists the group's models again, and reads the prices again instead of using the cached ones. When the site refuses the key and no longer lists its group, the reason is `group-unavailable` and the stored key and the routes stay; with `key-unusable` they are removed. A network failure is retried after 30 seconds, doubling to 10 minutes. The last model list is cached in the `bob-account/keys` record so the routes exist immediately on the next start.
 
 Each listed model carries the site's price for the key's group, read with the session and kept for 10 minutes. The account model listing (`GET /api/user/self/models`) states each model's US dollar price in every group that serves it; a key in the `auto` group is priced at the model's `auto_group`, a key without a group at the listing's `user_group`, and any other key at its own group. A site that does not answer that listing is read from `GET /api/pricing` instead. There the group is the key's own; a key in the `auto` group is priced at the first group of the site's `auto_groups` that may call the model, and a key without a group at the user's group. Per million tokens, input costs `model_ratio × 2 × group_ratio` US dollars and output the input price times `completion_ratio` (a ratio of 0 counts as 1); a model priced per request costs `model_price × group_ratio`. A site that shows amounts in yuan converts them at its own rate, as for the balance. A model priced by an expression (`billing_mode: 'tiered_expr'`) carries no price. A failed pricing read leaves the prices out and changes nothing else.
 
@@ -127,6 +141,29 @@ The Models page of the settings ([`ui-settings-account`](../../client/ui-setting
 - `selectKey(id)` reads the key's name (`GET /api/token/:id`), saves the choice in the `bob-account/keys` record, and prepares model access with that key. The routes and the default model follow the chosen key's models.
 
 A chosen key is always read by its ID, is never created, renamed, or given a group, and is never replaced by the default key. A chosen key without a group therefore reports `no-models`.
+
+<a id="failed-requests"></a>
+## Failed requests
+
+The site answers HTTP 403 both for a key that may not be used and for a key whose group is gone, so an authentication failure alone does not say that the key is invalid. After a Bob route request fails with `AUTH`, `RATE_LIMIT`, or `SERVER` and an HTTP status, or with HTTP 404, the service reads the key (`GET /api/token/:id`), the account's groups (`GET /api/user/self/groups`), the key's models (`GET /v1/models`), and the account model listing, and `judgeFailure()` in `src/groups.ts` judges the cause from them, never from the text of the failure:
+
+| What the site lists | How the turn ends |
+|---|---|
+| The key is disabled, expired, out of quota, or not accepted | With the observed failure |
+| The key is refused and its group is not among the account's groups | `MODEL_GROUP_UNAVAILABLE` |
+| The key's models do not include the requested one | `MODEL_NOT_IN_GROUP` |
+| The key's models include the requested one | With the observed failure, naming the group |
+| Too little to tell, or no answer within `failureCheckTimeoutMs` | With the observed failure |
+
+The three results that name a group carry it in `modelGroup` of the turn's recorded failure. When the group is `auto` and offers the model, the failure also names the group the site chooses for the model. A broken connection, an exhausted balance, an invalid or too long request, and a cancelled turn start no check.
+
+The check starts with the first failure and runs while the retry policy waits. When it finds the group unavailable or the model missing, the turn ends without the remaining retries. Failures within `failureCheckReuseMs` share one check, whatever conversation they come from; choosing a key, `retryModelAccess()`, and a new sign-in end that period.
+
+The check only reads. It creates, changes, and chooses no key, sets no group, and leaves the default model alone. It serves the models it read, with their prices, so the model selector follows the group without a restart, and records a problem of the key or its group as `needs-attention` while the routes and the stored key stay. When a later request succeeds, the service prepares model access again and the problem is gone.
+
+A step whose selected model the key no longer lists ends with `MODEL_NOT_IN_GROUP` before a request is sent. The site is always read again first, so a model that the site offers again runs at once.
+
+A step that ends before its request, because the account is signed out, the key or its group cannot be used, or the key does not list the model, still records its messages: the listener adds the failure to the `agent/pre-step` decision instead of throwing. The conversation keeps the message above the failure, and Continue generating or the next message sends it once the cause is fixed. When another `agent/pre-step` listener fails during such a step, the turn ends with the account's failure and the message returns to the queue.
 
 <a id="local-log"></a>
 ## Local log
@@ -175,6 +212,12 @@ Its test accounts and their password are constants at the top of the file. Use a
 | `MOCK_NO_SELF_MODELS=1` | `GET /api/user/self/models` answers 404, as on a site without the account model listing, so prices come from `GET /api/pricing`. |
 | `MOCK_SKILLS=off` | `GET /api/skills/catalog` answers 404, as on a site without the skill catalog. |
 
+`PUT /mock/groups` changes how the groups answer while the site runs. `gone` groups refuse their keys with HTTP 403, `without` leaves models out of a group, and `failing` answers the group's model requests with an HTTP status; a field left out is cleared.
+
+```sh
+curl -X PUT http://127.0.0.1:8799/mock/groups -d '{"gone":["claude"],"without":{"gpt":["gpt-5"]},"failing":{"domestic":503}}'
+```
+
 <a id="model-experience"></a>
 ## Model Experience
 
@@ -193,7 +236,10 @@ No model request prefix changes.
 - `getBalance()` reports the account quota from `GET /api/user/self`; [`bob-usage`](../bob-usage/README.md) reads the request log and daily usage.
 - `getNotifications()` always returns null; Bob API publishes no account notifications.
 - When the site renewed the session but its answer was lost, and the immediate repeat got no answer either, the stored cookie is one the site retired; the next refresh after the site's 30-second replay window is refused and signs the account out. Only a longer replay window on the site removes this case.
-- Of the service itself, only session refresh and the kept account name have unit tests: `tests/session-renewal.spec.ts` runs it against a loopback site with the site's cookie rotation, replay window, and revocation. `tests/remembered-login.spec.ts` covers the kept account name and the password encryption key, `tests/models.spec.ts` covers route selection, `tests/pow.spec.ts` the proof of work, and `tests/expiry-hold.spec.ts` the steps held while the session is expired, `tests/pricing.spec.ts` the price of each model, `tests/nodes.spec.ts` the nodes the site lists, and `tests/http.spec.ts` how site answers, NDJSON lines, `Retry-After`, and bodies capped at a byte limit are read; `tests/bob-skills.e2e.ts` of `bob-skills` exercises the skill requests against the mock site. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site, and the prices through the desktop app against the production site.
+- When the site cannot be read after an HTTP 403, or refuses the whole account, the turn keeps the `AUTH` failure, which the conversation shows as an invalid key.
+- Messages that wait in the queue while a turn runs, or that return to it, are cancelled when the application closes.
+- A failure the site reports inside an answer that began with HTTP 200 carries no status and starts no check.
+- Of the service itself, session refresh, the kept account name, and the check after a failed request have unit tests: `tests/session-renewal.spec.ts` runs it against a loopback site with the site's cookie rotation, replay window, and revocation, and `tests/failure-check.spec.ts` runs turns of the real agent loop against a loopback site whose key, groups, and models change. `tests/groups.spec.ts` covers the judgement itself. `tests/remembered-login.spec.ts` covers the kept account name and the password encryption key, `tests/models.spec.ts` covers route selection, `tests/pow.spec.ts` the proof of work, and `tests/expiry-hold.spec.ts` the steps held while the session is expired, `tests/pricing.spec.ts` the price of each model, `tests/nodes.spec.ts` the nodes the site lists, and `tests/http.spec.ts` how site answers, NDJSON lines, `Retry-After`, and bodies capped at a byte limit are read; `tests/bob-skills.e2e.ts` of `bob-skills` exercises the skill requests against the mock site. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site, and the prices through the desktop app against the production site.
 - `listKeys()` stops after 1000 keys and reports `truncated`.
 
 <a id="dev-note"></a>

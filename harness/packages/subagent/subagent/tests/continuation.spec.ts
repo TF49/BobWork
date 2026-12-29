@@ -1266,8 +1266,8 @@ describe('continuable model selection', () => {
     }
   })
 
-  it('never runs input that reaches a maintenance restoration directly', async () => {
-    const { ctx, parent, adapter } = await setup([textResponse('done'), textResponse('next handled')])
+  it('keeps user input that reaches a maintenance restoration directly for the next activation', async () => {
+    const { ctx, parent, adapter } = await setup([textResponse('done'), textResponse('parked handled'), textResponse('next handled')])
     parkParent(ctx, parent)
     const target = await ctx.subagents.startActivation({ ...startSpec(parent), delivery: 'parent' })
     await waitNoActivation(ctx, target.childId)
@@ -1289,16 +1289,15 @@ describe('continuable model selection', () => {
       expect(statuses).toEqual(['idle'])
       expect(adapter.requests).toHaveLength(1)
       expect(ctx.agents.get(target.childId)).toBeUndefined()
-      // Agent disposal cancels input it had not claimed, as it does for any released Agent.
+      // Agent disposal keeps user input it had not claimed, as it does for any released Agent.
       const afterSelection = await loadStoredSession(ctx.sessionPersistence, target.childId)
       expect(afterSelection.events.slice(-2).map(event => event.type === 'agent/inbox/spliced' ? event.data.outcome ?? 'queued' : event.type))
-        .toEqual(['queued', 'canceled'])
+        .toEqual(['model/selection', 'queued'])
       await queuePrompt(ctx, target.childId, message('next input'))
       await waitNoActivation(ctx, target.childId)
       const stored = await loadStoredSession(ctx.sessionPersistence, target.childId)
-      expect(hasUserText(stored.events, 'parked input')).toBe(false)
-      expect(userTexts(stored.events).at(-1)).toBe('next input')
-      expect(adapter.requests.slice(1).map(request => request.model)).toEqual(['maintained'])
+      expect(userTexts(stored.events).slice(-2)).toEqual(['parked input', 'next input'])
+      expect(adapter.requests.slice(1).map(request => request.model)).toEqual(['maintained', 'maintained'])
     } finally {
       flushed.mockRestore()
       await ctx.fiber.dispose()

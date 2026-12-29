@@ -11,6 +11,11 @@
  * Point a development build at it with
  *   BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1
  *
+ * `PUT /mock/groups` replaces how the groups misbehave, so a running client meets the change; every field is optional:
+ *   curl -X PUT http://127.0.0.1:8799/mock/groups -d '{"gone":["claude"],"without":{"gpt":["gpt-5"]},"failing":{"domestic":503}}'
+ * `gone` groups refuse their keys with HTTP 403, `without` leaves models out of a group, and `failing` answers the
+ * group's model requests with the HTTP status.
+ *
  * Test accounts (they exist only in this process):
  *   demo / bob-work-test          signs in directly
  *   demo2fa / bob-work-test       asks for the second step; the code is 246810
@@ -72,6 +77,10 @@ const GROUP_MODELS = {
   domestic: ['deepseek-chat', 'glm-4.6'],
 }
 const GROUPS = Object.keys(GROUP_MODELS)
+/** How the groups misbehave, as `PUT /mock/groups` set it last. */
+let groupFaults = { gone: [], without: {}, failing: {} }
+/** The model IDs a group offers now. */
+const offeredBy = group => groupFaults.gone.includes(group) ? [] : GROUP_MODELS[group].filter(id => !(groupFaults.without[group] ?? []).includes(id))
 const GROUP_RATIO = { default: 1, claude: 1.2, gpt: 1, domestic: 0.5 }
 const QUOTA_PER_UNIT = 500_000
 /** Billed requests, newest last: { id, user, created_at, type, token_name, model_name, quota, prompt_tokens, completion_tokens, use_time, request_id }. */
@@ -419,6 +428,10 @@ const server = createServer(async (request, response) => {
   const jar = cookies(request)
   response.on('finish', () => { console.log(`${request.method} ${path} -> ${response.statusCode}`) })
   try {
+    if (request.method === 'PUT' && path === '/mock/groups') {
+      groupFaults = { gone: [], without: {}, failing: {}, ...await readJson(request) }
+      return send(response, 200, groupFaults)
+    }
     if (request.method === 'GET' && path === '/api/status') {
       return send(response, 200, {
         success: true, message: '',
@@ -560,6 +573,11 @@ const server = createServer(async (request, response) => {
       if (request.method === 'GET' && path === '/api/user/self') {
         return send(response, 200, { success: true, message: '', data: { id: user.id, username, display_name: username === 'demo' ? 'Demo User' : 'Demo 2FA', email: '', quota: 6_250_000, used_quota: 1_250_000, group: 'default' } })
       }
+      if (request.method === 'GET' && path === '/api/user/self/groups') {
+        const usable = GROUPS.filter(group => group !== '' && !groupFaults.gone.includes(group))
+        const data = Object.fromEntries(usable.map(group => [group, { ratio: group === 'auto' ? '自动' : GROUP_RATIO[group], desc: `Mock group ${group}` }]))
+        return send(response, 200, { success: true, message: '', data, order: usable })
+      }
       if (request.method === 'GET' && path === '/api/user/self/models') {
         // MOCK_NO_SELF_MODELS=1 mimics a site without this listing, so the client prices models from /api/pricing.
         if (process.env.MOCK_NO_SELF_MODELS === '1') return send(response, 404, { success: false, message: 'not found' })
@@ -570,7 +588,7 @@ const server = createServer(async (request, response) => {
           return { unit: 'million-tokens', input, output: input * (entry.completion_ratio || 1) }
         }
         const models = PRICING.map((entry) => {
-          const groups = GROUPS.filter(group => GROUP_MODELS[group].includes(entry.model_name))
+          const groups = GROUPS.filter(group => offeredBy(group).includes(entry.model_name))
           const auto = groups.includes('default') ? 'default' : undefined
           return {
             id: entry.model_name, groups, endpoints: ['openai'],
@@ -680,12 +698,20 @@ const server = createServer(async (request, response) => {
     if (path.startsWith('/v1/')) {
       const used = modelKey(request)
       if (used === undefined) return send(response, 401, { error: { message: 'invalid api key', type: 'authentication_error' } })
+      // The site refuses a key whose group is gone on every path of the model API, the model listing included.
+      if (groupFaults.gone.includes(used.group)) return send(response, 403, { error: { message: `无权访问 ${used.group} 分组`, type: 'new_api_error' } })
       if (request.method === 'GET' && path === '/v1/models') {
         // The account's own group offers no model; a key lists the models of the group it carries.
-        const offered = MODELS.filter(model => GROUP_MODELS[used.group].includes(model.id))
+        const offered = MODELS.filter(model => offeredBy(used.group).includes(model.id))
         return send(response, 200, { object: 'list', success: true, data: offered.map(model => ({ ...model, object: 'model', created: 1 })) })
       }
       const body = await readJson(request)
+      if (request.method === 'POST' && ['/v1/chat/completions', '/v1/messages', '/v1/responses'].includes(path)) {
+        const refuse = (status, message) => send(response, status, { error: { message, type: 'new_api_error', code: 'mock_group_fault' } })
+        const failing = groupFaults.failing[used.group]
+        if (failing !== undefined) return refuse(failing, `mock upstream of ${used.group} answered ${String(failing)}`)
+        if (used.group !== '' && !offeredBy(used.group).includes(body.model)) return refuse(503, `分组 ${used.group} 下模型 ${String(body.model)} 无可用渠道`)
+      }
       const edit = path === '/v1/images/edits'
       if (request.method === 'POST' && (path === '/v1/images/generations' || edit)) {
         const what = edit ? `image edit with ${String(body.images?.length ?? 0)} reference(s)` : 'image request'

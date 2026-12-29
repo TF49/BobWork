@@ -1,8 +1,8 @@
 /** One site request: JSON and newline-delimited JSON bodies, plain-text answers, the retry delay, and byte bodies up to a limit. */
-import { createServer, type Server } from 'node:http'
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { bobRequest } from '../src/http.ts'
+import { bobRequest, conversationHeaders } from '../src/http.ts'
 
 let server: Server | undefined
 afterEach(async () => {
@@ -13,8 +13,10 @@ afterEach(async () => {
   server = undefined
 })
 
-async function site(status: number, headers: Record<string, string>, body: string | readonly string[]): Promise<string> {
-  server = createServer((_request, response) => {
+async function site(status: number, headers: Record<string, string>, body: string | readonly string[],
+  received?: (headers: IncomingHttpHeaders) => void): Promise<string> {
+  server = createServer((request, response) => {
+    received?.(request.headers)
     response.writeHead(status, headers)
     // Several parts go out as separate chunks of a body without a declared length.
     for (const part of typeof body === 'string' ? [] : body) response.write(part)
@@ -27,6 +29,15 @@ async function site(status: number, headers: Record<string, string>, body: strin
 const options = () => ({ signal: AbortSignal.timeout(5_000), userAgent: 'bob-account-test' })
 
 describe('site requests', () => {
+  it('names this application on every request, beside the caller\'s own headers', async () => {
+    let received: IncomingHttpHeaders = {}
+    const origin = await site(200, { 'content-type': 'application/json' }, '{}', (headers) => { received = headers })
+    await bobRequest(origin, 'GET', '/api/status', { ...options(), headers: conversationHeaders('session-1') })
+    expect(received).toMatchObject({
+      'x-request-source': 'bob-work', 'user-agent': 'bob-account-test', 'session-id': 'session-1', 'thread-id': 'session-1',
+    })
+  })
+
   it('reads each line of a newline-delimited JSON answer and leaves out a line cut short', async () => {
     const origin = await site(200, { 'content-type': 'application/x-ndjson' }, '{"id":1}\n\n{"id":2}\n{"success":true,"data":{"count":2}}\n{"id":')
     const response = await bobRequest(origin, 'GET', '/api/log/self/export', options())

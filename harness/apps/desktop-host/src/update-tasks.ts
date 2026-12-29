@@ -8,14 +8,16 @@ import type {} from '@deepseek-ai/dsh-client-connection'
 /**
  * Work interrupted by stopping the Host: a generating or tool-running
  * agent (including subagents and turns waiting for approval), queued inbox
- * messages, or a running or stopping background job.
+ * messages that plugins wrote, or a running or stopping background job. The
+ * user's own queued messages stay in the conversation, so an idle agent that
+ * holds only those has nothing to interrupt.
  * @param liveAgents - Current agent roster.
  * @param jobs - Job registry queried for the global roster and each agent's own jobs.
  * @returns Session work takes precedence over background jobs. Null means idle.
  */
 export function desktopActiveWork(liveAgents: ReturnType<Context['agents']['list']>, jobs: Context['jobs']): 'session' | 'background' | null {
   if (liveAgents.some(agent => agent.status === 'running'
-    || agent.inbox.nextTurn.length > 0 || agent.inbox.nextStep.length > 0)) return 'session'
+    || [...agent.inbox.nextTurn, ...agent.inbox.nextStep].some(message => message.source.kind !== 'user'))) return 'session'
   const background = [undefined, ...liveAgents].some(agent => jobs.list(agent?.id)
     .some(job => job.status === 'running' || job.status === 'stopping'))
   return background ? 'background' : null

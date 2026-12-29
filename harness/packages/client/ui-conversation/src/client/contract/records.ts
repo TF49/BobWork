@@ -3,7 +3,7 @@
 // live readers rather than time-point views.
 
 import type { CommandId } from '@deepseek-ai/dsh-commands/types'
-import type { MessageId } from '@deepseek-ai/dsh-llm/types'
+import type { LlmModelGroup, MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { LlmRetryEventData } from '@deepseek-ai/dsh-llm-retry/types'
@@ -146,6 +146,8 @@ export interface TurnErrorNode {
    * turn closed after DSH stopped.
    */
   code?: string
+  /** The gateway key's model group the failure was traced to; the row then names the group instead of the bare failure. */
+  modelGroup?: LlmModelGroup
 }
 
 /** Durable notice for a turn ended by the per-request output-token cap. */

@@ -2813,6 +2813,27 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
   })
 
+  it('names the group of a failure traced to it, with what the person can do and the site answer', () => {
+    const traced = (seq: number, code: string, modelGroup: NonNullable<TurnErrorNode['modelGroup']>, message = ''): TurnErrorNode =>
+      ({ ...turnError(seq, code), message, modelGroup })
+    const h = makeHarness({ nodes: [
+      user(1, 'try'), traced(2, 'MODEL_GROUP_UNAVAILABLE', { name: 'vip' }, 'English text'),
+      traced(3, 'MODEL_NOT_IN_GROUP', { name: 'auto' }, 'English text'),
+      traced(4, 'SERVER', { name: 'auto', chosen: 'vip' }, '503 upstream is busy'),
+      traced(5, 'AUTH', { name: '', chosen: 'default' }), traced(6, 'AUTH', { name: '' }),
+    ] })
+    const view = render(<h.ChatView {...h.props} />)
+    const failing = 'Key 和分组都可用，但这次请求没有成功。请稍后重试，或在「设置 › 模型」选择其他分组的 Key。'
+    expect(view.getAllByRole('status').map(status => status.textContent)).toEqual([
+      '分组「vip」已不可用这个 Key 绑定的分组已下线，或你的账号不再有权使用它。请在「设置 › 模型」选择其他 Key，或到站点为这个 Key 更换分组。MODEL_GROUP_UNAVAILABLE',
+      '当前 Key 无法使用该模型分组「自动」现在不提供该模型给这个 Key。请换一个模型，或在「设置 › 模型」选择其他分组的 Key。MODEL_NOT_IN_GROUP',
+      `分组「自动（vip）」暂时无法响应${failing}站点返回：503 upstream is busySERVER`,
+      `分组「default」暂时无法响应${failing}AUTH`,
+      `分组「账号所在分组」暂时无法响应${failing}AUTH`,
+    ])
+    expect(view.queryByText('API 密钥无效')).toBeNull()
+  })
+
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {
     const h = makeHarness({ nodes: [user(1, 'try'), assistant(2, 'truncated'), turnMaxTokens(3)] })
     const view = render(<h.ChatView {...h.props} />)
@@ -3769,6 +3790,13 @@ describe('ChatView', () => {
     expect(control?.textContent).toBe('已停止')
     expect(control?.disabled).toBe(true)
     expect(view.getByText('任务已停止')).toBeTruthy()
+  })
+
+  it('shows a turn stopped at a spending cap as stopped, and says how to go on', () => {
+    const h = makeHarness({ chat: chatSnapshotFixture({ nodes: [user(1, 'hi'), turnError(3, 'SPENDING_LIMIT')] }) })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByText('任务已停止')).toBeTruthy()
+    expect(view.getByText('花费已达到上限，这一步没有发送模型请求。点击“继续生成”会再次询问。')).toBeTruthy()
   })
 
   it('withholds the usage-details trigger when turn usage is outside the window', () => {

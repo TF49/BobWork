@@ -467,7 +467,7 @@ describe('Agent.cancel()', () => {
     expect(agent.status).toBe('idle')
   })
 
-  it('disposal from the running notification drops queued work before turn start', async () => {
+  it('disposal from the running notification starts no turn and keeps the queued prompt', async () => {
     const adapter = new MockAdapter([textResponse('should not run')])
     const ctx = await harness(adapter)
     const handle = await ctx.agents.create({
@@ -484,13 +484,14 @@ describe('Agent.cancel()', () => {
       running.resolve(undefined)
     })
 
-    send(agent, 'drop before claim')
+    send(agent, 'kept before claim')
     await running.promise
     if (disposalDone === undefined) throw new Error('running listener did not start disposal')
     await disposalDone
     await driverDone(agent)
 
     expect(agent.status).toBe('idle')
+    expect(agent.inbox.nextTurn).toMatchObject([{ content: [{ type: 'text', text: 'kept before claim' }] }])
     expect(agent.session.snapshotEvents().some(event => event.type === 'turn/start')).toBe(false)
     expect(userTexts(agent)).toEqual([])
     expect(adapter.requests).toHaveLength(0)

@@ -3338,6 +3338,14 @@ it('retains a sign-out cancellation notice when reopening a partial turn', () =>
   })
 })
 
+it('keeps the model group a failure was traced to', () => {
+  const modelGroup = { name: 'auto', chosen: 'vip' }
+  const value = assembler([
+    at(7, 'turn/end', { turn: 1, reason: { kind: 'error', error: { code: 'AUTH', message: 'refused sk-secret', status: 403, modelGroup } } }),
+  ], true)
+  expect(node(snapshot(value), 'turn-error')?.data).toMatchObject({ code: 'AUTH', message: '', modelGroup })
+})
+
 it('reports a turn closed after its process exited as a stopped turn', () => {
   const value = assembler([
     at(7, 'turn/end', { turn: 1, reason: { kind: 'interrupted' } }),

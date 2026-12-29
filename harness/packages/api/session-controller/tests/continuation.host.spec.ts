@@ -19,7 +19,8 @@ function fold(events: readonly SessionEvent[]) {
 }
 const events = (reason: TurnEndReason) => turn(reason).map(entry => entry.event)
 
-it.each(['RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_RESPONSE', 'STREAM_CLOSED', 'INVALID_TOOL_ARGUMENTS'])(
+it.each(['RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT', 'EMPTY_RESPONSE', 'STREAM_CLOSED', 'INVALID_TOOL_ARGUMENTS',
+  'MODEL_GROUP_UNAVAILABLE', 'MODEL_NOT_IN_GROUP'])(
   'offers a manual new turn after %s independently of automatic retries', (code) => {
     expect(definition.wire.view(fold(events(failed(code))))).toBe(5)
   },
@@ -37,10 +38,23 @@ it.each<TurnEndReason>([
   expect(definition.wire.view(fold(events(reason)))).toBeNull()
 })
 
-it('requires admitted human input and a failed settlement in the last step', () => {
+it.each(['TIMEOUT', 'AUTH', 'ACCOUNT_SIGN_IN_REQUIRED', 'UNKNOWN_MODEL', 'UNKNOWN'])(
+  'offers a new turn after %s when the request was never sent', (code) => {
+    const unsent = events(failed(code)).filter(event => event.type !== 'assistant/attempt')
+    expect(fold(unsent).ending).toBe(5)
+    expect(fold(unsent.filter(event => event.type !== 'user/message')).ending).toBeNull()
+  },
+)
+
+it('offers a new turn when a later step ends before its request', () => {
+  const base = events(failed('ACCOUNT_SIGN_IN_REQUIRED'))
+  const step: SessionEvent<'step/start'> = { type: 'step/start', seq: SessionSeq(5), time: 0, data: { turn: 1, step: 2 } }
+  expect(fold([...base.slice(0, -1), step, base.at(-1)!]).ending).toBe(5)
+})
+
+it('requires admitted human input and no answer in the last step', () => {
   const base = events(failed('TIMEOUT'))
   expect(fold(base.filter(event => event.type !== 'user/message')).ending).toBeNull()
-  expect(fold(base.filter(event => event.type !== 'assistant/attempt')).ending).toBeNull()
   const user = base.find(event => event.type === 'user/message')!
   const replacement: SessionEvent<'user/message'> = { ...user,
     surfaceOp: { op: 'replace', startSeq: SessionSeq(0), endSeq: SessionSeq(1) },
@@ -51,8 +65,6 @@ it('requires admitted human input and a failed settlement in the last step', () 
   }) }
   expect(fold(base.map(event => event === user ? injected : event)).ending).toBeNull()
   const prefix = base.slice(0, -1)
-  const step: SessionEvent<'step/start'> = { type: 'step/start', seq: SessionSeq(5), time: 0, data: { turn: 1, step: 2 } }
-  expect(fold([...prefix, step, base.at(-1)!]).ending).toBeNull()
   const success: SessionEvent<'assistant/message'> = { type: 'assistant/message', seq: SessionSeq(5), time: 0,
     surfaceOp: 'append', data: { turn: 1, step: 1, stream: [], message: createAssistantMessage({
       content: [{ type: 'text', text: 'done' }], source: { provider: 'test', model: 'test' },
@@ -69,7 +81,7 @@ it('keeps unrelated events and repeated settlements reference-stable', () => {
   expect(definition.apply(state, base[4]!)).toBe(state)
   expect(definition.apply(definition.init(), base[1]!)).toBe(definition.init())
   const reset = definition.apply(state, base[1]!)
-  expect(reset.failedAttempt).toBe(false)
+  expect(reset.request).toBe('unsent')
 })
 
 it('restores a checkpoint plus suffix identically to full replay and retires on a new turn', () => {
@@ -117,7 +129,7 @@ it('publishes a complete-log result independently of the visible page and releas
   expect(ctx.sessionProjections.getProjections(session).values.conversationContinuation).toBe(ending)
   expect(changed.mock.calls.map(([, key, value]) => [key, value])).toEqual([['conversationContinuation', null], ['conversationContinuation', ending]])
   expect(checkpointRowsOf(ctx, session).conversationContinuation)
-    .toEqual({ ver: 4, seq: ending, val: { admitted: false, failedAttempt: false, ending } })
+    .toEqual({ ver: 5, seq: ending, val: { admitted: false, request: 'unsent', ending } })
   session.append('turn/start', { turn: 2 })
   expect(ctx.sessionProjections.getProjections(session).values.conversationContinuation).toBeNull()
   expect(changed).toHaveBeenCalledTimes(3)
@@ -134,7 +146,7 @@ it('restores valid, absent and outdated checkpoints through the registry', async
   await ctx.sessionProjections.register(definition)
   const session = await createLiveSession(ctx, { id: brandString<SessionId>('restored') })
   const log = events(failed('SERVER'))
-  const checkpoint = { conversationContinuation: { ver: 4, seq: SessionSeq(2), val: fold(log.slice(0, 3)) } }
+  const checkpoint = { conversationContinuation: { ver: 5, seq: SessionSeq(2), val: fold(log.slice(0, 3)) } }
   const apply = vi.spyOn(definition, 'apply')
   const restore = (rows: typeof checkpoint | Record<string, never>) => restoreCheckpoint(ctx, rows, {
     header: session.header, events: log, inheritedEventCount: session.inheritedEventCount, eventState: 'shared-frozen',
@@ -145,7 +157,7 @@ it('restores valid, absent and outdated checkpoints through the registry', async
   expect(apply.mock.calls.map(([, event]) => event.seq)).toEqual(log.slice(3).map(event => event.seq))
   expect(restore({}).snapshot.values.conversationContinuation).toBe(5)
   // An outdated row is discarded and the key refolds from init over the whole log.
-  const outdated = { conversationContinuation: { ...checkpoint.conversationContinuation, ver: 3 } }
+  const outdated = { conversationContinuation: { ...checkpoint.conversationContinuation, ver: 4 } }
   apply.mockClear()
   expect(restore(outdated).snapshot.values.conversationContinuation).toBe(5)
   expect(apply.mock.calls.map(([, event]) => event.seq)).toEqual(log.map(event => event.seq))

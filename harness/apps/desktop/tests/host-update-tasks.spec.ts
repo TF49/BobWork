@@ -64,12 +64,20 @@ describe('Desktop Host update task protection', () => {
   it.each(['running', 'nextTurn', 'nextStep'] as const)('counts %s agent work without stopping it', async (kind) => {
     const agent = idleAgent()
     if (kind === 'running') agent.status = 'running'
-    else agent.inbox[kind].push({ queued: true })
+    else agent.inbox[kind].push({ source: { kind: 'schedule' } })
     agents.push(agent)
     expect(await inspect('inspect')).toBe('session')
     agent.status = 'idle'
     agent.inbox.nextTurn.length = 0
     agent.inbox.nextStep.length = 0
+    expect(await inspect('inspect')).toBeNull()
+  })
+
+  it('counts no idle agent that holds only the user\'s own messages, which stay after a restart', async () => {
+    const agent = idleAgent()
+    agent.inbox.nextTurn.push({ source: { kind: 'user' } })
+    agent.inbox.nextStep.push({ source: { kind: 'user' } })
+    agents.push(agent)
     expect(await inspect('inspect')).toBeNull()
   })
 
@@ -158,7 +166,7 @@ describe('Desktop Host update task protection', () => {
       entered.resolve(undefined)
       await finish.promise
       const agent = idleAgent()
-      agent.inbox.nextTurn.push({ queued: true })
+      agent.inbox.nextTurn.push({ source: { kind: 'schedule' } })
       agents.push(agent)
     })
     try {

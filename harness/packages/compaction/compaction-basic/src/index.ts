@@ -197,8 +197,8 @@ export class BasicCompactionEngine extends CompactionEngine {
       const switched = switchedHeader(agent.session.requestHeader(), modelSelection)
       if (switched !== undefined) {
         // The step's route is fixed here, and the claimed input is still
-        // recoverable: a failure returns it to the queue instead of losing it
-        // behind `step/start`. The previous route summarizes the history.
+        // recoverable: a failure returns it to the queue, and the next wake
+        // sends it. The previous route summarizes the history.
         try {
           const result = await this.compactPressure(agent, switched, signal, true)
           if (result !== null) logResult(result, 'model switch')

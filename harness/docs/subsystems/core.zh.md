@@ -114,7 +114,8 @@ interface Agent {
   readonly ctx: Context
 
   /**
-   * Clear queued and steering work — unless `keepInbox` — and abort the active
+   * Clear queued and steering work — unless `keepInbox`, and except the user's
+   * own messages when the cause is `disposed` — and abort the active
    * turn or between-turn task. The first cause wins for that activity. With no
    * active activity, cancellation is a no-op and does not arm later work.
    * Queue-write failures still abort the activity and propagate to the caller.
@@ -433,7 +434,7 @@ pre-step 决策使用与持久 user-role 输入相同、带标识的 `UserMessag
 
 `agent/pre-step` 接收一个 payload，携带独占的已领取批次（`messages`）、拟进入步骤的坐标（`turn`、`step`）与当前轮次的取消 `signal`。首次提案在已打开的轮次内、任何步骤开始前运行；工具 continuation 可以在步骤之间提交空的已领取批次：
 
-它返回 `PreStepDecision`。reject 不会打开步骤。enter 提供在 `step/start` 后追加的完整消息批次；最终决策省略的已领取消息保持已删除，而领取后插入的输入仍留待后续处理：
+它返回 `PreStepDecision`。reject 不会打开步骤。enter 提供在 `step/start` 后追加的完整消息批次；最终决策省略的已领取消息保持已删除，而领取后插入的输入仍留待后续处理。确知请求无法发送的监听器（例如账号检查）在 `next()` 返回的决策上添加 `failure`：消息进入历史，轮次以该失败结束。监听器抛出错误时，轮次在步骤开始前结束，已领取的消息放回队列：
 
 ```ts type-equiv
 /** Whether and with which messages the loop enters a proposed step. */
@@ -444,6 +445,8 @@ type PreStepDecision =
     messages: UserMessage[]
     /** Start a distinct model-message series before this step's admitted messages. */
     startsRequestSeries?: true
+    /** Close the turn with this failure once the messages are in history, without sending a request. */
+    failure?: LlmFailure
   }
 ```
 

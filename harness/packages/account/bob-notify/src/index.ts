@@ -131,7 +131,8 @@ export default class BobNotifyService extends TypertRemoteService {
     if (turn.durationMs < this.config.longTaskMs || !this.config.taskDone.get()) return
     if (turn.reason.kind === 'completed') {
       await this.notify({ title: t('taskDone.title'), body: t('taskDone.body', { task, duration: formatDuration(turn.durationMs, t) }) })
-    } else if (turn.reason.kind === 'error') {
+    } else if (turn.reason.kind === 'error' && turn.reason.error.code !== 'SPENDING_LIMIT') {
+      // At a spending cap the task ends on the user's own answer, so it did not fail.
       await this.notify({ title: t('taskFailed.title'), body: t('failed.body', { task, error }) })
     }
   }

@@ -18,6 +18,7 @@ import type {
   LlmImageRequestPricing,
   LlmModelContext,
   LlmModelDiscoveryRequest,
+  LlmModelGroup,
   LlmModelInfo,
   LlmResolvedModelInfo,
   LlmProviderInfo,
@@ -93,6 +94,8 @@ export interface LlmErrorOptions extends ErrorOptions {
   traceId?: ProviderTraceId
   /** Positive count of additional oldest retained image occurrences to offload; only with `IMAGE_OFFLOAD_REQUIRED`. */
   offloadImages?: number
+  /** The gateway key's model group the failure was traced to. */
+  modelGroup?: LlmModelGroup
 }
 
 /**
@@ -140,6 +143,7 @@ export class LlmError extends HarnessError {
       ...options?.requestId === undefined ? {} : { requestId: options.requestId },
       ...options?.traceId === undefined ? {} : { traceId: options.traceId },
       ...options?.offloadImages === undefined ? {} : { offloadImages: options.offloadImages },
+      ...options?.modelGroup === undefined ? {} : { modelGroup: options.modelGroup },
     })
   }
 

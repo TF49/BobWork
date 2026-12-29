@@ -630,6 +630,10 @@ export interface Config {
    * puzzle that asks for more is reported as unsupported.
    */
   captchaProofMaxBits?: number
+  /** Longest time in milliseconds a failed model request waits for the check of its key and group. */
+  failureCheckTimeoutMs?: number
+  /** How long in milliseconds one check of the key and its group answers further failures before the site is read again. */
+  failureCheckReuseMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-account -->
@@ -3536,6 +3540,11 @@ export interface PiAiProviderProfile {
    * `ACCOUNT_QUOTA` and the account's top-up notice can claim it. Omission reports `QUOTA`.
    */
   billing?: 'account'
+  /**
+   * Whether requests name their Session to the endpoint: the call's Session id is sent as `metadata.user_id`.
+   * `anthropic-messages` only; a call without a Session id sends no metadata. Omission sends none.
+   */
+  sessionMetadata?: boolean
 }
 
 /** One configured model entry: an id plus the catalog fields it overrides. */

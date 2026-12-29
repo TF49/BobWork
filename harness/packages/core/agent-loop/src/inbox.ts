@@ -128,6 +128,11 @@ export const inboxProjectionDefinition = {
   stateVersion: 3,
 } satisfies ProjectionDefinition<'inbox', InboxProjectionState>
 
+/** Whether a person wrote this message, rather than a plugin or the loop. */
+function isFromUser(message: UserMessage): boolean {
+  return message.source.kind === 'user'
+}
+
 /**
  * Driver-owned durable Inbox implementation used by ReactLoopAgent and focused
  * provider tests.
@@ -136,14 +141,20 @@ export const inboxProjectionDefinition = {
  * @param dispatch - agent-scoped notifications for Inbox lifecycle events.
  */
 export class ReactLoopInbox implements InboxContract {
-  /** Whether {@link clear} discarded the batch taken by the latest {@link claim}. */
-  private claimDiscarded = false
+  private discarded = false
+  /** Set by {@link retire}: from then on only the user's messages return from a claim. */
+  private retired = false
 
   constructor(
     private readonly readState: () => InboxProjectionState,
     private readonly session: Session,
     private readonly dispatch: AgentEventDispatch,
   ) {}
+
+  /** Whether {@link clear} discarded the batch taken by the latest {@link claim}. */
+  get claimDiscarded(): boolean {
+    return this.discarded
+  }
 
   /** Prompts awaiting individual turns. */
   get nextTurn(): readonly UserMessage[] {
@@ -162,20 +173,21 @@ export class ReactLoopInbox implements InboxContract {
    * @throws when the Session refuses the return; the claim stays settled by `turn/end`.
    */
   returnClaims(): void {
-    if (!this.claimDiscarded) this.returnClaim('pending')
+    if (this.claimDiscarded) return
+    const { pending } = this.readState().claim
+    this.returnClaim(this.retired ? pending.filter(isFromUser) : pending)
   }
 
   /** Return the claim an interrupted turn left for an unopened step; a no-op after a completed turn. */
   restoreInterrupted(): void {
-    this.returnClaim('interrupted')
+    this.returnClaim(this.readState().claim.interrupted)
   }
 
-  /** Prepend one claim list in order, skipping any occurrence already queued. */
-  private returnClaim(source: keyof InboxProjectionState['claim']): void {
-    const state = this.readState()
-    const claims = state.claim[source]
+  /** Prepend claimed messages in order, skipping any occurrence already queued. */
+  private returnClaim(claims: readonly UserMessage[]): void {
     if (claims.length === 0) return
-    const queued = new Set([...state.queues['next-turn'], ...state.queues['next-step']].map(message => message.id))
+    const { queues } = this.readState()
+    const queued = new Set([...queues['next-turn'], ...queues['next-step']].map(message => message.id))
     this.splice('next-turn', 0, 0, claims.filter(message => !queued.has(message.id)))
   }
 
@@ -185,11 +197,26 @@ export class ReactLoopInbox implements InboxContract {
     return queues['next-turn'].length > 0 || queues['next-step'].length > 0
   }
 
-  /** Durably cancel all pending input, clearing next-step before next-turn. */
+  /** Durably cancel all pending input, clearing next-step before next-turn. After {@link retire} it does nothing. */
   clear(): void {
-    this.claimDiscarded = true
+    if (this.retired) return
+    this.discarded = true
     this.splice('next-step', 0, this.nextStep.length, [])
     this.splice('next-turn', 0, this.nextTurn.length, [])
+  }
+
+  /**
+   * Durably cancel pending input for an Agent that is being disposed, except what the user wrote, which waits for the
+   * Session's next Agent. Input that plugins queued describes the departing process, and its owner may queue it again.
+   * A user message meant to steer the current turn moves to the head of next-turn, where the user can still see, edit,
+   * and send it. {@link returnClaims} then returns only the user's messages.
+   */
+  retire(): void {
+    this.retired = true
+    const steering = this.nextStep.filter(isFromUser)
+    this.splice('next-step', 0, this.nextStep.length, [])
+    for (const message of this.nextTurn.filter(queued => !isFromUser(queued))) this.remove(message.id)
+    this.splice('next-turn', 0, 0, steering)
   }
 
   /**
@@ -199,7 +226,7 @@ export class ReactLoopInbox implements InboxContract {
    * @returns next-step input followed by the queued turn, when requested.
    */
   claim(target: InboxTarget, turn: number): UserMessage[] {
-    this.claimDiscarded = false
+    this.discarded = false
     const claimed = this.mutate('next-step', 0, this.nextStep.length, [], false)
     if (target === 'next-turn') claimed.push(...this.mutate('next-turn', 0, 1, [], false))
     for (const message of claimed) this.dispatch.emit('agent/inbox/claimed', { message, turn })
