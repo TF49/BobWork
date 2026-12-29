@@ -234,6 +234,7 @@ describe('ModelSelect model details', () => {
           models: [
             { id: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5', price: { currency: 'CNY', unit: 'million-tokens', input: 21.9, output: 109.5 }, contextWindow: 200_000, images: true },
             { id: 'image-model', name: 'Image Model', price: { currency: 'USD', unit: 'request', request: 0.0412 }, contextWindow: 1_048_576, images: false },
+            { id: 'tiered', name: 'Tiered', price: { currency: 'USD', unit: 'million-tokens', input: 2, output: 10, longInput: { above: 271_999, input: 4, output: 15 } } },
             { id: 'odd-currency', name: 'Odd Currency', price: { currency: 'EUR', unit: 'request', request: 2 } },
             { id: 'plain', name: 'Plain' },
           ],
@@ -245,6 +246,7 @@ describe('ModelSelect model details', () => {
     expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual([
       'Claude Sonnet 4.5输入 ¥21.9 · 输出 ¥109.5 / 百万 tokens · 200K 上下文 · 支持图片',
       'Image Model$0.0412 / 次 · 1M 上下文',
+      'Tiered输入 $2 · 输出 $10 / 百万 tokens · 输入超过 272K 时 $4 · $15',
       'Odd CurrencyEUR 2 / 次',
       'Plain',
     ])

@@ -61,7 +61,7 @@ kind: "package-reference"
 
 ### 调整压缩开始的时机
 
-所有设置都可选。设上下文窗口为 `W`、生效请求输出上限为 `O`、余量为 `B`，默认触发阈值为 `floor(min(W × 0.8, W − O − B))`，其中 `B = 65,536` tokens。检查点引用的近期对话最多为 `min(32,768, floor(W × 0.16))` tokens；设置 `retainTail: true` 后，改为把最新的、占 `W − O` 16% 的消息作为原始消息保留在检查点之后。下表列出全部设置；生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-compaction-basic)还包含字段类型。
+所有设置都可选。设上下文窗口为 `W`、生效请求输出上限为 `O`、余量为 `B`，默认触发阈值为 `floor(min(W × 0.8, W − O − B))`，其中 `B = 65,536` tokens。`agent/input-limit` 的监听器把对话的输入限制在 `L < W` 时，第一项和下文的引用上限以 `L` 代替 `W`；`L` 只包含提示词，因此不从中扣除输出上限和余量。检查点引用的近期对话最多为 `min(32,768, floor(W × 0.16))` tokens；设置 `retainTail: true` 后，改为把最新的、占 `W − O` 16% 的消息作为原始消息保留在检查点之后。下表列出全部设置；生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-compaction-basic)还包含字段类型。
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|

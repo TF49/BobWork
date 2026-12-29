@@ -43,8 +43,8 @@ A retention-period cleanup may expire old locators with other old session artifa
 ```ts type-equiv
 /**
  * Producer of a spilled artifact. Tool results carry their model-issued call id;
- * session references identify the captured source session instead. Descriptive
- * source description only, never access control.
+ * session references identify the captured source session, and messages their own
+ * id. Descriptive source description only, never access control.
  */
 type SpillSource = {
   kind: 'tool'
@@ -59,6 +59,12 @@ type SpillSource = {
   /** Session whose projected conversation was captured. */
   sessionId: SessionId
   /** Host-provided label for the referenced session. */
+  label: string
+} | {
+  kind: 'message'
+  /** The message whose text was too long for the model's request. */
+  messageId: MessageId
+  /** A short human label for the text (e.g. `message`). */
   label: string
 }
 ```

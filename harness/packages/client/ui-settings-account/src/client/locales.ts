@@ -1,5 +1,8 @@
 /** Account settings copy, owned by the account feature. */
 import { onboardingZh, onboardingEn, onboardingJa, onboardingEs, onboardingFr, onboardingDe, onboardingRu, onboardingPt } from './locales/onboarding.ts'
+import {
+  longContextDe, longContextEn, longContextEs, longContextFr, longContextJa, longContextPt, longContextRu, longContextZh,
+} from './locales/long-context.ts'
 import { modelKeysZh, modelKeysEn, modelKeysJa, modelKeysEs, modelKeysFr, modelKeysDe, modelKeysRu, modelKeysPt } from './locales/model-keys.ts'
 import { balanceZh, balanceEn, balanceJa, balanceEs, balanceFr, balanceDe, balanceRu, balancePt } from './locales/balance.ts'
 
@@ -9,6 +12,7 @@ export const en = {
   sessionExpired: 'Your sign-in has expired. Running tasks are paused and continue after you sign in again with the same account.',
   ...onboardingEn,
   ...modelKeysEn,
+  ...longContextEn,
   ...balanceEn,
   close: 'Close', addApiKey: 'Add API Key', retry: 'Sign in again',
   loginTitle: 'Get started', loginDescription: 'Sign in to your Bob API account or add an API Key to get started. Your projects and files are stored locally.',
@@ -52,6 +56,7 @@ export const zh: Record<AccountKey, string> = {
   sessionExpired: '登录已过期。正在运行的任务已暂停，用同一账号重新登录后会继续。',
   ...onboardingZh,
   ...modelKeysZh,
+  ...longContextZh,
   ...balanceZh,
   close: '关闭', addApiKey: '添加 API Key', retry: '重新登录',
   loginTitle: '开始使用', loginDescription: '登录 Bob API 账号，或添加 API Key，即可开始使用。你的项目和文件保存在本地。',
@@ -92,6 +97,7 @@ export const zh: Record<AccountKey, string> = {
 export const ja = {
   ...onboardingJa,
   ...modelKeysJa,
+  ...longContextJa,
   ...balanceJa,
   'modelSignInRequired': 'モデルを利用できません。ログインしてから再試行してください。',
   'sessionExpired': 'ログインの有効期限が切れました。実行中のタスクは一時停止し、同じアカウントで再度ログインすると再開します。',
@@ -160,6 +166,7 @@ export const es = {
   sessionExpired: 'Tu sesión ha caducado. Las tareas en curso están en pausa y continúan cuando vuelvas a iniciar sesión con la misma cuenta.',
   ...onboardingEs,
   ...modelKeysEs,
+  ...longContextEs,
   ...balanceEs,
   close: 'Cerrar', addApiKey: 'Agregar clave API', retry: 'Iniciar sesión nuevamente',
   loginTitle: 'empezar', loginDescription: 'Inicie sesión en su cuenta Bob API o agregue una clave API para comenzar. Sus proyectos y archivos se almacenan localmente.',
@@ -202,6 +209,7 @@ export const fr = {
   sessionExpired: 'Votre session a expiré. Les tâches en cours sont en pause et reprennent lorsque vous vous reconnectez avec le même compte.',
   ...onboardingFr,
   ...modelKeysFr,
+  ...longContextFr,
   ...balanceFr,
   close: 'Fermer', addApiKey: 'Ajouter une clé API', retry: 'Connectez-vous à nouveau',
   loginTitle: 'Commencez', loginDescription: 'Connectez-vous à votre compte Bob API ou ajoutez une clé API pour commencer. Vos projets et fichiers sont stockés localement.',
@@ -244,6 +252,7 @@ export const de = {
   sessionExpired: 'Ihre Anmeldung ist abgelaufen. Laufende Aufgaben sind pausiert und werden fortgesetzt, sobald Sie sich mit demselben Konto erneut anmelden.',
   ...onboardingDe,
   ...modelKeysDe,
+  ...longContextDe,
   ...balanceDe,
   close: 'Schließen', addApiKey: 'Fügen Sie den API-Schlüssel hinzu', retry: 'Melden Sie sich erneut an',
   loginTitle: 'Fangen Sie an', loginDescription: 'Melden Sie sich bei Ihrem Bob API-Konto an oder fügen Sie einen API-Schlüssel hinzu, um loszulegen. Ihre Projekte und Dateien werden lokal gespeichert.',
@@ -286,6 +295,7 @@ export const ru = {
   sessionExpired: 'Срок входа истёк. Выполняемые задачи приостановлены и продолжатся, когда вы снова войдёте с той же учётной записью.',
   ...onboardingRu,
   ...modelKeysRu,
+  ...longContextRu,
   ...balanceRu,
   close: 'Закрыть', addApiKey: 'Добавить ключ API', retry: 'Войти снова',
   loginTitle: 'Начало работы', loginDescription: 'Войдите в свой аккаунт Bob API или добавьте ключ API, чтобы начать работу. Ваши проекты и файлы хранятся локально.',
@@ -328,6 +338,7 @@ export const pt = {
   sessionExpired: 'Seu login expirou. As tarefas em andamento estão pausadas e continuam quando você entrar novamente com a mesma conta.',
   ...onboardingPt,
   ...modelKeysPt,
+  ...longContextPt,
   ...balancePt,
   close: 'Fechar', addApiKey: 'Adicionar chave API', retry: 'Faça login novamente',
   loginTitle: 'Comece', loginDescription: 'Faça login em sua conta Bob API ou adicione uma chave API para começar. Seus projetos e arquivos são armazenados localmente.',

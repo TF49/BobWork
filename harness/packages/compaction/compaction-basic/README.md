@@ -61,7 +61,7 @@ You can verify success by watching the conversation continue past the point wher
 
 ### Tuning when condensation starts
 
-All settings are optional. With context window `W`, effective request output cap `O`, and headroom `B`, the default trigger is `floor(min(W × 0.8, W − O − B))`, where `B = 65,536` tokens. A checkpoint quotes recent dialogue up to `min(32,768, floor(W × 0.16))` tokens; with `retainTail: true` the newest 16% of `W − O` instead stays after the checkpoint as original messages. The table below lists every setting; the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-compaction-basic) also includes their types.
+All settings are optional. With context window `W`, effective request output cap `O`, and headroom `B`, the default trigger is `floor(min(W × 0.8, W − O − B))`, where `B = 65,536` tokens. When a listener of `agent/input-limit` holds the conversation to an input of `L < W`, the first term and the quote cap below use `L` in place of `W`; the output cap and the headroom are not taken out of `L`, which holds the prompt alone. A checkpoint quotes recent dialogue up to `min(32,768, floor(W × 0.16))` tokens; with `retainTail: true` the newest 16% of `W − O` instead stays after the checkpoint as original messages. The table below lists every setting; the generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-compaction-basic) also includes their types.
 
 | Field | Default | Meaning |
 |---|---|---|

@@ -684,7 +684,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     mode: 'service',
     implementations: [],
     consumers: ['bob-image', 'bob-usage'],
-    note: 'The Host signs in to Bob API with a password, renews the session, and prepares the model key and model routes; image generation asks it for the key of each request, the usage service reads the account\'s usage with the session, and UI consumers receive state without credentials.',
+    note: 'The Host signs in to Bob API with a password, renews the session, prepares the model key and model routes, and keeps each conversation within its model\'s first price tier; image generation asks it for the key of each request, the usage service reads the account\'s usage with the session, and UI consumers receive state without credentials.',
   },
   {
     key: 'bobDouyin',

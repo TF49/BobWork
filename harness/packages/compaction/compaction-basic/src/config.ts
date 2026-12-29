@@ -202,19 +202,22 @@ export function resolveTargetPolicy(
  * Scale one routed policy into concrete token budgets for its model capacity.
  *
  * Pressure is capped by both the window fraction and the capacity remaining
- * after the routed output reservation plus compaction headroom. With
+ * after the routed output reservation plus compaction headroom. A lower input
+ * limit replaces the window in that fraction and in the recent-dialogue cap. With
  * `retainTail` retention scales the message budget before headroom is deducted;
  * without it the recent-dialogue cap scales with the full window.
  *
  * @param policy - merged policy for the exact routed target.
  * @param contextWindow - positive adapter-owned capacity for that target.
  * @param reservedCompletionTokens - output tokens one routed request reserves.
+ * @param inputLimit - largest input the conversation may send to that target; `undefined` leaves only the capacity.
  * @returns detached immutable pressure, retention, and recent-dialogue budgets.
  */
 export function resolveCompactSpec(
   policy: ResolvedTargetPolicy,
   contextWindow: number,
   reservedCompletionTokens: number,
+  inputLimit?: number,
 ): ResolvedCompactSpec {
   const targetKey = `${policy.target.provider}/${policy.target.model}`
   if (!Number.isInteger(contextWindow) || contextWindow <= 0) {
@@ -249,8 +252,10 @@ export function resolveCompactSpec(
       + 'compaction headroomTokens, or configure a larger adapter model contextWindow',
     )
   }
+  // An input limit holds the prompt alone, so neither the output reservation nor the headroom comes out of it.
+  const inputCapacity = Math.min(contextWindow, inputLimit ?? contextWindow)
   const thresholdTokens = Math.floor(Math.min(
-    contextWindow * policy.thresholdRatio,
+    inputCapacity * policy.thresholdRatio,
     pressureBudgetTokens,
   ))
   let retainTokens = 0
@@ -273,7 +278,7 @@ export function resolveCompactSpec(
     thresholdRatio: policy.thresholdRatio,
     thresholdTokens,
     retainTokens,
-    quoteTokens: resolveQuoteTokens(policy, contextWindow),
+    quoteTokens: resolveQuoteTokens(policy, inputCapacity),
     quoteBeforeSummary: policy.quoteBeforeSummary,
     includeFailedToolCalls: policy.includeFailedToolCalls,
     summarizationProvider: policy.summarizationProvider,

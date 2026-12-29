@@ -436,6 +436,16 @@ describe('contextPressure session projection', () => {
     expect(ctx.tokenMeter.contextPressure(session)).toEqual({ contextWindow: 64_000 })
   })
 
+  it('serves the recorded input limit until a later record lifts it', async () => {
+    const { ctx, session } = await harness()
+    const served = () => ctx.sessionProjections.getProjections(session).values.contextPressure
+    startStep(session, 1, 1)
+    session.append('request/context', { provider: 'mock', model: 'long', contextWindow: 1_050_000, inputLimit: 272_000 })
+    expect(served()).toEqual({ contextWindow: 1_050_000, inputLimit: 272_000 })
+    session.append('request/context', { provider: 'mock', model: 'long', contextWindow: 1_050_000 })
+    expect(served()).toEqual({ contextWindow: 1_050_000 })
+  })
+
   it('sums prompt-side buckets and excludes response output', async () => {
     const { ctx, session } = await harness()
     startStep(session, 1, 1)
@@ -510,7 +520,7 @@ describe('contextPressure session projection', () => {
     recordContext(session, 'small', 64_000)
     usageChunk(session, { inputTokens: 42, outputTokens: 2 }, 1, 1)
     const checkpoint = JSON.parse(JSON.stringify(checkpointRowsOf(ctx, session))) as CheckpointRows
-    expect(checkpoint.contextPressure?.ver).toBe(6)
+    expect(checkpoint.contextPressure?.ver).toBe(7)
 
     await meterFiber.dispose()
     expect(ctx.sessionProjections.getProjections(session).values).not.toHaveProperty('contextPressure')

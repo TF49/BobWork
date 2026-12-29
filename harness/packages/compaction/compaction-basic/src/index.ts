@@ -13,6 +13,7 @@ import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, errorChain } from '@deepseek-ai/dsh-llm'
 import type { LlmCallConfig } from '@deepseek-ai/dsh-llm'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
+import { agentEvents } from '@deepseek-ai/dsh-agent'
 import type { Agent, ModelSelection, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 // Type-only: makes the optional sibling service available to `ctx.get()`.
@@ -441,6 +442,7 @@ export class BasicCompactionEngine extends CompactionEngine {
       policy,
       info.context.contextWindow,
       reservedCompletionTokens(header, info.defaultMaxTokens),
+      agentEvents(this.ctx, agent).waterfall('agent/input-limit', { provider: target.provider, model: target.model }, () => undefined),
     )
     if (measurement.totalTokens < spec.thresholdTokens) return null
 
@@ -602,8 +604,9 @@ export class BasicCompactionEngine extends CompactionEngine {
   > {
     const target = routedTarget(session)
     const policy = target === undefined ? this.config : resolveTargetPolicy(this.config, target)
+    const context = session.requestContext()
     return {
-      quoteTokens: resolveQuoteTokens(policy, session.requestContext()?.contextWindow),
+      quoteTokens: resolveQuoteTokens(policy, context?.inputLimit ?? context?.contextWindow),
       quoteBeforeSummary: policy.quoteBeforeSummary,
       includeFailedToolCalls: policy.includeFailedToolCalls,
       maxSummaryOmissions: policy.maxSummaryOmissions,

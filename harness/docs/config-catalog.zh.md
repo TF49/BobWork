@@ -636,6 +636,12 @@ export interface Config {
   failureCheckTimeoutMs?: number
   /** How long in milliseconds one check of the key and its group answers further failures before the site is read again. */
   failureCheckReuseMs?: number
+  /** Tokens kept in the conversation of a message too long for the model's first price; its full text goes to a file. */
+  longMessageKeepTokens?: number
+  /** Attempts of the compaction that brings a request within the model's first price. */
+  longInputCompactionAttempts?: number
+  /** Milliseconds before the second of these attempts, doubled before each further one. */
+  longInputCompactionRetryDelayMs?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-bob-account -->

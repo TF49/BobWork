@@ -115,6 +115,7 @@ describe('hand-declared providers', () => {
       models: [
         { id: 'acme-large', price: { currency: 'USD', unit: 'million-tokens', input: 3, output: 15 } },
         { id: 'acme-draw', price: { currency: 'CNY', unit: 'request', request: 0.2 } },
+        { id: 'acme-long', price: { currency: 'USD', unit: 'million-tokens', input: 2, output: 10, longInput: { above: 272_000, input: 4, output: 15 } } },
         { id: 'acme-small' },
       ],
     }))
@@ -122,6 +123,7 @@ describe('hand-declared providers', () => {
     expect((await ctx.llm.listModels('acme-gateway')).map(model => [model.id, model.price])).toEqual([
       ['acme-large', { currency: 'USD', unit: 'million-tokens', input: 3, output: 15 }],
       ['acme-draw', { currency: 'CNY', unit: 'request', request: 0.2 }],
+      ['acme-long', { currency: 'USD', unit: 'million-tokens', input: 2, output: 10, longInput: { above: 272_000, input: 4, output: 15 } }],
       ['acme-small', undefined],
     ])
   })
@@ -131,6 +133,7 @@ describe('hand-declared providers', () => {
     for (const price of [
       { currency: 'dollars', unit: 'million-tokens', input: 1, output: 1 },
       { currency: 'USD', unit: 'request', request: -1 },
+      { currency: 'USD', unit: 'million-tokens', input: 1, output: 1, longInput: { above: 272_000, input: 2 } },
     ]) {
       const ctx = new Context()
       await ctx.plugin(LlmRuntime)

@@ -34,13 +34,22 @@ function meter(values: Record<string, unknown>, translate: ContextMeterProps['t'
 describe('ContextMeter', () => {
   it('computes occupancy only when both a numerator and capacity are known', () => {
     expect(contextOccupancy({ pressureTokens: 32_000, projectedTokens: 6_000, contextWindow: 128_000 }))
-      .toEqual({ percent: 5, usedTokens: 6_000, contextWindow: 128_000 })
+      .toEqual({ percent: 5, usedTokens: 6_000, capacity: 128_000 })
     expect(contextOccupancy({ pressureTokens: 32_000, contextWindow: 128_000 }))
-      .toEqual({ percent: 25, usedTokens: 32_000, contextWindow: 128_000 })
+      .toEqual({ percent: 25, usedTokens: 32_000, capacity: 128_000 })
     expect(contextOccupancy({ pressureTokens: 32_000 })).toBeNull()
     expect(contextOccupancy({ contextWindow: 128_000 })).toBeNull()
     expect(contextOccupancy(undefined)).toBeNull()
     expect(contextOccupancy({ pressureTokens: 300_000, contextWindow: 128_000 })?.percent).toBe(100)
+  })
+
+  it('measures occupancy against an input limit below the context window', () => {
+    expect(contextOccupancy({ pressureTokens: 136_000, contextWindow: 1_050_000, inputLimit: 272_000 }))
+      .toEqual({ percent: 50, usedTokens: 136_000, capacity: 272_000 })
+    expect(contextOccupancy({ pressureTokens: 64_000, contextWindow: 128_000, inputLimit: 272_000 })?.capacity).toBe(128_000)
+    const view = meter({ contextPressure: { pressureTokens: 136_000, contextWindow: 1_050_000, inputLimit: 272_000 } })
+    fireEvent.click(view.getByRole('button', { name: '上下文已用 50%' }))
+    expect(view.getByRole('dialog').textContent).toContain('/ 272')
   })
 
   it('renders nothing until both pressure and capacity are known', () => {

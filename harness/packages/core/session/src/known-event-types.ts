@@ -30,6 +30,7 @@ export const KNOWN_SESSION_EVENT_TYPES: ReadonlySet<string> = new Set([
   'assistant/message',
   'bob-acceptance/request',
   'bob-acceptance/result',
+  'bob-account/long-context',
   'bob-memory/review-request',
   'command/done',
   'command/run',

@@ -7,7 +7,7 @@
  */
 
 import type { Branded } from '@deepseek-ai/dsh-brand'
-import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { MessageId, ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 
 /**
@@ -40,8 +40,8 @@ export interface SpillOwner {
 
 /**
  * Producer of a spilled artifact. Tool results carry their model-issued call id;
- * session references identify the captured source session instead. Descriptive
- * source description only, never access control.
+ * session references identify the captured source session, and messages their own
+ * id. Descriptive source description only, never access control.
  */
 export type SpillSource = {
   kind: 'tool'
@@ -56,6 +56,12 @@ export type SpillSource = {
   /** Session whose projected conversation was captured. */
   sessionId: SessionId
   /** Host-provided label for the referenced session. */
+  label: string
+} | {
+  kind: 'message'
+  /** The message whose text was too long for the model's request. */
+  messageId: MessageId
+  /** A short human label for the text (e.g. `message`). */
   label: string
 }
 

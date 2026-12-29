@@ -206,7 +206,7 @@ interface EpochHeader {
 
 ### 路由容量事件：`request/context`
 
-路由上下文元数据是独立的已记录状态，仅在提供方、模型、容量或 `systemPromptUpdate` 变化时，于同一步骤内紧随 `request/header` 追加。这些字段描述已准备路由，位于 `EpochHeader` 之外；它们不选择系统准入，也不产生 LLM 消息。`session.requestContext()` 返回最新记录，即 `requestContextStateDefinition` 的状态。缺失的 `contextWindow` 或 `systemPromptUpdate` 会清除上一条路由的对应值。
+路由上下文元数据是独立的已记录状态，仅在提供方、模型、容量、输入上限或 `systemPromptUpdate` 变化时，于同一步骤内紧随 `request/header` 追加。这些字段描述已准备路由，位于 `EpochHeader` 之外；它们不选择系统准入，也不产生 LLM 消息。`session.requestContext()` 返回最新记录，即 `requestContextStateDefinition` 的状态。缺失的 `contextWindow`、`inputLimit` 或 `systemPromptUpdate` 会清除上一条路由的对应值。
 
 ```ts type-equiv
 /** Registration-bound metadata for one resolved model route. */
@@ -217,6 +217,8 @@ interface RequestContext {
   model: string
   /** Maximum combined request and response context in tokens, when advertised. */
   contextWindow?: number
+  /** Largest input in tokens this conversation may send to the route, when it is held below the capacity. */
+  inputLimit?: number
   /** `'in-history'` when the route reads the latest `system` message at any position as the effective system prompt. */
   systemPromptUpdate?: SystemPromptUpdate
 }

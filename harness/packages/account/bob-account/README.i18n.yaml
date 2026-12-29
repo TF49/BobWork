@@ -12,11 +12,11 @@
   en: 57755cb3ade618da
   zh: e9601527ddd75d03
 /deepseek-ai-dsh-bob-account/table-of-contents:
-  en: 50e4a8cbc0945e26
-  zh: 15d82e6d86b701c6
+  en: 94fe6a9be928bdac
+  zh: 0f490acf24840a15
 /deepseek-ai-dsh-bob-account/use-this-package:
-  en: 3b1f979e99c03426
-  zh: db34cfa741ffc5e3
+  en: e60305221f79ab6a
+  zh: e30ba2489bc02ea5
 /deepseek-ai-dsh-bob-account/sign-in:
   en: 030860678c9f1cbd
   zh: 931198e8be35c86d
@@ -24,8 +24,11 @@
   en: a68f6c63c0a05791
   zh: 11913d3dc3cdd9f4
 /deepseek-ai-dsh-bob-account/model-key-and-model-routes:
-  en: 0c835bb715dd7646
-  zh: 0ad89dece446b0bc
+  en: 70bce4f08a9f6d58
+  zh: 8e8bcc674c371818
+/deepseek-ai-dsh-bob-account/long-context:
+  en: 2251fa401a6a2917
+  zh: 9c2d5040a788c315
 /deepseek-ai-dsh-bob-account/choosing-another-key:
   en: f7473859e61b0d1f
   zh: f6150e2062e834f9
@@ -36,17 +39,26 @@
   en: 4bbab4048e17281a
   zh: d4291fc1ae9996a4
 /deepseek-ai-dsh-bob-account/testing-against-a-local-site:
-  en: f5f15447a4451c21
-  zh: ada8b353ab01e6dc
+  en: e0ff88c22f6810da
+  zh: fc562545a37f7fe4
 /deepseek-ai-dsh-bob-account/model-experience:
-  en: 6288f5614209ed9c
-  zh: d465aefc5a6b2393
-/deepseek-ai-dsh-bob-account/model-experience/kv-cache-effect:
-  en: ca3015e252db0114
-  zh: ebca9253cf15e8e9
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/deepseek-ai-dsh-bob-account/model-experience/messages-too-long-for-the-first-price:
+  en: 3cec058be43a62f8
+  zh: c780ca9ebd88e98e
+/deepseek-ai-dsh-bob-account/model-experience/messages-too-long-for-the-first-price/what-the-model-sees:
+  en: 4dbc4773f82d5060
+  zh: 06be9ff4173b8b0f
+/deepseek-ai-dsh-bob-account/model-experience/messages-too-long-for-the-first-price/token-effect:
+  en: 2039ef14fed27801
+  zh: 7b288c2e6958fa26
+/deepseek-ai-dsh-bob-account/model-experience/messages-too-long-for-the-first-price/kv-cache-effect:
+  en: 1b70cb1df30d8697
+  zh: 8a730d0d2e718e86
 /deepseek-ai-dsh-bob-account/known-limitations-and-deferred-work:
-  en: d2203eb2a42f3748
-  zh: f1bb47a0bc606ae8
+  en: 8de13cf0e6a91c9c
+  zh: cdf6415b8100c077
 /deepseek-ai-dsh-bob-account/known-limitations-and-deferred-work/dev-note:
   en: 093dbacc972b8a42
   zh: b09185da2e66a01f

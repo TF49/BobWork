@@ -1094,6 +1094,34 @@ Types: [Scoped](scope.zh.md) · [UserMessage](session.zh.md)
 
 Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/src/runtime-types.ts)
 
+<a id="agentinput-limit--waterfall"></a>
+
+#### `agent/input-limit` — waterfall
+
+Hold this agent's requests to one model below the model's context window. Automatic compaction starts before a request reaches the limit, and the request context records it for occupancy displays. The limit itself refuses nothing: a listener of `agent/pre-step` that must not exceed it checks the step. Listeners answer synchronously and combine their own limit with the one `next()` yields.
+
+```ts cordis-catalog
+/**
+ * Hold this agent's requests to one model below the model's context
+ * window. Automatic compaction starts before a request reaches the limit,
+ * and the request context records it for occupancy displays. The limit
+ * itself refuses nothing: a listener of `agent/pre-step` that must not
+ * exceed it checks the step. Listeners answer synchronously and combine
+ * their own limit with the one `next()` yields.
+ * @param payload.agent - the agent whose requests are limited.
+ * @param payload.provider - provider route of the requests.
+ * @param payload.model - provider-owned model id of the requests.
+ * @param next - the limit of the remaining listeners; undefined leaves the context window as the only limit.
+ * Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.
+ * @mode waterfall
+ */
+'agent/input-limit'(this: Scoped<Agent>, payload: { agent: Agent; provider: string; model: string }, next: () => number | undefined): number | undefined
+```
+
+Types: [Scoped](scope.zh.md)
+
+Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/src/runtime-types.ts)
+
 <a id="agentpaused--emit"></a>
 
 #### `agent/paused` — emit

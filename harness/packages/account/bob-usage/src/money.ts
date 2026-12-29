@@ -43,15 +43,18 @@ export function amountOf(quota: number, site: SiteDisplay): number {
 
 /**
  * Estimate a request's amount from its tokens and its model's price. Cache writes count at the input price and
- * cache reads at a tenth of it, close to how the site bills most models.
+ * cache reads at a tenth of it, close to how the site bills most models. A request longer than the model's first tier
+ * is billed whole at the second.
  * @param tokens - the request's tokens.
  * @param price - the model's price in the display currency.
  * @returns the estimate.
  */
 export function estimateOf(tokens: RequestTokens, price: BobUsagePrice): number {
   if (price.unit === 'request') return tidy(price.request)
-  const input = (tokens.input + tokens.cacheWrite + tokens.cacheRead * CACHE_READ_SHARE) * price.input
-  return tidy((input + tokens.output * price.output) / 1_000_000)
+  const long = price.longInput
+  const rate = long !== undefined && tokens.input + tokens.cacheWrite + tokens.cacheRead > long.above ? long : price
+  const input = (tokens.input + tokens.cacheWrite + tokens.cacheRead * CACHE_READ_SHARE) * rate.input
+  return tidy((input + tokens.output * rate.output) / 1_000_000)
 }
 
 /**

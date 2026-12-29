@@ -666,6 +666,20 @@ describe('compact configuration and defaults', () => {
       })
   })
 
+  it.each([
+    [272_000, 217_600, 32_768],
+    [100_000, 80_000, 16_000],
+    // A limit above the window changes nothing.
+    [2_000_000, 840_000, 32_768],
+  ])('starts at the threshold fraction of an input limit of %i', (inputLimit, threshold, quote) => {
+    const target = { provider: MODEL, model: MODEL }
+    expect(resolveCompactSpec(resolveTargetPolicy(resolveConfig({}), target), 1_050_000, 16_384, inputLimit)).toMatchObject({
+      contextWindow: 1_050_000,
+      thresholdTokens: threshold,
+      quoteTokens: quote,
+    })
+  })
+
   it('resolves the quote position from the defaults and the exact model override', () => {
     expect(resolveConfig({ quoteBeforeSummary: false }).quoteBeforeSummary).toBe(false)
     const config = resolveConfig({
@@ -3538,6 +3552,24 @@ describe('automatic listener and loader composition', () => {
     await preStep(ctx, agent(small, MODEL))
     expect(small.snapshotEvents().some(event => event.type === 'compaction/start')).toBe(false)
     expect(compact.calls).toHaveLength(1)
+  })
+
+  it('compacts before a step that nears the input limit of its route', async () => {
+    const ctx = createContext()
+    const compact = new TestCompactionEngine(ctx, { headroomTokens: 0, maxTokens: 8192, thresholdRatio: 0.5, quoteTokens: 180 })
+    const session = await conversation(ctx, 1)
+    await preStep(ctx, agent(session, MODEL))
+    expect(compact.calls).toHaveLength(0)
+
+    const total = ctx.tokenMeter.measure(session).totalTokens
+    const asked: unknown[] = []
+    ctx.on('agent/input-limit', ({ provider, model }) => {
+      asked.push([provider, model])
+      return total
+    })
+    await preStep(ctx, agent(session, MODEL))
+    expect(compact.calls).toHaveLength(1)
+    expect(asked[0]).toEqual([MODEL, MODEL])
   })
 
   it('skips pre-step pressure when the step signal is already aborted', async () => {

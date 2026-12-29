@@ -327,12 +327,8 @@
   "packages/account/bob-account/src/models.ts": {
     "53f49935d9e2a86915a8ed556c09b89d61b7db7d0c6f7cd6975fb24dbffd9715": 1
   },
-  "packages/account/bob-account/src/pricing.ts": {
-    "6f8e5b70fc005bf3996c8ce7f6047d4a53fed8dd60ed6f2557d2e91645c25370": 1
-  },
   "packages/account/bob-account/tests/fixtures/mock-bob-site.mjs": {
     "4b530fdbc40ce507e302611b60e9a10007a778146c178ee7596f06b9b383ea56": 1,
-    "b58037dfd2e696d48fe0767b372efd6c4f3c8079e968ea74fc303fe0ceadd6d6": 1,
     "c867d5f5562b6c565b2ba59790a7ac85c6e45bd8cb7c1839d9d0617cc54346b8": 1,
     "cbaf8205859924c17f1b4469c18594f8aa889ad9831cb3ed6f2fd0446a9ccad7": 1,
     "ed280042bcd697efa3cfefa64f290248dfb2614469704964e21de18ed83bc1df": 1

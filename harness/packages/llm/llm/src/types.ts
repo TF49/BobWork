@@ -399,6 +399,15 @@ export type LlmModelPrice =
     input: number
     /** Price of one million output tokens. */
     output: number
+    /** Prices of a request with a long input, when the provider bills the whole request at them. */
+    longInput?: {
+      /** Longest input in tokens, cached tokens included, billed at the prices above. */
+      above: number
+      /** Price of one million input tokens of a longer request. */
+      input: number
+      /** Price of one million output tokens of a longer request. */
+      output: number
+    }
   }
   | {
     /** ISO 4217 code of the currency the provider shows prices in. */

@@ -3799,6 +3799,13 @@ describe('ChatView', () => {
     expect(view.getByText('花费已达到上限，这一步没有发送模型请求。点击“继续生成”会再次询问。')).toBeTruthy()
   })
 
+  it('shows a turn that could not fit the first price as stopped, and says how to go on', () => {
+    const h = makeHarness({ chat: chatSnapshotFixture({ nodes: [user(1, 'hi'), turnError(3, 'LONG_CONTEXT_REQUIRED')] }) })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getByText('任务已停止')).toBeTruthy()
+    expect(view.getByText(/可以在模型菜单里开启长上下文/)).toBeTruthy()
+  })
+
   it('withholds the usage-details trigger when turn usage is outside the window', () => {
     const settled: AssistantMessageNode = {
       kind: 'assistant', seq: 2, time: 2_000, turn: 1, step: 1, blocks: [{ kind: 'text', text: 'answer' }],

@@ -91,7 +91,7 @@ turn/start
      agent/request -> prepareCall (failure, or a decided failure: commit both, then close)
      commit system/message updates; rebuild the system head after compaction
      append entered messages as user/message; reconcile retained runtime context
-     log request/header and request/context as needed
+     agent/input-limit; log request/header, request/context as needed
      derive and freeze model history from the log
      stream the bound prepared call -> llm/stream -> agent/assistant-stream start
        agent/assistant-stream chunk*

@@ -32,6 +32,7 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:assistant/message` | event | `f4d67de8a8262132bce06bea2fcc51d700013fbb9862c868a4b1456b338814a4` | [`{ type: "assistant/message" }`](#persistence-type-sha256-f4d67de8a8262132bce06bea2fcc51d700013fbb9862c868a4b1456b338814a4) |
 | `event:bob-acceptance/request` | event | `184e2297272335ebb5a64a0e4adcdb4e3f6c094f4b312891c45c21ec8a5cb3e3` | [`{ type: "bob-acceptance/request" }`](#persistence-type-sha256-184e2297272335ebb5a64a0e4adcdb4e3f6c094f4b312891c45c21ec8a5cb3e3) |
 | `event:bob-acceptance/result` | event | `e66fc36d73db67a49285408385aeb0a1054e6b21004e4f5d32a06ac417d0560e` | [`{ type: "bob-acceptance/result" }`](#persistence-type-sha256-e66fc36d73db67a49285408385aeb0a1054e6b21004e4f5d32a06ac417d0560e) |
+| `event:bob-account/long-context` | event | `895f7a498e519a9425ef9187588f653c3b35b965829b37b499b45a2905ba713d` | [`{ type: "bob-account/long-context" }`](#persistence-type-sha256-895f7a498e519a9425ef9187588f653c3b35b965829b37b499b45a2905ba713d) |
 | `event:bob-memory/review-request` | event | `7f2f3d90c97d03033b946fbeec9981fe645e5626063fba9b74640bc0401cbe17` | [`{ type: "bob-memory/review-request" }`](#persistence-type-sha256-7f2f3d90c97d03033b946fbeec9981fe645e5626063fba9b74640bc0401cbe17) |
 | `event:command/done` | event | `15196447222782e773eb943c92b18316ce96b9af0f0cfddb6e57ba8274ecc5ff` | [`{ type: "command/done" }`](#persistence-type-sha256-15196447222782e773eb943c92b18316ce96b9af0f0cfddb6e57ba8274ecc5ff) |
 | `event:command/run` | event | `37184378c6439257d105c4e2022d80fc9c3a3f7c7f6ac661b00bc9f18d871006` | [`{ type: "command/run" }`](#persistence-type-sha256-37184378c6439257d105c4e2022d80fc9c3a3f7c7f6ac661b00bc9f18d871006) |
@@ -56,7 +57,7 @@ The [format references](persistence-changes/historical-formats/README.md) cover 
 | `event:model/selection` | event | `35203ba7ad5ef6f97d556b85df20ae98f04f09c65748cecdf8eefdb8b6405ffc` | [`{ type: "model/selection" }`](#persistence-type-sha256-35203ba7ad5ef6f97d556b85df20ae98f04f09c65748cecdf8eefdb8b6405ffc) |
 | `event:permission/preset` | event | `5c45bf4c544a7211dcd8ba6ba7e5f1bc39b49e7a9df9d5cbdc8e87c22771b37b` | [`{ type: "permission/preset" }`](#persistence-type-sha256-5c45bf4c544a7211dcd8ba6ba7e5f1bc39b49e7a9df9d5cbdc8e87c22771b37b) |
 | `event:plan/mode` | event | `a7cf43ce7c2a4c038feed1885cd7a00d5c6ee2d90a7e0d56b46f78a3e1ca327f` | [`{ type: "plan/mode" }`](#persistence-type-sha256-a7cf43ce7c2a4c038feed1885cd7a00d5c6ee2d90a7e0d56b46f78a3e1ca327f) |
-| `event:request/context` | event | `37cbc9cf06d494cfe5c67f078af1605eacb8e4c2c853e9e26455b73de0ee7ccf` | [`{ type: "request/context" }`](#persistence-type-sha256-37cbc9cf06d494cfe5c67f078af1605eacb8e4c2c853e9e26455b73de0ee7ccf) |
+| `event:request/context` | event | `99ce0a84da4a378f4eef6c7f8746ee2e989fd1151d2bc1fd2752b5233aae36c2` | [`{ type: "request/context" }`](#persistence-type-sha256-99ce0a84da4a378f4eef6c7f8746ee2e989fd1151d2bc1fd2752b5233aae36c2) |
 | `event:request/header` | event | `4208123b50df5006b181481ab45fcf1cde807b88d3fd4d340090bc2e202fac41` | [`{ type: "request/header" }`](#persistence-type-sha256-4208123b50df5006b181481ab45fcf1cde807b88d3fd4d340090bc2e202fac41) |
 | `event:sandbox/mode` | event | `516da4cdd6d2f1e5ce488e648578ca51f40e458f707b803e5b24de870e799415` | [`{ type: "sandbox/mode" }`](#persistence-type-sha256-516da4cdd6d2f1e5ce488e648578ca51f40e458f707b803e5b24de870e799415) |
 | `event:schedule/change` | event | `a0a2e5c42e1c929445ecd1cd70f49be6b66441894ec72c08e8ae332821d4a3cb` | [`{ type: "schedule/change" }`](#persistence-type-sha256-a0a2e5c42e1c929445ecd1cd70f49be6b66441894ec72c08e8ae332821d4a3cb) |
@@ -365,6 +366,22 @@ Source: [`packages/account/bob-acceptance/src/types.ts`](../packages/account/bob
 ```
 
 Source: [`packages/account/bob-acceptance/src/types.ts`](../packages/account/bob-acceptance/src/types.ts)
+
+### `bob-account/*`
+
+<a id="bob-accountlong-context--log-only"></a>
+
+#### `bob-account/long-context` — log-only
+
+```ts persistence-catalog
+/**
+ * Log-only choice of the person: whether the conversation's requests, its subagents' included, may be longer
+ * than their model's first price covers. The latest record counts; a conversation without one stays below it.
+ */
+'bob-account/long-context': { enabled: boolean }
+```
+
+Source: [`packages/account/bob-account/src/types.ts`](../packages/account/bob-account/src/types.ts)
 
 ### `bob-memory/*`
 
@@ -1703,6 +1720,14 @@ SHA-256: `270cdf50ef12ff3feccda6510d2a32cde2e2b2a8fa51d8f067dec1a34ada5677`
 SHA-256: `ae5a2f121eb49b2ec235bc262c32e397087de601f6b16b11afa3b19e87280ada`
 
 `"bob-acceptance/result"`
+
+<a id="persistence-type-sha256-ba7feec6c02f7d9d4b32677ebe9eb57feaf0da05aaa4957b708c8cc39015869f"></a>
+
+### `"bob-account/long-context"`
+
+SHA-256: `ba7feec6c02f7d9d4b32677ebe9eb57feaf0da05aaa4957b708c8cc39015869f`
+
+`"bob-account/long-context"`
 
 <a id="persistence-type-sha256-b79c2d6e3eafe58c7207bfe4520a0b44c5e37d6fe8021724965091faae77fd3a"></a>
 
@@ -5245,7 +5270,7 @@ Sources: [`packages/llm/llm/src/types.ts`](../packages/llm/llm/src/types.ts)
 | `blocks` | optional | [`unknown[]`](#persistence-type-sha256-b1664fa89f8eab49a14e7e3168d8bc4da4aa9fd76332f6c4a053d839e5276ae7) |
 | `response` | required | `unknown` (opaque) |
 
-<a id="persistence-type-sha256-b158f3ff6923714807c0d73882f0b05dc87f8fa85c9e90814852d48bbc866081"></a>
+<a id="persistence-type-sha256-1f70c8410834a90ee95c85b84649bb3840e6880769a27de77db95f770431b49f"></a>
 
 <a id="persistence-type-packagescoresessionsrctypestsrequestcontext"></a>
 
@@ -5253,13 +5278,14 @@ Sources: [`packages/llm/llm/src/types.ts`](../packages/llm/llm/src/types.ts)
 
 ### `RequestContext`
 
-SHA-256: `b158f3ff6923714807c0d73882f0b05dc87f8fa85c9e90814852d48bbc866081`
+SHA-256: `1f70c8410834a90ee95c85b84649bb3840e6880769a27de77db95f770431b49f`
 
 Sources: [`packages/core/session/src/types.ts`](../packages/core/session/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
 | `contextWindow` | optional | `number` |
+| `inputLimit` | optional | `number` |
 | `model` | required | `string` |
 | `provider` | required | `string` |
 | `systemPromptUpdate` | optional | `"in-history"` |
@@ -7056,7 +7082,7 @@ Sources: [`packages/experimental/liveshare/src/host/viewer-principal.ts`](../pac
 
 SHA-256: `c2a13242efc3bea4b36a843ddf1524ff4d33c765a71b582fa1fdbfa4fa148434`
 
-Sources: [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
+Sources: [`packages/account/bob-account/src/types.ts`](../packages/account/bob-account/src/types.ts) · [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
 
 | Property | Presence | Type |
 |---|---|---|
@@ -9792,6 +9818,22 @@ SHA-256: `e66fc36d73db67a49285408385aeb0a1054e6b21004e4f5d32a06ac417d0560e`
 | `time` | required | `number` |
 | `type` | required | `"bob-acceptance/result"` |
 
+<a id="persistence-type-sha256-895f7a498e519a9425ef9187588f653c3b35b965829b37b499b45a2905ba713d"></a>
+
+<a id="persistence-type-eventbob-accountlong-context"></a>
+
+### `{ type: "bob-account/long-context" }`
+
+SHA-256: `895f7a498e519a9425ef9187588f653c3b35b965829b37b499b45a2905ba713d`
+
+| Property | Presence | Type |
+|---|---|---|
+| `data` | required | [`{ enabled }`](#persistence-type-sha256-c2a13242efc3bea4b36a843ddf1524ff4d33c765a71b582fa1fdbfa4fa148434) |
+| `ignorable` | optional | `true` |
+| `seq` | required | `number` |
+| `time` | required | `number` |
+| `type` | required | `"bob-account/long-context"` |
+
 <a id="persistence-type-sha256-7f2f3d90c97d03033b946fbeec9981fe645e5626063fba9b74640bc0401cbe17"></a>
 
 <a id="persistence-type-eventbob-memoryreview-request"></a>
@@ -10250,17 +10292,17 @@ Sources: [`packages/llm/llm/src/types.ts`](../packages/llm/llm/src/types.ts)
 | `text` | required | `string` |
 | `type` | required | `"reasoning-delta"` |
 
-<a id="persistence-type-sha256-37cbc9cf06d494cfe5c67f078af1605eacb8e4c2c853e9e26455b73de0ee7ccf"></a>
+<a id="persistence-type-sha256-99ce0a84da4a378f4eef6c7f8746ee2e989fd1151d2bc1fd2752b5233aae36c2"></a>
 
 <a id="persistence-type-eventrequestcontext"></a>
 
 ### `{ type: "request/context" }`
 
-SHA-256: `37cbc9cf06d494cfe5c67f078af1605eacb8e4c2c853e9e26455b73de0ee7ccf`
+SHA-256: `99ce0a84da4a378f4eef6c7f8746ee2e989fd1151d2bc1fd2752b5233aae36c2`
 
 | Property | Presence | Type |
 |---|---|---|
-| `data` | required | [`RequestContext`](#persistence-type-sha256-b158f3ff6923714807c0d73882f0b05dc87f8fa85c9e90814852d48bbc866081) |
+| `data` | required | [`RequestContext`](#persistence-type-sha256-1f70c8410834a90ee95c85b84649bb3840e6880769a27de77db95f770431b49f) |
 | `ignorable` | optional | `true` |
 | `seq` | required | `number` |
 | `time` | required | `number` |

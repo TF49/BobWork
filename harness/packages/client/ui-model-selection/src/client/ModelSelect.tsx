@@ -80,6 +80,10 @@ export function modelDetails(model: ModelLabelOwner['model'], t: PropsLocale<'mo
   const price = model.price
   if (price?.unit === 'million-tokens') {
     parts.push(t('detail.priceTokens', { input: money(price.input, price.currency), output: money(price.output, price.currency) }))
+    if (price.longInput !== undefined) {
+      const { above, input, output } = price.longInput
+      parts.push(t('detail.priceLongInput', { tokens: tokenCount(above), input: money(input, price.currency), output: money(output, price.currency) }))
+    }
   } else if (price?.unit === 'request') {
     parts.push(t('detail.priceRequest', { price: money(price.request, price.currency) }))
   }

@@ -62,6 +62,7 @@ function failureMessage(
   if (code === 'INTERRUPTED') return t('message.failure.interrupted')
   if (code === 'ACCOUNT_SIGN_IN_REQUIRED') return t('message.failure.accountSignInRequired')
   if (code === 'SPENDING_LIMIT') return t('message.failure.spendingLimit')
+  if (code === 'LONG_CONTEXT_REQUIRED') return t('message.failure.longContext')
   if (code === 'QUOTA' || code === 'ACCOUNT_QUOTA') return t('message.failure.quota')
   return code === 'AUTH' ? t('message.failure.auth') : message
 }
@@ -170,7 +171,7 @@ function groupLabel({ name, chosen }: NonNullable<TurnErrorNode['modelGroup']>, 
 }
 
 /** Endings that stopped the task without a failed request. */
-const STOPPED_CODES: ReadonlySet<string> = new Set(['ACCOUNT_SIGNED_OUT', 'INTERRUPTED', 'SPENDING_LIMIT'])
+const STOPPED_CODES: ReadonlySet<string> = new Set(['ACCOUNT_SIGNED_OUT', 'INTERRUPTED', 'LONG_CONTEXT_REQUIRED', 'SPENDING_LIMIT'])
 
 /** Title, explanation and site answer of a terminal failure. */
 function turnErrorCopy(node: TurnErrorNode, t: ChatViewSlotProps['t']): { title: string; message: string; answer?: string } {

@@ -759,6 +759,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the state, with the reason and the key\'s name when the person has to act.',
       },
       {
+        signature: '@Remote async setLongContext(agent: Agent, enabled: boolean, signal?: AbortSignal): Promise<void>',
+        description: 'Open or close long context for a conversation. Until it is open, the conversation\'s requests to a model billed in tiers stay within the first tier; the choice also covers the subagents of the conversation.',
+        parameters: [{ name: 'agent', description: 'the conversation\'s agent.' }, { name: 'enabled', description: 'whether its requests may be longer.' }, { name: 'signal', description: 'cancellation before the choice is recorded.' }],
+        returns: 'fulfillment once the choice is stored; it applies from the next request.',
+      },
+      {
         signature: '@Remote async listApiNodes(): Promise<BobApiNodeList>',
         description: 'List the origins model requests may go to: the site itself, then the nodes the site lists.',
         parameters: [],
@@ -7529,6 +7535,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'payload', description: '.message - the inserted message. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
+    name: 'agent/input-limit',
+    mode: 'waterfall',
+    signature: '\'agent/input-limit\'(this: Scoped<Agent>, payload: { agent: Agent; provider: string; model: string }, next: () => number | undefined): number | undefined',
+    summary: 'Hold this agent\'s requests to one model below the model\'s context window.',
+    description: 'Hold this agent\'s requests to one model below the model\'s context window. Automatic compaction starts before a request reaches the limit, and the request context records it for occupancy displays. The limit itself refuses nothing: a listener of `agent/pre-step` that must not exceed it checks the step. Listeners answer synchronously and combine their own limit with the one `next()` yields.',
+    parameters: [{ name: 'payload', description: '.model - provider-owned model id of the requests.' }, { name: 'next', description: 'the limit of the remaining listeners; undefined leaves the context window as the only limit. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
+  },
+  {
     name: 'agent/paused',
     mode: 'emit',
     signature: '\'agent/paused\'(this: Scoped<Agent>, payload: { agent: Agent; id: AgentPauseId }): void',
@@ -8938,7 +8952,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BobModelAccess',
-    declaration: 'export interface BobModelAccess {\n    readonly status: \'signed-out\' | \'preparing\' | \'ready\' | \'needs-attention\';\n    readonly reason?: BobModelAccessReason;\n    readonly message?: string;\n    readonly keyName?: string;\n    readonly models?: number;\n    readonly keyId?: number;\n    readonly catalog?: BobModelCatalog;\n    readonly providers?: Readonly<Record<keyof BobModelCatalog, string>>;\n    readonly connectionTrouble?: true;\n    readonly defaultModel?: BobDefaultModel;\n    readonly keysUrl: string;\n}',
+    declaration: 'export interface BobModelAccess {\n    readonly status: \'signed-out\' | \'preparing\' | \'ready\' | \'needs-attention\';\n    readonly reason?: BobModelAccessReason;\n    readonly message?: string;\n    readonly keyName?: string;\n    readonly models?: number;\n    readonly keyId?: number;\n    readonly catalog?: BobModelCatalog;\n    readonly providers?: Readonly<Record<keyof BobModelCatalog, string>>;\n    readonly tiers?: Readonly<Record<string, BobModelTiers>>;\n    readonly connectionTrouble?: true;\n    readonly defaultModel?: BobDefaultModel;\n    readonly keysUrl: string;\n}',
   },
   {
     name: 'BobModelAccessReason',
@@ -8955,6 +8969,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'BobModelChoice',
     declaration: 'export interface BobModelChoice {\n    readonly provider: string;\n    readonly model: string;\n}',
+  },
+  {
+    name: 'BobModelTiers',
+    declaration: 'export interface BobModelTiers {\n    readonly inputLimit: number;\n    readonly price?: BobUsagePrice;\n}',
   },
   {
     name: 'BobNotifyImKind',
@@ -9150,7 +9168,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'BobUsagePrice',
-    declaration: 'export type BobUsagePrice = {\n    readonly currency: string;\n    readonly unit: \'million-tokens\';\n    readonly input: number;\n    readonly output: number;\n} | {\n    readonly currency: string;\n    readonly unit: \'request\';\n    readonly request: number;\n};',
+    declaration: 'export type BobUsagePrice = {\n    readonly currency: string;\n    readonly unit: \'million-tokens\';\n    readonly input: number;\n    readonly output: number;\n    readonly longInput?: {\n        readonly above: number;\n        readonly input: number;\n        readonly output: number;\n    };\n} | {\n    readonly currency: string;\n    readonly unit: \'request\';\n    readonly request: number;\n};',
   },
   {
     name: 'BobUsageRead',
@@ -9630,7 +9648,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ContextPressureProjection',
-    declaration: 'export interface ContextPressureProjection {\n    pressureTokens?: number;\n    projectedTokens?: number;\n    contextWindow?: number;\n}',
+    declaration: 'export interface ContextPressureProjection {\n    pressureTokens?: number;\n    projectedTokens?: number;\n    contextWindow?: number;\n    inputLimit?: number;\n}',
   },
   {
     name: 'CordisDynamicPackageId',
@@ -11774,7 +11792,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmModelPrice',
-    declaration: 'export type LlmModelPrice = {\n    currency: string;\n    unit: \'million-tokens\';\n    input: number;\n    output: number;\n} | {\n    currency: string;\n    unit: \'request\';\n    request: number;\n};',
+    declaration: 'export type LlmModelPrice = {\n    currency: string;\n    unit: \'million-tokens\';\n    input: number;\n    output: number;\n    longInput?: {\n        above: number;\n        input: number;\n        output: number;\n    };\n} | {\n    currency: string;\n    unit: \'request\';\n    request: number;\n};',
   },
   {
     name: 'LlmModelReasoningInfo',
@@ -13042,7 +13060,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RequestContext',
-    declaration: 'export interface RequestContext {\n    provider: string;\n    model: string;\n    contextWindow?: number;\n    systemPromptUpdate?: SystemPromptUpdate;\n}',
+    declaration: 'export interface RequestContext {\n    provider: string;\n    model: string;\n    contextWindow?: number;\n    inputLimit?: number;\n    systemPromptUpdate?: SystemPromptUpdate;\n}',
   },
   {
     name: 'RequestFinishAction',
@@ -14542,7 +14560,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SpillSource',
-    declaration: 'export type SpillSource = {\n    kind: \'tool\';\n    toolName: string;\n    callId: ToolCallId;\n    label: string;\n} | {\n    kind: \'session-reference\';\n    sessionId: SessionId;\n    label: string;\n};',
+    declaration: 'export type SpillSource = {\n    kind: \'tool\';\n    toolName: string;\n    callId: ToolCallId;\n    label: string;\n} | {\n    kind: \'session-reference\';\n    sessionId: SessionId;\n    label: string;\n} | {\n    kind: \'message\';\n    messageId: MessageId;\n    label: string;\n};',
   },
   {
     name: 'SshStreamEndpoint',

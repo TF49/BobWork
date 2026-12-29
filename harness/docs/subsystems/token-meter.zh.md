@@ -88,6 +88,8 @@ interface ContextPressureProjection {
   projectedTokens?: number
   /** Newest recorded route capacity; absent when no adapter advertised one. */
   contextWindow?: number
+  /** Newest recorded input limit of the conversation on that route; absent while only the capacity limits it. */
+  inputLimit?: number
 }
 ```
 

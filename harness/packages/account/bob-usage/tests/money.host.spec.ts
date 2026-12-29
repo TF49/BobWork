@@ -19,6 +19,12 @@ describe('amounts', () => {
     expect(estimateOf(tokens, { currency: 'CNY', unit: 'request', request: 0.25 })).toBe(0.25)
   })
 
+  it('estimates a request longer than the first tier whole at the second price', () => {
+    const price = { currency: 'USD', unit: 'million-tokens', input: 2, output: 10, longInput: { above: 272_000, input: 4, output: 15 } } as const
+    expect(estimateOf({ input: 72_000, output: 1000, cacheRead: 200_000, cacheWrite: 0 }, price)).toBe(tidy((92_000 * 2 + 10_000) / 1e6))
+    expect(estimateOf({ input: 72_001, output: 1000, cacheRead: 200_000, cacheWrite: 0 }, price)).toBe(tidy((92_001 * 4 + 15_000) / 1e6))
+  })
+
   it('converts between dollars and yuan', () => {
     expect(convert(3, 'CNY', 'CNY', 7)).toBe(3)
     expect(convert(3, 'USD', 'CNY', 7)).toBe(21)

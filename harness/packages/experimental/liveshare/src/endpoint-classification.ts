@@ -106,6 +106,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'account/retryModelAccess': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/listApiNodes': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/selectApiNode': 'owner-only', // owner account and sign-in; the served page never reads it
+  'account/setLongContext': 'owner-only', // raises what the owner's account is billed per request
   'account/setDefaultModel': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/signInWithPassword': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/submitTwoFactor': 'owner-only', // owner account and sign-in; the served page never reads it

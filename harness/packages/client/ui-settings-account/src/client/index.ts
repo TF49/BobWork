@@ -23,6 +23,9 @@ import { AccountNotices } from './AccountNotices.tsx'
 import { createPlatformPages, type PlatformPages } from './platform-pages.ts'
 import { AccountSection, type AccountSnapshot, type AccountSectionInjected } from './AccountSection.tsx'
 import { EXECUTION_MODEL_NAMESPACE, type ModelRoute } from './ModelRolesCard.tsx'
+import {
+  LONG_CONTEXT_PANE, LongContextNote, LongContextOption, LongContextPane, type LongContextInjected, type LongContextPaneInjected,
+} from './LongContextOption.tsx'
 import { ModelAccessOption } from './ModelAccessOption.tsx'
 import { ModelKeysSection, type ModelKeysInjected } from './ModelKeysSection.tsx'
 import { accountClientMetadata } from './client-metadata.ts'
@@ -386,6 +389,21 @@ export function apply(ctx: Context): void {
     name: 'conversation.input.model.options', id: 'bob-model-access', order: 100,
     locale: 'settings.account', inject: () => modelKeys,
   }, ModelAccessOption)))
+  // Long context of a conversation: the menu row that opens its settings, and the note under a turn that passed the limit.
+  const { getModelAccess } = modelKeys
+  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('conversation.input.model.options', () => ctx.slots.register({
+    name: 'conversation.input.model.options', id: LONG_CONTEXT_PANE, order: 50,
+    locale: 'settings.account', inject: (): LongContextInjected => ({ getModelAccess }),
+  }, LongContextOption)))
+  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('conversation.input.model.pane', () => ctx.slots.register({
+    name: 'conversation.input.model.pane', key: LONG_CONTEXT_PANE, locale: 'settings.account',
+    inject: (sessionId): LongContextPaneInjected => ({
+      getModelAccess, setLongContext: enabled => answered(ctx.remote.account.setLongContext(sessionId, enabled)),
+    }),
+  }, LongContextPane)))
+  ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
+    name: 'conversation.chat.turnTail', id: LONG_CONTEXT_PANE, order: 40, locale: 'settings.account',
+  }, LongContextNote)))
   // The Models page lists the account's keys; the key the person chooses there serves every model request.
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section', id: 'models', order: 10, label: () => t('keysNav'),

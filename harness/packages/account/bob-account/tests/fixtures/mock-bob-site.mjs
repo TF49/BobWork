@@ -16,6 +16,10 @@
  * `gone` groups refuse their keys with HTTP 403, `without` leaves models out of a group, and `failing` answers the
  * group's model requests with the HTTP status.
  *
+ * `gpt-6-sol` and `claude-haiku-5-5` are billed in tiers of the input length and `claude-opus-5-6` by an expression with one
+ * tier. MOCK_TIER_LIMIT=<tokens> moves the first tier's limit of `gpt-6-sol`, 272000 by default, so that a short conversation
+ * can pass it. The answers of `gpt-6-sol` report an input length of a quarter of the request's characters.
+ *
  * Test accounts (they exist only in this process):
  *   demo / bob-work-test          signs in directly
  *   demo2fa / bob-work-test       asks for the second step; the code is 246810
@@ -36,6 +40,9 @@ const MODELS = [
   { id: 'claude-sonnet-4-5', owned_by: 'anthropic', supported_endpoint_types: ['anthropic', 'openai'], context_length: 1_000_000, max_output_tokens: 64_000 },
   { id: 'claude-opus-4-1', owned_by: 'anthropic', supported_endpoint_types: ['anthropic', 'openai'] },
   { id: 'gpt-5', owned_by: 'openai', supported_endpoint_types: ['openai', 'openai-response'] },
+  { id: 'gpt-6-sol', owned_by: 'openai', supported_endpoint_types: ['openai', 'openai-response'], context_length: 1_050_000, max_output_tokens: 128_000 },
+  { id: 'claude-opus-5-6', owned_by: 'anthropic', supported_endpoint_types: ['anthropic', 'openai'], context_length: 1_000_000, max_output_tokens: 64_000 },
+  { id: 'claude-haiku-5-5', owned_by: 'anthropic', supported_endpoint_types: ['anthropic', 'openai'], context_length: 1_000_000, max_output_tokens: 64_000 },
   { id: 'deepseek-chat', owned_by: 'deepseek', supported_endpoint_types: ['openai'], context_length: 131_072, max_output_tokens: 8_192 },
   { id: 'glm-4.6', owned_by: 'zhipu', supported_endpoint_types: ['openai'], context_length: 204_800, max_output_tokens: 131_072 },
   { id: 'text-embedding-3-small', owned_by: 'openai', supported_endpoint_types: ['embeddings'] },
@@ -45,6 +52,7 @@ const MODELS = [
 ]
 /** Generation requests still to fail with HTTP 503; MOCK_IMAGE_FAILS sets how many of the first ones do. */
 let imageFailures = Number(process.env.MOCK_IMAGE_FAILS ?? 0)
+const TIER_LIMIT = Number(process.env.MOCK_TIER_LIMIT ?? 272_000)
 /** Model-square ratios: $2 per million input tokens per model ratio, output at the completion ratio. */
 const PRICING = [
   { model_name: 'claude-sonnet-4-5', quota_type: 0, model_ratio: 1.5, completion_ratio: 5 },
@@ -53,6 +61,15 @@ const PRICING = [
   { model_name: 'deepseek-chat', quota_type: 0, model_ratio: 0.135, completion_ratio: 4 },
   { model_name: 'glm-4.6', quota_type: 0, model_ratio: 0.3, completion_ratio: 4 },
   { model_name: 'gpt-image-1', quota_type: 1, model_price: 0.04 },
+  {
+    model_name: 'gpt-6-sol', quota_type: 0, billing_mode: 'tiered_expr',
+    billing_expr: `len <= ${TIER_LIMIT} ? tier("standard", p * 2 + c * 10 + cr * 0.2 + cc * 2.5) : tier("long_context", p * 4 + c * 15 + cr * 0.4 + cc * 5)`,
+  },
+  { model_name: 'claude-opus-5-6', quota_type: 0, billing_mode: 'tiered_expr', billing_expr: 'tier("base", p * 4 + c * 20 + cr * 0.2 + cc * 5 + cc1h * 8)' },
+  {
+    model_name: 'claude-haiku-5-5', quota_type: 0, billing_mode: 'tiered_expr',
+    billing_expr: 'len <= 100000 ? tier("≤100K", p * 0.1 + c * 0.5 + cr * 0.01 + cc * 0.125) : tier(">100K", p * 0.5 + c * 2.5 + cr * 0.05 + cc * 0.625)',
+  },
 ]
 const MASTER = { width: 300, height: 180 }
 const TILE = { width: 50, height: 50 }
@@ -72,8 +89,8 @@ const GROUP_MODELS = {
   '': [],
   auto: MODELS.map(model => model.id),
   default: MODELS.map(model => model.id),
-  claude: ['claude-sonnet-4-5', 'claude-opus-4-1'],
-  gpt: ['gpt-5', 'gpt-image-1'],
+  claude: ['claude-sonnet-4-5', 'claude-opus-4-1', 'claude-opus-5-6', 'claude-haiku-5-5'],
+  gpt: ['gpt-5', 'gpt-6-sol', 'gpt-image-1'],
   domestic: ['deepseek-chat', 'glm-4.6'],
 }
 const GROUPS = Object.keys(GROUP_MODELS)
@@ -252,9 +269,14 @@ function modelKey(request) {
 function bill(key, model, promptTokens, completionTokens, at = now()) {
   const price = PRICING.find(entry => entry.model_name === model)
   const group = GROUP_RATIO[key.group] ?? 1
-  const quota = price === undefined ? 0 : price.quota_type === 1
-    ? Math.round(price.model_price * QUOTA_PER_UNIT * group)
-    : Math.round((promptTokens + completionTokens * price.completion_ratio) * price.model_ratio * group)
+  let quota = 0
+  if (price?.billing_mode === 'tiered_expr') {
+    // The factors of the tier that bills this input length, in dollars per million tokens.
+    const tiers = [...price.billing_expr.matchAll(/p \* ([\d.]+) \+ c \* ([\d.]+)/gu)]
+    const [, input, output] = tiers.length > 1 && promptTokens > Number(/len <= (\d+)/u.exec(price.billing_expr)[1]) ? tiers[1] : tiers[0]
+    quota = Math.round((promptTokens * input + completionTokens * output) / 1_000_000 * QUOTA_PER_UNIT * group)
+  } else if (price?.quota_type === 1) quota = Math.round(price.model_price * QUOTA_PER_UNIT * group)
+  else if (price !== undefined) quota = Math.round((promptTokens + completionTokens * price.completion_ratio) * price.model_ratio * group)
   const requestId = `${new Date(at * 1000).toISOString().replace(/\D/gu, '').slice(0, 14)}${random(4)}`
   logs.push({
     id: nextLogId++, user: key.user, created_at: at, type: 2, token_name: key.name, model_name: model, quota,
@@ -590,6 +612,10 @@ const server = createServer(async (request, response) => {
         const models = PRICING.map((entry) => {
           const groups = GROUPS.filter(group => offeredBy(group).includes(entry.model_name))
           const auto = groups.includes('default') ? 'default' : undefined
+          // The site names the billing mode of a model an expression prices and gives no price.
+          if (entry.billing_mode === 'tiered_expr') {
+            return { id: entry.model_name, groups, endpoints: ['openai'], billing_mode: entry.billing_mode, ...auto === undefined ? {} : { auto_group: auto } }
+          }
           return {
             id: entry.model_name, groups, endpoints: ['openai'],
             ...auto === undefined ? {} : { auto_group: auto, price_group: auto, price: usd(entry, auto) },
@@ -785,12 +811,14 @@ const server = createServer(async (request, response) => {
         return response.end()
       }
       if (request.method === 'POST' && path === '/v1/responses') {
-        const billed = bill(used, body.model, 12, 9)
+        const inputTokens = body.model === 'gpt-6-sol' ? Math.ceil(JSON.stringify(body).length / 4) : 12
+        const billed = bill(used, body.model, inputTokens, 9)
+        console.log(`responses ${body.model}: ${String(inputTokens)} input tokens${JSON.stringify(body).includes('CONTEXT CHECKPOINT COMPACTION') ? ' (summary)' : ''}`)
         const input = Array.isArray(body.input) ? body.input : [{ role: 'user', content: body.input }]
         const text = replyText(body.model, lastUserText(input.map(item => ({ role: item.role, content: Array.isArray(item.content) ? item.content : item.content }))))
         const item = { id: 'msg_mock', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] }
         const base = { id: 'resp_mock', object: 'response', created_at: now(), model: body.model, status: 'in_progress', output: [] }
-        const done = { ...base, status: 'completed', output: [item], usage: { input_tokens: 12, output_tokens: 9, total_tokens: 21, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 } } }
+        const done = { ...base, status: 'completed', output: [item], usage: { input_tokens: inputTokens, output_tokens: 9, total_tokens: inputTokens + 9, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 } } }
         if (body.stream !== true) return send(response, 200, done, billed)
         const emit = sse(response, billed)
         let sequence = 0

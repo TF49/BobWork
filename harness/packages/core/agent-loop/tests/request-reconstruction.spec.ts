@@ -964,6 +964,33 @@ describe('request/context capacity records', () => {
       .map(event => event.data.contextWindow)).toEqual([64_000, 256_000])
   })
 
+  it('records the input limit listeners set, and its removal', async () => {
+    const adapter = capacityAdapter({ mock: 1_050_000 }, [textResponse('a'), textResponse('b'), textResponse('c')])
+    const ctx = await harness(adapter)
+    const agent = await ctx.agentLoop.create(brandString<SessionId>('input-limit'), { provider: 'mock', model: 'mock' })
+    let limit: number | undefined = 272_000
+    const asked: string[] = []
+    ctx.on('agent/input-limit', ({ agent: subject, provider, model }, next) => {
+      asked.push(`${subject.id} ${provider}/${model}`)
+      return limit ?? next()
+    })
+    for (const text of ['first', 'second']) {
+      send(agent, text)
+      await waitForIdle(ctx, agent)
+    }
+    limit = undefined
+    send(agent, 'third')
+    await waitForIdle(ctx, agent)
+
+    expect(new Set(asked)).toEqual(new Set(['input-limit mock/mock']))
+    expect(agent.session.snapshotEvents()
+      .filter(event => event.type === 'request/context')
+      .map(event => event.data)).toEqual([
+      { provider: 'mock', model: 'mock', contextWindow: 1_050_000, inputLimit: 272_000 },
+      { provider: 'mock', model: 'mock', contextWindow: 1_050_000 },
+    ])
+  })
+
   it('records and deduplicates a route whose adapter advertises no capacity', async () => {
     const ctx = await harness(new MockAdapter([textResponse('a'), textResponse('b')]))
     const agent = await ctx.agentLoop.create(brandString<SessionId>('capacity-absent'), { provider: 'mock', model: 'mock' })
