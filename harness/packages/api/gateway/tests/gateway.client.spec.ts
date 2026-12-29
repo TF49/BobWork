@@ -949,6 +949,73 @@ describe('Client Typert API', () => {
     expect(ctx.typert.remotes.list()).toEqual([])
   })
 
+  it('mounts Remote methods named like namespace mounting helpers', async () => {
+    const call = vi.fn<ConnectionHandle['rpc']['call']>()
+      .mockResolvedValue({ ok: true, value: { ref: 'goal-1' } })
+    const ctx = await bench(call)
+    const agentCtx = ctx.extend({ fixtureId: 'agent-helper-names' }) as FixtureContext
+    ctx.typert.contexts.registerClient('fixture', {
+      identity: candidate => 'fixtureId' in candidate ? (candidate as Context & { fixtureId?: string }).fixtureId : undefined,
+      resolve: id => id === 'agent-helper-names' ? agentCtx : undefined,
+    })
+    const helperNames = [
+      'assertMethodAvailable',
+      'empty',
+      'has',
+      'install',
+      'installDirect',
+      'installScoped',
+      'invokeRemote',
+      'methods',
+      'namespace',
+      'records',
+      'remove',
+      'service',
+    ]
+    const disposeCreate = await ctx.remote.$mount({ package: '@fixture/probe', descriptors: [directDescriptor()] })
+    const dispose = await ctx.remote.$mount({
+      package: '@fixture/helper-names',
+      descriptors: helperNames.map(method => ({ ...directDescriptor(), id: `@fixture/probe#probe/${method}`, method })),
+    })
+
+    for (const method of helperNames) {
+      const direct = Reflect.get(ctx.remote.probe, method) as (...args: unknown[]) => Promise<unknown>
+      await expect(direct('agent-1', { objective: method })).resolves.toEqual({ ok: true, value: { ref: 'goal-1' } })
+      expect(call).toHaveBeenLastCalledWith(
+        '/api',
+        `probe/${method}`,
+        { args: { agentId: 'agent-1', request: { objective: method } } },
+        expect.any(AbortSignal),
+      )
+      const scoped = Reflect.get(agentCtx.remote.probe, method) as (...args: unknown[]) => Promise<unknown>
+      await expect(scoped({ objective: method })).resolves.toEqual({ ok: true, value: { ref: 'goal-1' } })
+      expect(call).toHaveBeenLastCalledWith(
+        '/api',
+        `probe/${method}`,
+        { args: { agentId: 'agent-helper-names', request: { objective: method } } },
+        expect.any(AbortSignal),
+      )
+    }
+
+    await dispose()
+    for (const method of helperNames) expect(Reflect.has(ctx.remote.probe, method)).toBe(false)
+    await disposeCreate()
+    expect(ctx.get('remote:probe')).toBeUndefined()
+  })
+
+  it('rejects method names the namespace Service object uses before registration', async () => {
+    const ctx = await bench(vi.fn<ConnectionHandle['rpc']['call']>())
+
+    for (const method of ['ctx', 'name', 'constructor', 'toString']) {
+      await expect(ctx.remote.$mount({
+        package: '@fixture/service-field',
+        descriptors: [{ ...directDescriptor(), id: `@fixture/probe#probe/${method}`, method }],
+      })).rejects.toThrow(`method "probe/${method}" conflicts with its namespace service`)
+    }
+    expect(ctx.typert.remotes.list()).toEqual([])
+    expect(ctx.get('remote:probe')).toBeUndefined()
+  })
+
   it('rejects duplicate, live, scoped-service, and Context namespace collisions', async () => {
     const call = vi.fn<ConnectionHandle['rpc']['call']>()
       .mockResolvedValue({ ok: true, value: { renamed: true } })
@@ -981,9 +1048,9 @@ describe('Client Typert API', () => {
       package: '@fixture/scoped-conflict', descriptors: [{ ...context, id: '@fixture/other#probe/rename' }],
     })).rejects.toThrow('scoped method probe/rename is already mounted')
     await expect(ctx.remote.$mount({
-      package: '@fixture/service-method-conflict',
-      descriptors: [{ ...context, id: '@fixture/probe#probe/remove', method: 'remove' }],
-    })).rejects.toThrow('conflicts with its namespace service')
+      package: '@fixture/service-field-conflict',
+      descriptors: [{ ...context, id: '@fixture/probe#probe/name', method: 'name' }],
+    })).rejects.toThrow('method "probe/name" conflicts with its namespace service')
     const scopedService = probeNamespace(ctx)
     Object.defineProperty(scopedService, 'custom', { configurable: true, value: () => undefined })
     await expect(ctx.remote.$mount({
@@ -1077,32 +1144,6 @@ describe('Client Typert API', () => {
     expect(ctx.remote.probe.create).toBeTypeOf('function')
     expect((ctx.remote as unknown as Record<string, Record<string, unknown>>).archive?.store).toBeTypeOf('function')
     await retry()
-  })
-
-  it('rolls back a direct projection when its scoped projection fails to install', async () => {
-    const ctx = await bench(vi.fn<ConnectionHandle['rpc']['call']>())
-    const disposeContext = await ctx.remote.$mount({
-      package: '@fixture/context-anchor',
-      descriptors: [contextDescriptor()],
-    })
-    const namespace = probeNamespace(ctx) as {
-      installScoped: (...args: unknown[]) => void
-      readonly create?: unknown
-    }
-    const installScoped = vi.spyOn(namespace, 'installScoped').mockImplementation(() => {
-      throw new Error('fixture scoped projection failure')
-    })
-    try {
-      await expect(ctx.remote.$mount({
-        package: '@fixture/direct-projection-failure',
-        descriptors: [directDescriptor()],
-      })).rejects.toThrow('fixture scoped projection failure')
-    } finally {
-      installScoped.mockRestore()
-    }
-
-    expect(namespace.create).toBeUndefined()
-    await disposeContext()
   })
 
   it('unwinds an already-installed namespace when a later namespace fails to install', async () => {
