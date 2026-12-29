@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createTestAgent, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { AccountClientMetadata } from '@deepseek-ai/dsh-deepseek-account'
@@ -122,11 +122,11 @@ async function setup(config: Config = {}, before: (site: Awaited<ReturnType<type
   await ctx.plugin(LlmPiAi, {})
   await ctx.plugin(LlmRetry)
   await ctx.plugin(BobAccount, { siteOrigin: site.origin, allowLoopbackHttp: true, ...config })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   await vi.waitFor(() => { expect(ctx.bobAccount.getModelAccess().status).not.toBe('preparing') })
   site.requests.length = 0
   const agent = (provider: string, model: string): Promise<Agent> =>
-    ctx.agentLoop.create(brandString<SessionId>(`failure-check-${String(++sessions)}`), { provider, model })
+    createTestAgent(ctx, brandString<SessionId>(`failure-check-${String(++sessions)}`), { provider, model })
   return { ...site, ctx, agent, access: () => ctx.bobAccount.getModelAccess() }
 }
 

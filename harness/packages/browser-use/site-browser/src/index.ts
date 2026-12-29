@@ -4,6 +4,9 @@
  * @module @deepseek-ai/dsh-site-browser
  */
 
+import type {} from '@deepseek-ai/cordis'
+import type { SiteBrowser } from './types.ts'
+
 export type {
   SiteBrowser,
   SiteCapture,
@@ -17,3 +20,10 @@ export type {
   SitePageTarget,
   SiteWindowClosed,
 } from './types.ts'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Bob Work desktop's site browser; only the Desktop Host provides it, so inject it as optional elsewhere. */
+    siteBrowser: SiteBrowser
+  }
+}

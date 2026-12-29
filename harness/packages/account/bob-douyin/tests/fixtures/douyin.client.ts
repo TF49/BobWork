@@ -124,15 +124,27 @@ export function overview(over: Over<DouyinOverview> = {}): DouyinOverview {
 /** Each operation of the page as a mock, typed by the operation it stands for. */
 export type Operations = { [K in keyof Omit<DouyinPageInjected, 'hooks'>]: Mock<DouyinPageInjected[K]> }
 
+/** What {@link setup} builds for one page. */
+export interface PageSetup {
+  /** The page's operations as mocks. */
+  readonly operations: Operations
+  /** The overview the page reads; settable by a test. */
+  readonly state: SnapshotStore<OverviewView>
+  /** Called when the page releases its overview watch. */
+  readonly release: Mock<() => void>
+  /** The props of the page component. */
+  readonly props: DouyinPageProps
+}
+
 /**
  * Page props over mocked operations and a settable overview.
  * @param over - operations to replace.
  * @param view - the overview view the page starts with.
  * @returns the operations, the overview store, the watch release and the props.
  */
-export function setup(over: Partial<Operations> = {}, view: OverviewView = { state: 'ready', overview: overview() }) {
+export function setup(over: Partial<Operations> = {}, view: OverviewView = { state: 'ready', overview: overview() }): PageSetup {
   const state: SnapshotStore<OverviewView> = createSnapshotStore<OverviewView>(view, { flush: 'sync' })
-  const release = vi.fn()
+  const release = vi.fn<() => void>()
   const operations: Operations = {
     watch: vi.fn(() => release),
     works: vi.fn(async () => listed([row('7001'), row('7002', { status: 'failed', error: '下载失败', summary: undefined, cover: undefined, durationMs: undefined, title: '', author: '' })], 45)),

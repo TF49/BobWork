@@ -141,7 +141,7 @@ Bob 路由的请求以 `TRANSPORT`、`TIMEOUT` 或 `STREAM_CLOSED` 失败时计�
 
 分段计费的模型在输入（含缓存的 token）超过第一档后，整次请求按第二档价格计费。在用户为某个对话开启长上下文之前，服务让这个对话保持在第一档以内。Claude 和 GPT 模型的上限取自 `GET /api/pricing` 中的计费表达式，并保存在 `bob-account/keys` 记录中；站点尚未给出时，由 `src/tiers.ts` 的 `knownInputLimit()` 提供：GPT-5.4 及之后为 272,000 token，Claude Haiku 5.5 为 100,000 token。只有一个价格的 Claude 或 GPT 模型，以及其他厂商的模型，没有上限。
 
-`src/long-context.ts` 的 `LongContext` 在两处应用上限。它应答 `agent/input-limit`，因此自动压缩在上限的 80% 开始，上下文圆环也按上限计算。每个步骤之前它还会估算请求长度；`src/input-estimate.ts` 把每个中文、日文、韩文或泰文字符计为一个 token，而 token meter 按四分之一个计。超过上限的请求会自动降到上限以内，不询问用户：
+`src/long-context.ts` 的 `LongContext` 在两处应用上限。它应答 `agent/input-limit`，因此自动压缩在上限的 90% 开始，上下文圆环也按上限计算。每个步骤之前它还会估算请求长度；`src/input-estimate.ts` 把每个中文、日文、韩文或泰文字符计为一个 token，而 token meter 按四分之一个计。超过上限的请求会自动降到上限以内，不询问用户：
 
 1. 压缩对话；失败时重试，最多 `longInputCompactionAttempts` 次。
 2. 新消息的文本仍然过长时，通过 `ctx.spillStore` 保存全文。消息保留共 `longMessageKeepTokens` 的开头和结尾各一半，并写明全文的位置，由智能体分段读取。新消息本身就超过上限时，先执行这一步。

@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createTestAgent, mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import BasicCompactionEngine from '@deepseek-ai/dsh-compaction-basic'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
@@ -153,12 +153,12 @@ async function setup({ storage = true, storedLimits, before }: {
   await ctx.plugin(BasicCompactionEngine, {})
   if (storage) await ctx.plugin(MemorySpill)
   await ctx.plugin(BobAccount, { siteOrigin: site.origin, allowLoopbackHttp: true, longInputCompactionRetryDelayMs: 0 })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   await vi.waitFor(() => {
     expect(ctx.bobAccount.getModelAccess().status).toBe('ready')
     if (site.state.pricing) expect(ctx.bobAccount.getModelAccess().tiers?.['gpt-6-sol']?.price).toBeDefined()
   })
-  const agent = (route = GPT): Promise<Agent> => ctx.agentLoop.create(brandString<SessionId>(`long-context-${String(++sessions)}`), route)
+  const agent = (route = GPT): Promise<Agent> => createTestAgent(ctx, brandString<SessionId>(`long-context-${String(++sessions)}`), route)
   const storedBinding = async (): Promise<Record<string, unknown>> => {
     const record = await ctx.credentials.readRecord(credentialKey('bob-account', 'keys'))
     return ((record as { payload: { keys: Record<string, Record<string, unknown>> } }).payload.keys)[binding] as Record<string, unknown>
@@ -238,10 +238,10 @@ it('sends long input whole once the person opened long context, in that conversa
   expect(limits(other)).toEqual([LIMIT])
 })
 
-it('compacts at four fifths of the first tier', async () => {
+it('compacts at nine tenths of the first tier', async () => {
   const f = await setup()
   const agent = await f.agent()
-  f.state.inputTokens = 50_000
+  f.state.inputTokens = 55_000
   await turn(agent, 'history '.repeat(400))
   f.state.inputTokens = 9_000
   expect(await turn(agent)).toBeUndefined()
