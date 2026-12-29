@@ -3540,6 +3540,11 @@ export interface PiAiProviderProfile {
    * `ACCOUNT_QUOTA` and the account's top-up notice can claim it. Omission reports `QUOTA`.
    */
   billing?: 'account'
+  /**
+   * Whether requests name their Session to the endpoint: the call's Session id is sent as `metadata.user_id`.
+   * `anthropic-messages` only; a call without a Session id sends no metadata. Omission sends none.
+   */
+  sessionMetadata?: boolean
 }
 
 /** One configured model entry: an id plus the catalog fields it overrides. */

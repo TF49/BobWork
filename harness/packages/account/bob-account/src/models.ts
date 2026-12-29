@@ -291,8 +291,14 @@ export function routeProfile(kind: BobRouteKind, ids: readonly string[], options
     defaultInput: ['text', 'image'],
     defaultContextWindow: kind === 'claude' ? 200_000 : 128_000,
     defaultMaxTokens: DEFAULT_MAX_TOKENS,
-    // The relay forwards Chat Completions to many vendors; these are the fields all of them accept.
-    ...kind === 'chat' ? { compat: { supportsStore: false, supportsDeveloperRole: false, maxTokensField: 'max_tokens' as const } } : {},
+    // The site keeps a conversation on one upstream, where its prompt cache is, by the conversation named in the body:
+    // `metadata.user_id` for Claude and `prompt_cache_key` for the others. GPT requests carry the key by default.
+    ...kind === 'claude' ? { sessionMetadata: true } : {},
+    // The relay forwards Chat Completions to many vendors; these are the fields all of them accept. The site drops
+    // `prompt_cache_key` for the vendors whose requests it rebuilds.
+    ...kind === 'chat' ? { compat: {
+      supportsStore: false, supportsDeveloperRole: false, maxTokensField: 'max_tokens' as const, promptCacheKeyMode: 'enabled' as const,
+    } } : {},
     models,
   }
 }

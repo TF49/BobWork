@@ -86,6 +86,7 @@ Each profile may set a `retryPolicy`; omission uses normal mode with five retrie
 | `modelOverrides` | none | Reshapes individual installed-catalog models without replacing the rest |
 | `compat` | catalog detection | Wire-compatibility switches for unrecognized endpoints |
 | `billing` | absent | `account`: the signed-in account's balance pays for this route, so a quota failure is reported as `ACCOUNT_QUOTA` instead of `QUOTA` |
+| `sessionMetadata` | `false` | Sends the call's Session id as `metadata.user_id`, for a gateway that keeps a conversation on one upstream by that field; `anthropic-messages` only |
 | `defaultContextWindow` | `1,000,000` | Capacity fallback for undescribed models |
 | `defaultMaxTokens` | `128,000` | Output-cap fallback for undescribed models |
 | `requestImagePixelBudget` | `4,194,304` | Total-pixel budget for each deterministic request image |

@@ -3,7 +3,7 @@
  * against a loopback site whose key, groups and models change while the application runs.
  */
 import { createServer } from 'node:http'
-import type { ServerResponse } from 'node:http'
+import type { IncomingHttpHeaders, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -49,11 +49,19 @@ async function startSite() {
     silent: new Set<string>(),
   }
   const requests: string[] = []
+  /** Every model request with its headers and body. */
+  const sent: { path: string; headers: IncomingHttpHeaders; body: Record<string, unknown> }[] = []
   const count = (line: string): number => requests.filter(item => item === line).length
   const server = createServer((request, response) => {
     const path = new URL(request.url ?? '/', 'http://site').pathname
     requests.push(`${String(request.method)} ${path}`)
-    request.resume()
+    if (request.method === 'POST' && path.startsWith('/v1/')) {
+      const chunks: Buffer[] = []
+      request.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+      request.on('end', () => {
+        sent.push({ path, headers: request.headers, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown> })
+      })
+    } else request.resume()
     if (state.silent.has(path)) return
     const seconds = Math.floor(Date.now() / 1000)
     const record = { id: KEY_ID, name: 'mine', expired_time: -1, unlimited_quota: true, remain_quota: 0, ...state.key }
@@ -92,7 +100,7 @@ async function startSite() {
     server.close(() => { resolve() })
     server.closeAllConnections()
   }))
-  return { origin: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, state, requests, count }
+  return { origin: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, state, requests, sent, count }
 }
 
 let sessions = 0
@@ -360,4 +368,35 @@ it('returns the message to the queue and names the account when another listener
   expect(await turn(agent)).toMatchObject({ code: 'ACCOUNT_SIGN_IN_REQUIRED' })
   expect(written(agent)).toEqual([])
   expect(queued(agent)).toEqual(['hello'])
+})
+
+it('names the conversation and this application on the requests of every route and of the model API', async () => {
+  const f = await setup()
+  const ask = async (provider: string, model: string, sessionId?: string): Promise<void> => {
+    const call = await f.ctx.llm.prepareCall({ provider, model })
+    // The fixture answers every route in one format; only what the site received matters here.
+    for await (const chunk of call.stream({
+      ...call.config, messages: [], ...sessionId === undefined ? {} : { sessionId: brandString<SessionId>(sessionId) },
+    })) void chunk
+  }
+  await ask('bob-claude', 'claude-sonnet-4-5', 'session-1')
+  await ask('bob-gpt', 'gpt-5', 'session-1')
+  await ask('bob', 'glm-4.6', 'session-1')
+  await ask('bob', 'glm-4.6')
+  const options = { timeoutMs: 5_000 }
+  await f.ctx.bobAccount.requestModelApi('/v1/images/generations', { model: 'image' }, { ...options, sessionId: 'session-1' })
+  await f.ctx.bobAccount.requestModelApi('/v1/images/generations', { model: 'image' }, options)
+
+  const [claude, gpt, chat, background, image, backgroundImage] = f.sent
+  const named = { 'x-request-source': 'bob-work', 'session-id': 'session-1', 'thread-id': 'session-1' }
+  expect(claude).toMatchObject({ path: '/v1/messages', headers: named, body: { metadata: { user_id: 'session-1' } } })
+  expect(gpt).toMatchObject({ path: '/v1/responses', headers: { ...named, 'x-client-request-id': 'session-1' }, body: { prompt_cache_key: 'session-1' } })
+  expect(chat).toMatchObject({ path: '/v1/chat/completions', headers: named, body: { prompt_cache_key: 'session-1' } })
+  expect(image).toMatchObject({ path: '/v1/images/generations', headers: named, body: { model: 'image' } })
+  // A request made outside any conversation names this launch in the headers only.
+  const launch = background?.headers['session-id']
+  expect(launch).toMatch(/^launch-[0-9a-f-]{36}$/u)
+  expect(background?.headers).toMatchObject({ 'x-request-source': 'bob-work', 'thread-id': launch })
+  expect(background?.body).not.toHaveProperty('prompt_cache_key')
+  expect(backgroundImage?.headers).toMatchObject({ 'x-request-source': 'bob-work', 'session-id': launch, 'thread-id': launch })
 })

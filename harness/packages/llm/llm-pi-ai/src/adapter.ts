@@ -518,6 +518,8 @@ export class PiAiAdapter extends LlmAdapter {
         ...options.temperature === undefined ? {} : { temperature: options.temperature },
         ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
         ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
+        ...profile.sessionMetadata !== true || options.sessionId === undefined || model.api !== 'anthropic-messages' ? {}
+          : { metadata: { user_id: String(options.sessionId) } },
         signal: watchdog.signal,
         headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders),
       })

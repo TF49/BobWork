@@ -86,6 +86,7 @@ kind: "package-reference"
 | `modelOverrides` | 无 | 重塑个别已安装目录模型，而不替换其余模型 |
 | `compat` | 目录检测 | 无法识别端点的协议兼容开关 |
 | `billing` | 无 | `account`：由已登录账号的余额支付此路由，额度失败报告为 `ACCOUNT_QUOTA` 而不是 `QUOTA` |
+| `sessionMetadata` | `false` | 把调用的 Session id 作为 `metadata.user_id` 发送，供按该字段把同一对话固定到同一上游的网关使用；仅用于 `anthropic-messages` |
 | `defaultContextWindow` | `1,000,000` | 未描述模型的容量回退 |
 | `defaultMaxTokens` | `128,000` | 未描述模型的输出上限回退 |
 | `requestImagePixelBudget` | `4,194,304` | 每张确定性请求图片的总像素预算 |

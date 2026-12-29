@@ -92,8 +92,15 @@ describe('route profile', () => {
     expect(routeProfile('gpt', ['gpt-5'], options)).toMatchObject({ api: 'openai-responses', baseURL: 'https://site.example/v1' })
     expect(routeProfile('chat', ['glm-4.6'], options)).toMatchObject({
       api: 'openai-completions', baseURL: 'https://site.example/v1',
-      compat: { supportsStore: false, supportsDeveloperRole: false, maxTokensField: 'max_tokens' },
+      compat: { supportsStore: false, supportsDeveloperRole: false, maxTokensField: 'max_tokens', promptCacheKeyMode: 'enabled' },
     })
+  })
+
+  it('names the conversation in the body field the site reads for each protocol', () => {
+    expect(routeProfile('claude', ['claude-sonnet-4-5'], options).sessionMetadata).toBe(true)
+    expect(routeProfile('gpt', ['gpt-5'], options)).not.toHaveProperty('sessionMetadata')
+    expect(routeProfile('chat', ['glm-4.6'], options)).not.toHaveProperty('sessionMetadata')
+    expect(routeProfile('chat', ['glm-4.6'], options).compat).toMatchObject({ promptCacheKeyMode: 'enabled' })
   })
 
   it('always sets max_tokens for Claude models, with a limit the model accepts when the catalog does not know it', () => {

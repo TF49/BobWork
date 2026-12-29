@@ -213,6 +213,11 @@ export interface PiAiProviderProfile {
    * `ACCOUNT_QUOTA` and the account's top-up notice can claim it. Omission reports `QUOTA`.
    */
   billing?: 'account'
+  /**
+   * Whether requests name their Session to the endpoint: the call's Session id is sent as `metadata.user_id`.
+   * `anthropic-messages` only; a call without a Session id sends no metadata. Omission sends none.
+   */
+  sessionMetadata?: boolean
 }
 
 /** Validated profile with its route stamped and every adapter-owned default resolved. */
@@ -417,6 +422,7 @@ const profile = z.object({
   requestImageMaxBytes: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER),
   retryPolicy: RetryPolicySchema,
   billing: z.const('account'),
+  sessionMetadata: z.boolean(),
 })
 
 /** Runtime schema for {@link Config}. */

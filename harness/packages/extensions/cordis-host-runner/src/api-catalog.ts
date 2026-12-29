@@ -789,9 +789,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the model IDs in the site\'s order; empty until a key listed its models.',
       },
       {
-        signature: 'async requestModelApi(path: string, body: unknown, options: { timeoutMs: number; signal?: AbortSignal }): Promise<BobModelApiResult>',
+        signature: 'async requestModelApi( path: string, body: unknown, options: { timeoutMs: number; signal?: AbortSignal; sessionId?: string }, ): Promise<BobModelApiResult>',
         description: 'Send one request to the site\'s model API under the current model key. The key goes only to the configured site origin and is never returned.',
-        parameters: [{ name: 'path', description: 'path of the model API below `/v1/`, such as `/v1/images/generations`.' }, { name: 'body', description: 'a `FormData`, sent as `multipart/form-data`, or a JSON value.' }, { name: 'options', description: 'deadline of the request in milliseconds, and the caller\'s cancellation.' }],
+        parameters: [{ name: 'path', description: 'path of the model API below `/v1/`, such as `/v1/images/generations`.' }, { name: 'body', description: 'a `FormData`, sent as `multipart/form-data`, or a JSON value.' }, { name: 'options', description: 'deadline of the request in milliseconds, the caller\'s cancellation, and the conversation the request belongs to, which the site receives in its headers.' }],
         returns: 'the answer, or why there is none. The caller\'s cancellation rejects with the signal\'s reason.',
       },
       {
@@ -12478,7 +12478,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PiAiProviderProfile',
-    declaration: 'export interface PiAiProviderProfile {\n    apiKeyEnv?: string;\n    displayName?: string;\n    api?: string;\n    baseURL?: string;\n    models?: PiAiModelProfile[];\n    modelOverrides?: Record<string, PiAiModelOverride>;\n    compat?: PiAiCompatProfile;\n    defaultContextWindow?: number;\n    defaultMaxTokens?: number;\n    defaultInput?: PiAiModality[];\n    headers?: Record<string, string>;\n    reasoning?: ModelThinkingLevel;\n    thinkingBudgets?: ThinkingBudgets;\n    cacheRetention?: CacheRetention;\n    transport?: Transport;\n    timeoutMs?: number;\n    websocketConnectTimeoutMs?: number;\n    streamIdleTimeoutMs?: number;\n    maxRequestImageBytes?: number;\n    maxRequestImages?: number;\n    imageOffloadCountQuantum?: number;\n    requestImageBudgetCount?: number;\n    requestImagePixelBudget?: number;\n    requestImageMaxDimension?: number;\n    requestImageMaxBytes?: number;\n    retryPolicy?: RetryPolicyConfig;\n    billing?: \'account\';\n}',
+    declaration: 'export interface PiAiProviderProfile {\n    apiKeyEnv?: string;\n    displayName?: string;\n    api?: string;\n    baseURL?: string;\n    models?: PiAiModelProfile[];\n    modelOverrides?: Record<string, PiAiModelOverride>;\n    compat?: PiAiCompatProfile;\n    defaultContextWindow?: number;\n    defaultMaxTokens?: number;\n    defaultInput?: PiAiModality[];\n    headers?: Record<string, string>;\n    reasoning?: ModelThinkingLevel;\n    thinkingBudgets?: ThinkingBudgets;\n    cacheRetention?: CacheRetention;\n    transport?: Transport;\n    timeoutMs?: number;\n    websocketConnectTimeoutMs?: number;\n    streamIdleTimeoutMs?: number;\n    maxRequestImageBytes?: number;\n    maxRequestImages?: number;\n    imageOffloadCountQuantum?: number;\n    requestImageBudgetCount?: number;\n    requestImagePixelBudget?: number;\n    requestImageMaxDimension?: number;\n    requestImageMaxBytes?: number;\n    retryPolicy?: RetryPolicyConfig;\n    billing?: \'account\';\n    sessionMetadata?: boolean;\n}',
   },
   {
     name: 'PiAiProviderRegistration',

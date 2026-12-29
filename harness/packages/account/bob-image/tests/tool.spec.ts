@@ -55,15 +55,18 @@ async function setup(answer: Answer, listed = ['gpt-5', 'gpt-image-2', 'gpt-imag
   await ctx.plugin(SkillRegistry)
   await ctx.plugin(LocalFileSystem, { cwd: dir })
   const sent: Sent[] = []
+  /** The conversation named with each request. */
+  const conversations: (string | undefined)[] = []
   ctx.provide('bobAccount', {
     listedModelIds: () => listed,
-    requestModelApi: async (path: string, body: Record<string, unknown> | FormData, options: { timeoutMs: number }) => {
+    requestModelApi: async (path: string, body: Record<string, unknown> | FormData, options: { timeoutMs: number; sessionId?: string }) => {
       sent.push({ path, body, timeoutMs: options.timeoutMs })
+      conversations.push(options.sessionId)
       return answer(path, body)
     },
   } as never)
   const fiber = await ctx.plugin(BobImage, { ...CONFIG, ...config })
-  return { ctx, fiber, sent }
+  return { ctx, fiber, sent, conversations }
 }
 
 let sessions = 0
@@ -114,8 +117,9 @@ describe('generate_images', () => {
   })
 
   it('saves the image in the working directory and reports the path, model and attempt', async () => {
-    const { ctx, sent } = await setup(queued([image()]))
-    const result = await generate(ctx, await newAgent(ctx), [{ prompt: '  a red square  ', size: '1536x1024', quality: 'high', file_name: 'Red Square!.PNG' }])
+    const { ctx, sent, conversations } = await setup(queued([image()]))
+    const agent = await newAgent(ctx)
+    const result = await generate(ctx, agent, [{ prompt: '  a red square  ', size: '1536x1024', quality: 'high', file_name: 'Red Square!.PNG' }])
     expect(result.isError).toBe(false)
     const [saved] = outcomes(result.value) as Saved[]
     expect(saved).toMatchObject({ model: 'gpt-image-2.5-flare', attempts: 1, bytes: PNG.byteLength, media_type: 'image/png' })
@@ -127,6 +131,7 @@ describe('generate_images', () => {
       path: '/v1/images/generations', timeoutMs: 5_000,
       body: { model: 'gpt-image-2.5-flare', prompt: 'a red square', n: 1, size: '1536x1024', quality: 'high' },
     }])
+    expect(conversations).toEqual([agent.session.id])
   })
 
   it('names the file after the part of the suggestion before its first dot', async () => {

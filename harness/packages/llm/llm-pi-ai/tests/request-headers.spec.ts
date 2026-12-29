@@ -6,7 +6,7 @@ import LlmRuntime, { userAgent } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import * as PiAi from '../src/index.ts'
 import { assemble } from './assemble.ts'
-import { closeMockServers, mockServer, textEvents } from './mock-server.ts'
+import { anthropicTextEvents, closeMockServers, mockServer, textEvents } from './mock-server.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 afterEach(async () => {
@@ -79,6 +79,28 @@ it('composes request-local headers, enforces attribution, and removes disposed l
   await assemble(ctx, { model: 'deepseek-flash', messages: [], sessionId: brandString<SessionId>('two') })
   expect(server.headers[2]).toMatchObject({ 'x-request-session': 'static-session', 'x-company': 'static' })
   expect(server.headers[2]).not.toHaveProperty('x-second-listener')
+})
+
+it.each([
+  ['anthropic-messages', true, 'one', { user_id: 'one' }],
+  ['anthropic-messages', true, undefined, undefined],
+  ['anthropic-messages', undefined, 'one', undefined],
+  ['openai-completions', true, 'one', undefined],
+] as const)('sends metadata.user_id on %s with sessionMetadata=%s and Session %s', async (api, sessionMetadata, sessionId, metadata) => {
+  const server = await mockServer([{ events: api === 'anthropic-messages' ? anthropicTextEvents : textEvents }])
+  vi.stubEnv('PI_HEADERS_KEY', 'fixture-key')
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  await ctx.plugin(LlmRuntime)
+  await ctx.plugin(PiAi, { providers: { gateway: {
+    apiKeyEnv: 'PI_HEADERS_KEY', api, baseURL: server.url, models: [{ id: 'm' }],
+    ...sessionMetadata === undefined ? {} : { sessionMetadata },
+  } } })
+  const result = await assemble(ctx, {
+    provider: 'gateway', model: 'm', messages: [], ...sessionId === undefined ? {} : { sessionId: brandString<SessionId>(sessionId) },
+  })
+  expect(result.finish).toEqual({ kind: 'stop' })
+  expect((server.requests[0] as { metadata?: unknown }).metadata).toEqual(metadata)
 })
 
 it('uses the prepared endpoint and isolates overlapping requests', async () => {

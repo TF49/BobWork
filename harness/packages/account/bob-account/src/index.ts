@@ -35,8 +35,8 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import Schema from '@deepseek-ai/schemastery'
 import { z } from 'zod'
 import {
-  bobRequest, BobTransportError, CAPTCHA_COOKIE, codeOf, CookieJar, encryptPassword, isRecord, messageOf, REFRESH_COOKIE,
-  succeeded,
+  bobRequest, BobTransportError, CAPTCHA_COOKIE, codeOf, conversationHeaders, CookieJar, encryptPassword, isRecord, messageOf,
+  REFRESH_COOKIE, SOURCE_HEADERS, succeeded,
 } from './http.ts'
 import type { BobResponse } from './http.ts'
 import { ExpiryHold } from './expiry-hold.ts'
@@ -390,6 +390,8 @@ export class BobAccount extends TypertRemoteService {
   private readonly allowLoopbackHttp: boolean
   private readonly keyRef: CredentialRef
   private readonly userAgent: string
+  /** Stands in for the conversation of a model request made outside any, such as a background analysis. */
+  private readonly launchId = `launch-${randomUUID()}`
   /** Local record of the key account operations; the Host's local-log plugin writes it to a file. */
   private readonly log: Logger
   /** Records the sign-ins, sign-outs and session losses the key-event log keeps. */
@@ -479,6 +481,13 @@ export class BobAccount extends TypertRemoteService {
         this.applyRoutes()
         return () => { this.routes = undefined }
       }, 'bob-account: model routes')
+    })
+    ctx.on('llm-pi-ai/request-headers', (request, headers, next) => {
+      if (BOB_PROVIDERS.has(request.provider)) {
+        const named = { ...SOURCE_HEADERS, ...conversationHeaders(request.sessionId ?? this.launchId) }
+        for (const [name, value] of Object.entries(named)) headers.set(name, value)
+      }
+      return next()
     })
     // Runs around the retry policy, so the cause replaces the failure only after the policy has decided.
     ctx.on('agent/request-finish', async ({ config, reason, signal }, next) => {
@@ -1124,10 +1133,13 @@ export class BobAccount extends TypertRemoteService {
    * site origin and is never returned.
    * @param path - path of the model API below `/v1/`, such as `/v1/images/generations`.
    * @param body - a `FormData`, sent as `multipart/form-data`, or a JSON value.
-   * @param options - deadline of the request in milliseconds, and the caller's cancellation.
+   * @param options - deadline of the request in milliseconds, the caller's cancellation, and the conversation the
+   * request belongs to, which the site receives in its headers.
    * @returns the answer, or why there is none. The caller's cancellation rejects with the signal's reason.
    */
-  async requestModelApi(path: string, body: unknown, options: { timeoutMs: number; signal?: AbortSignal }): Promise<BobModelApiResult> {
+  async requestModelApi(
+    path: string, body: unknown, options: { timeoutMs: number; signal?: AbortSignal; sessionId?: string },
+  ): Promise<BobModelApiResult> {
     // A path of another form could name another host once resolved against the origin.
     if (!/^\/v1\/[A-Za-z0-9/_-]+$/u.test(path)) throw new Error('bob-account: a model API path lies below /v1/')
     if (this.modelAccess.status === 'signed-out') return { kind: 'unavailable', reason: 'signed-out' }
@@ -1136,6 +1148,7 @@ export class BobAccount extends TypertRemoteService {
     try {
       const response = await this.send('POST', path, {
         origin: this.modelOrigin(), bearer: key.value, body, timeout: options.timeoutMs,
+        headers: conversationHeaders(options.sessionId ?? this.launchId),
         ...options.signal === undefined ? {} : { signal: options.signal },
       })
       return { kind: 'answered', ...response }

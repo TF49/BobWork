@@ -57,7 +57,7 @@ base bundle 以 `bob-account` 挂载本服务，并读取两个环境变量：
 
 客户端通过 `ctx.remote.account` 调用本服务。跨越 Remote 命名空间的每个值都在 `/types` 入口中声明；密码、cookie、登录 token 和模型 Key 不会出现在其中。
 
-Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回当前 Key 列出的全部模型 ID，包括图片模型等没有对话路由的模型。`requestModelApi(path, body, { timeoutMs, signal })` 用该 Key 向站点发送一个 `/v1/` 下的请求，`FormData` 请求体以 `multipart/form-data` 发送，其他请求体以 JSON 发送；返回响应、`no-answer` 或 `unavailable`；Key 本身不会返回。[`bob-image`](../bob-image/README.zh.md) 通过这两个方法创建和修改图片。
+Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回当前 Key 列出的全部模型 ID，包括图片模型等没有对话路由的模型。`requestModelApi(path, body, { timeoutMs, signal, sessionId })` 用该 Key 向站点发送一个 `/v1/` 下的请求，`FormData` 请求体以 `multipart/form-data` 发送，其他请求体以 JSON 发送；返回响应、`no-answer` 或 `unavailable`；Key 本身不会返回。[`bob-image`](../bob-image/README.zh.md) 通过这两个方法创建和修改图片。
 
 <a id="sign-in"></a>
 ## 登录
@@ -106,6 +106,17 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 | `bob-claude` | Bob API · Claude | Anthropic Messages | `<siteOrigin>` |
 | `bob-gpt` | Bob API · GPT | OpenAI Responses | `<siteOrigin>/v1` |
 | `bob` | Bob API | OpenAI Chat Completions | `<siteOrigin>/v1` |
+
+每个模型请求都标明所属的对话，站点因此可以让同一对话一直使用保存着其提示词缓存的上游。所有请求都在 `session-id` 和 `thread-id` 请求头中携带对话 id；请求体则使用站点按协议读取的字段：
+
+| 请求 | 请求体字段 | 提示词缓存标记 |
+|---|---|---|
+| `bob-claude` | `metadata.user_id` | `cache_control`，位于系统提示词、最后一个工具和最后一条消息 |
+| `bob-gpt` | `prompt_cache_key`，`x-client-request-id` 请求头也携带该 id | 无；OpenAI 自行缓存前缀 |
+| `bob` | `prompt_cache_key` | 无；背后的厂商自行缓存前缀 |
+| `requestModelApi()` | 无 | 无 |
+
+不属于任何对话的请求（例如后台分析）在这两个请求头中携带本次启动的 id `launch-<uuid>`，请求体不携带。发往站点的每个请求（包括账号请求）还携带 `x-request-source: bob-work`。缓存保留时长使用提供方的默认值；没有路由请求更长的时长，因为在 Claude 上写入更贵。
 
 每个路由都标记 `billing: 'account'`，因此 pi-ai 把这些路由上的余额不足报告为 `ACCOUNT_QUOTA`，从而弹出账号的充值提示。`src/models.ts` 中的 `routeOf()` 根据站点的 `supported_endpoint_types` 和模型系列为每个模型选择路由。图片、音频、视频、embedding 和 rerank 模型不列入。上下文窗口取站点为该模型列出的 `context_length`，没有时取已安装的 pi-ai 中同 ID 的模型条目，再没有时取路由默认值：Claude 为 200,000 token，其他为 128,000。Claude 模型请求的回答长度取站点的 `max_output_tokens`，没有时取 pi-ai 条目的值，再没有时按 Claude 的代际取上限；其他路由请求 16,384 token，站点的 `max_output_tokens` 更小时取它。输入模态和推理档位取自 pi-ai 条目（如果存在）。Bob API 服务端从 models.dev 目录取这两个上限，目录中没有的模型不带这两个字段。
 

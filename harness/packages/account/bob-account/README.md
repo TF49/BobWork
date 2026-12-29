@@ -57,7 +57,7 @@ The base bundle mounts the service as `bob-account` and reads two environment va
 
 Clients call the service through `ctx.remote.account`. Every value that crosses the Remote namespace is declared in the `/types` entry; passwords, cookies, login tokens, and model keys never appear in them.
 
-Host plugins reach the service as `ctx.bobAccount`. `listedModelIds()` returns every model ID the key in use listed, including the image and other models no chat route serves. `requestModelApi(path, body, { timeoutMs, signal })` sends one request below `/v1/` to the site under that key, a `FormData` body as `multipart/form-data` and any other body as JSON, and returns the answer, `no-answer`, or `unavailable`; the key itself is never returned. [`bob-image`](../bob-image/README.md) creates and edits images through these two methods.
+Host plugins reach the service as `ctx.bobAccount`. `listedModelIds()` returns every model ID the key in use listed, including the image and other models no chat route serves. `requestModelApi(path, body, { timeoutMs, signal, sessionId })` sends one request below `/v1/` to the site under that key, a `FormData` body as `multipart/form-data` and any other body as JSON, and returns the answer, `no-answer`, or `unavailable`; the key itself is never returned. [`bob-image`](../bob-image/README.md) creates and edits images through these two methods.
 
 <a id="sign-in"></a>
 ## Sign-in
@@ -106,6 +106,17 @@ After a sign-in, and on every start with a stored session, the service prepares 
 | `bob-claude` | Bob API · Claude | Anthropic Messages | `<siteOrigin>` |
 | `bob-gpt` | Bob API · GPT | OpenAI Responses | `<siteOrigin>/v1` |
 | `bob` | Bob API | OpenAI Chat Completions | `<siteOrigin>/v1` |
+
+Every model request names its conversation, so the site can keep the conversation on the upstream that holds its prompt cache. All of them carry the conversation's id in the `session-id` and `thread-id` headers; the body names it in the field the site reads for the protocol:
+
+| Request | Body field | Prompt-cache markers |
+|---|---|---|
+| `bob-claude` | `metadata.user_id` | `cache_control` on the system prompt, the last tool, and the last message |
+| `bob-gpt` | `prompt_cache_key`, with the id in `x-client-request-id` too | None; OpenAI caches prefixes by itself |
+| `bob` | `prompt_cache_key` | None; the vendors behind it cache prefixes by themselves |
+| `requestModelApi()` | None | None |
+
+A request made outside any conversation, such as a background analysis, carries an id of this launch, `launch-<uuid>`, in the two headers and nothing in the body. Every request to the site, account requests included, also carries `x-request-source: bob-work`. Cache entries keep the provider's default lifetime; no route asks for the longer one, which costs more to write on Claude.
 
 Every route is marked `billing: 'account'`, so pi-ai reports an exhausted balance on it as `ACCOUNT_QUOTA`, which opens the account's top-up notice. `routeOf()` in `src/models.ts` chooses the route of one model from the site's `supported_endpoint_types` and the model's family. Image, audio, video, embedding, and rerank models are left out. The context window is the `context_length` the site lists for the model, otherwise the installed pi-ai entry of the same model ID, otherwise the route default: 200,000 tokens for Claude and 128,000 for the others. The answer length a Claude model is asked for is the site's `max_output_tokens`, otherwise that of the pi-ai entry, otherwise a limit by Claude generation; the other routes ask for 16,384 tokens, or the site's `max_output_tokens` when it is lower. Input modalities and reasoning levels come from the pi-ai entry when one exists. The Bob API server takes both limits from the models.dev catalog and leaves them out for a model the catalog does not describe.
 

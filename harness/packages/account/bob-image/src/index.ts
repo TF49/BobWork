@@ -389,7 +389,9 @@ export function apply(ctx: Context, config: Config): void {
           ...item.quality === undefined ? {} : { quality: item.quality },
         }, {
           models, retries: config.retries, retryDelayMs: config.retryDelayMs, maxImageBytes: config.maxImageBytes,
-          send: (path, body) => ctx.bobAccount.requestModelApi(path, body, { timeoutMs: config.requestTimeoutMs, signal: exec.signal }),
+          send: (path, body) => ctx.bobAccount.requestModelApi(path, body, {
+            timeoutMs: config.requestTimeoutMs, signal: exec.signal, sessionId: agent.session.id,
+          }),
           download: url => download(url, config.maxImageBytes, exec.signal),
           wait: ms => wait(ms, exec.signal),
           failed: (attempt, model, reason) => {
