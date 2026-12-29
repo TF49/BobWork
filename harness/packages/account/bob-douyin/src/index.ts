@@ -7,12 +7,6 @@
  * @module @deepseek-ai/dsh-bob-douyin
  */
 
-declare module '@deepseek-ai/dsh-llm/types' {
-  interface LlmRequestPurposeMap {
-    'bob-douyin-analysis': true
-  }
-}
-
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -27,7 +21,7 @@ import type { ContextFormed, GenerateOptions } from '@deepseek-ai/dsh-llm'
 import type { PreToolDecision } from '@deepseek-ai/dsh-tools'
 import { principalOf, Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
-import type {} from '@deepseek-ai/dsh-bob-notify/types'
+import type {} from '@deepseek-ai/dsh-bob-notify'
 import type { BobSkillCheck } from '@deepseek-ai/dsh-bob-skills'
 import type {} from '@deepseek-ai/dsh-site-browser'
 import type { SpeechProviderId } from '@deepseek-ai/dsh-experimental-speech-to-text'
@@ -44,7 +38,10 @@ import type {
   DouyinWorkDetail, DouyinWorkPage, DouyinWorkQuery, DouyinWorkStatus,
 } from './types.ts'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
+  interface LlmRequestPurposeMap {
+    'bob-douyin-analysis': true
+  }
   interface MessageSourceMap {
     /** The text of one work's analysis request. */
     'bob-douyin-analysis': { kind: 'bob-douyin-analysis' } & ContextFormed

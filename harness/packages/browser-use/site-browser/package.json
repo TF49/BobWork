@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-site-browser",
   "description": "Service Definition of a browser that reads websites with the user's own signed-in sessions",
-  "version": "0.4.0-alpha.1",
+  "version": "0.4.0-rc.1",
   "publishConfig": {
     "access": "public"
   },

@@ -5,7 +5,6 @@
  */
 
 // Resolves the module the declaration below merges into.
-import type {} from '@deepseek-ai/cordis'
 
 /** Search engines whose result pages the provider reads. */
 export type SearchEngineId = 'baidu' | 'bing' | 'sogou' | 'duckduckgo'
@@ -52,11 +51,4 @@ export interface WebSearchBrowser {
    *   verification window is open.
    */
   verify(url: string): Promise<boolean>
-}
-
-declare module '@deepseek-ai/cordis' {
-  interface Context {
-    /** The application's search browser; optional, read with `ctx.get('webSearchBrowser')`. */
-    webSearchBrowser: WebSearchBrowser
-  }
 }

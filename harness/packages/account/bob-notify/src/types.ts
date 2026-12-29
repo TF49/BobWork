@@ -3,7 +3,6 @@
  * @module @deepseek-ai/dsh-bob-notify/types
  */
 
-import type {} from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-typert-protocol'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
@@ -80,10 +79,4 @@ export interface SystemNotifier {
    * @returns whether it was shown.
    */
   notify(notification: SystemNotification): Promise<boolean>
-}
-
-declare module '@deepseek-ai/cordis' {
-  interface Context {
-    systemNotifier: SystemNotifier
-  }
 }

@@ -12,7 +12,7 @@ import { Context } from '@deepseek-ai/cordis'
 import type { Fiber } from '@deepseek-ai/cordis'
 import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { BobSkillCheck } from '@deepseek-ai/dsh-bob-skills'
-import type { SystemNotification } from '@deepseek-ai/dsh-bob-notify/types'
+import type { SystemNotification } from '@deepseek-ai/dsh-bob-notify'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import SpeechToText from '@deepseek-ai/dsh-experimental-speech-to-text'
 import type {

@@ -244,7 +244,9 @@ describe('package dependency scope', () => {
       '@deepseek-ai/dsh-util-code-language',
       '@deepseek-ai/dsh-util-crypto',
       '@deepseek-ai/dsh-util-fts-text',
+      '@deepseek-ai/dsh-util-text-detection',
       '@deepseek-ai/dsh-util-text-search',
+      '@deepseek-ai/dsh-util-text-secrets',
       '@deepseek-ai/dsh-util-values',
     ])
     expect(PACKAGE_DEPENDENCY_POLICY.bundledHostImports).toMatchObject({

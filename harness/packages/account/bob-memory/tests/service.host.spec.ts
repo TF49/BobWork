@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vit
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import { mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createTestAgent, mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, GenerateOptions, StreamChunk, ToolCallId } from '@deepseek-ai/dsh-llm'
@@ -50,10 +50,10 @@ async function setup(script: Script, config: Partial<Config> = {}) {
   provideWorkingDirectoryFixture(ctx, project)
   await mountAgentLoopTestDependencies(ctx)
   const fiber = await ctx.plugin(BobMemory, { root, reviewEnabled: false, ...config })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   const adapter = new MockAdapter(script)
   ctx.llm.registerAdapter(['mock'], adapter)
-  const agent = await ctx.agentLoop.create(brandString<SessionId>(`memory-session-${String(++sessions)}`), { provider: 'mock', model: 'mock' }, { cwd: project })
+  const agent = await createTestAgent(ctx, brandString<SessionId>(`memory-session-${String(++sessions)}`), { provider: 'mock', model: 'mock' }, { cwd: project })
   return { ctx, fiber, adapter, agent }
 }
 

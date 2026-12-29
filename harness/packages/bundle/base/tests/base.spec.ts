@@ -33,6 +33,7 @@ describe('dsh-base bundle', () => {
       ['tool-registry-native', '@deepseek-ai/dsh-tool-registry-native', false],
       ['tool-registry-ptc', '@deepseek-ai/dsh-tool-registry-ptc', true],
     ])
+    expect(rows.find(row => row.id === 'session-search-sqlite')?.config).toEqual({ warmup: false })
     // No collector is configured by default; the row mounts only when DSH_TELEMETRY_OTLP_URL names one.
     expect(rows.find(row => row.id === 'session-telemetry-otel')?.disabled)
       .toEqual({ __jsExpr: '!process.env.DSH_TELEMETRY_OTLP_URL' })

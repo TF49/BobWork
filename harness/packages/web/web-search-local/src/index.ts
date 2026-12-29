@@ -13,12 +13,19 @@ import { isSearchEngineUrl } from './domains.ts'
 import { SEARCH_ENGINE_IDS } from './engines.ts'
 import { HttpSearchPageLoader } from './http-loader.ts'
 import { LocalSearchProvider } from './provider.ts'
-import type { SearchEngineId } from './types.ts'
+import type { SearchEngineId, WebSearchBrowser } from './types.ts'
 
 export type { EnginePageReading, SearchEngine } from './engines.ts'
 export type { HttpSearchPageLoaderOptions } from './http-loader.ts'
 export type { LocalSearchProviderOptions, LocalSearchSettings, SearchPageLoader } from './provider.ts'
 export type { SearchEngineId, SearchPage, SearchPageRequest, WebSearchBrowser } from './types.ts'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** The application's search browser; optional, read with `ctx.get('webSearchBrowser')`. */
+    webSearchBrowser: WebSearchBrowser
+  }
+}
 
 /** Default `User-Agent` of HTTP page requests: an explicit product agent, never a browser disguise. */
 const DEFAULT_USER_AGENT = 'deepseek-harness/0.0.1 (+https://github.com/deepseek-ai)'
