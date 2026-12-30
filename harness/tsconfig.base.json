@@ -602,6 +602,7 @@
       "@deepseek-ai/dsh-bob-memory": ["./packages/account/bob-memory/src"],
       "@deepseek-ai/dsh-bob-notify": ["./packages/account/bob-notify/src"],
       "@deepseek-ai/dsh-bob-skills": ["./packages/account/bob-skills/src"],
+      "@deepseek-ai/dsh-bob-swarm": ["./packages/account/bob-swarm/src"],
       "@deepseek-ai/dsh-bob-usage": ["./packages/account/bob-usage/src"],
       "@deepseek-ai/dsh-brand": ["./packages/util/brand/src"],
       "@deepseek-ai/dsh-chunked-list": ["./packages/util/chunked-list/src"],

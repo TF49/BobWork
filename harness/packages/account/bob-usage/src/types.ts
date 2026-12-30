@@ -134,6 +134,8 @@ export interface BobUsageExport {
 export interface BobTaskRequest {
   /** The site's request id. */
   readonly requestId: string
+  /** Session id that issued the request (root or subagent), used for per-member cost breakdown. */
+  readonly sessionId?: string
   /** End time, Unix milliseconds. */
   readonly at: number
   readonly model: string

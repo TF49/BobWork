@@ -172,6 +172,13 @@
       config:
         root: !!js dshPath('data', 'bob-usage')
 
+    # Multi-agent group chat and swarm workspace: role templates, @mention routing, silent pass folding,
+    # and a Needs You four-state kanban board over root Sessions, agent-team, and subagents.
+    - id: bob-swarm
+      name: '@deepseek-ai/dsh-bob-swarm'
+      config:
+        root: !!js dshPath('data', 'bob-swarm')
+
     # Delivery checks: after a turn delivers files, a separate request to the Session's model checks them against the
     # user's request, recorded in the Session log and shown as a card under the turn. The request is counted in the
     # task's cost and skipped once a spending cap is reached; its `enabled` field is the general Settings switch.

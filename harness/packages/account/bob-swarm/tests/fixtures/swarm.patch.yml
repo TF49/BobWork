@@ -1,0 +1,29 @@
+- id: credentials
+  disabled: false
+- id: authorization
+  disabled: false
+- id: bob-account
+  disabled: false
+- id: bob-usage
+  disabled: false
+  config:
+    root: !!js process.cwd() + '/.usage'
+- id: bob-notify
+  disabled: false
+- id: bob-swarm
+  disabled: false
+  config:
+    root: !!js process.cwd() + '/.swarm'
+    imNotifications: false
+- id: headless-startup
+  disabled: true
+- id: headless-runner
+  disabled: true
+- id: agent-loop
+  config:
+    agents: []
+- id: sandbox-policy
+  inject: []
+  config:
+    mode: workspace-write
+    workspaceRoot: !!js process.cwd()

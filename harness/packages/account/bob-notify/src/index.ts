@@ -93,6 +93,7 @@ export default class BobNotifyService extends TypertRemoteService {
   private readonly text: NotifyText
   private readonly store: NotifySecretStore
   private readonly watcher: TurnWatcher
+  private readonly remoteHandlers = new Set<(text: string) => Promise<string | undefined>>()
   private remote: RemoteStopClient | undefined
   private remoteState: Pick<BobNotifyRemoteStop, 'state' | 'message'> = { state: 'off' }
 
@@ -194,6 +195,30 @@ export default class BobNotifyService extends TypertRemoteService {
     }))
   }
 
+  /**
+   * Push a plain-text notice to every configured WeCom, Feishu, and DingTalk group robot.
+   * Used by companion plugins such as `bob-swarm` without introducing a hard dependency.
+   * @param text - message body to broadcast.
+   */
+  async pushNotice(text: string): Promise<void> {
+    const trimmed = text.trim()
+    if (trimmed === '') return
+    await this.pushAll(trimmed)
+  }
+
+  /**
+   * Register an optional inbound handler for DingTalk Stream messages before the built-in stop commands.
+   * Returning `undefined` lets the next handler or the default stop-command handler answer.
+   * @param handler - async message handler.
+   * @returns disposer removing this handler.
+   */
+  registerRemoteHandler(handler: (text: string) => Promise<string | undefined>): () => void {
+    this.remoteHandlers.add(handler)
+    return () => {
+      this.remoteHandlers.delete(handler)
+    }
+  }
+
   // ---------------------------------------------------------------------------------------------------------------
   // Remote stop
 
@@ -237,6 +262,14 @@ export default class BobNotifyService extends TypertRemoteService {
    * @returns the reply.
    */
   async answer(message: string): Promise<string> {
+    for (const handler of [...this.remoteHandlers]) {
+      try {
+        const handled = await handler(message)
+        if (handled !== undefined) return handled
+      } catch (error: unknown) {
+        this.ctx.logger.warn('bob-notify: a remote handler failed: %s', String(error))
+      }
+    }
     const t = this.text
     const command = message.trim().toLowerCase()
     const running = this.running()

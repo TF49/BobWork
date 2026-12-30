@@ -422,7 +422,7 @@ export default class BobUsageService extends TypertRemoteService {
     const requests = records.map((record) => {
       const cost = this.costOf(record, site)
       return {
-        requestId: record.requestId, at: record.at, model: record.model,
+        requestId: record.requestId, sessionId: record.sessionId, at: record.at, model: record.model,
         inputTokens: record.input + record.cacheRead + record.cacheWrite, outputTokens: record.output,
         ...cost === undefined ? {} : { cost }, estimated: record.quota === undefined,
       }
