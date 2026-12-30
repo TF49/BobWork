@@ -7,12 +7,6 @@
  * @module @deepseek-ai/dsh-bob-memory
  */
 
-declare module '@deepseek-ai/dsh-llm/types' {
-  interface LlmRequestPurposeMap {
-    'bob-memory-review': true
-  }
-}
-
 import { createHash } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 import { Service } from '@deepseek-ai/cordis'
@@ -34,7 +28,10 @@ import { BobMemoryError, BobMemoryStore } from './store.ts'
 import { memoryTools } from './tools.ts'
 import type { BobMemoryDraft, BobMemoryEdit, BobMemoryId, BobMemoryListing, BobMemoryProject, BobMemoryRecord } from './types.ts'
 
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
+  interface LlmRequestPurposeMap {
+    'bob-memory-review': true
+  }
   interface MessageSourceMap {
     /** The project memory index added before a step. */
     'bob-memory': { kind: 'bob-memory' } & Extract<ContextFormed, { form: 'snapshot' }>

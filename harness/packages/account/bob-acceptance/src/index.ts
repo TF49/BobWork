@@ -10,9 +10,6 @@ declare module '@deepseek-ai/dsh-llm/types' {
   interface LlmRequestPurposeMap {
     'bob-acceptance': true
   }
-}
-
-declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
     /** The text of one delivery acceptance request. */
     'bob-acceptance': { kind: 'bob-acceptance' } & ContextFormed
@@ -27,7 +24,7 @@ import type {} from '@deepseek-ai/dsh-bob-usage'
 import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-tool-present/types'
 import type {} from '@deepseek-ai/dsh-working-directory'
-import type {} from '@deepseek-ai/dsh-workspace-changes/types'
+import type {} from '@deepseek-ai/dsh-workspace-changes'
 import { DeliveryChecker } from './checker.ts'
 
 export type * from './types.ts'

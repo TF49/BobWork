@@ -762,17 +762,20 @@ export class ReactLoopAgent implements Agent {
     this.requestSurfaceGeneration = surfaceGeneration
 
     const contextWindow = preparedCall?.context?.contextWindow
+    const inputLimit = this.dispatch.waterfall('agent/input-limit', { provider: config.provider, model: config.model }, () => undefined)
     const systemPromptUpdate = preparedCall?.systemPromptUpdate
     const requestContext: RequestContext = {
       provider: config.provider,
       model: config.model,
       ...contextWindow === undefined ? {} : { contextWindow },
+      ...inputLimit === undefined ? {} : { inputLimit },
       ...systemPromptUpdate === undefined ? {} : { systemPromptUpdate },
     }
     const previousContext = session.requestContext()
     if (previousContext?.provider !== requestContext.provider
       || previousContext.model !== requestContext.model
       || previousContext.contextWindow !== requestContext.contextWindow
+      || previousContext.inputLimit !== requestContext.inputLimit
       || previousContext.systemPromptUpdate !== requestContext.systemPromptUpdate) {
       session.append('request/context', requestContext)
     }

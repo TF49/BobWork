@@ -12,8 +12,8 @@
   en: 020b38db8e42a98b
   zh: dd09b040f30a7577
 /sessions/sessioneventmap-the-event-vocabulary/the-route-capacity-event-request-context:
-  en: bbeb6e38ea3bd022
-  zh: d1067de6be0904ce
+  en: e8cb76e58b822301
+  zh: 2d24cf8b676928a5
 /sessions/sessionevent-t-one-log-entry:
   en: 0d233f94371bf05b
   zh: fdc9ee663330f01e
@@ -51,8 +51,11 @@
   en: 98b8fba01728b7c6
   zh: 05fb3d024fd26dd8
 /sessions/host-fork-ctx-sessioncontroller-forksession:
-  en: 7fc1e435c7a1466f
-  zh: 875e9b2831e1e5cd
+  en: dd31a554777a0416
+  zh: ad72b170336b19ea
+/sessions/session-deletion-set:
+  en: 85f3e68b153bc775
+  zh: f2948a14e3a44da1
 /sessions/session-data:
   en: ec2f1b545e9e4013
   zh: 13c03fccedb6e424

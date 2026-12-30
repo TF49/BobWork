@@ -377,6 +377,12 @@ const modelFields = {
       unit: z.const('million-tokens').required(),
       input: z.number().min(0).required(),
       output: z.number().min(0).required(),
+      // The union, not a bare object: schemastery materializes an absent object, whose required fields then fail.
+      longInput: z.union([z.object({
+        above: z.natural().min(1).required(),
+        input: z.number().min(0).required(),
+        output: z.number().min(0).required(),
+      })]),
     }),
     z.object({
       currency: z.string().pattern(/^[A-Z]{3}$/u).required(),

@@ -207,6 +207,16 @@ registerRunningTaskReport(report: () => boolean): () => void
 @Remote getModelAccess(): BobModelAccess
 
 /**
+ * Open or close long context for a conversation. Until it is open, the conversation's requests to a model billed in
+ * tiers stay within the first tier; the choice also covers the subagents of the conversation.
+ * @param agent - the conversation's agent.
+ * @param enabled - whether its requests may be longer.
+ * @param signal - cancellation before the choice is recorded.
+ * @returns fulfillment once the choice is stored; it applies from the next request.
+ */
+@Remote async setLongContext(agent: Agent, enabled: boolean, signal?: AbortSignal): Promise<void>
+
+/**
  * List the origins model requests may go to: the site itself, then the nodes the site lists.
  * @returns the origins, with the one model requests use marked.
  */
@@ -281,6 +291,8 @@ async requestModelApi( path: string, body: unknown, options: { timeoutMs: number
  */
 @Remote({ name: 'watch', mode: 'stream' }) async *watchState(signal: AbortSignal): AsyncIterable<AccountUpdate>
 ```
+
+Types: [Agent](core.md)
 
 Source: [`packages/account/bob-account/src/index.ts`](../../packages/account/bob-account/src/index.ts)
 

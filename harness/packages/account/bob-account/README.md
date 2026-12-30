@@ -19,6 +19,7 @@ The service owns the `account` Remote namespace that the desktop welcome window 
 - [Sign-in](#sign-in)
 - [Session](#session)
 - [Model key and model routes](#model-key-and-model-routes)
+- [Long context](#long-context)
 - [Choosing another key](#choosing-another-key)
 - [Failed requests](#failed-requests)
 - [Local log](#local-log)
@@ -54,6 +55,9 @@ The base bundle mounts the service as `bob-account` and reads two environment va
 | `sessionCheckIntervalMs` | `300000` | Interval of the background session check, which renews a session that is due so an expiry is noticed while no task runs. 10 seconds to 1 hour. |
 | `failureCheckTimeoutMs` | `10000` | Longest time a failed model request waits for the check of its key and group. At most 1 minute. |
 | `failureCheckReuseMs` | `60000` | How long one such check answers further failures before the site is read again. At most 1 hour. |
+| `longMessageKeepTokens` | `12500` | Tokens kept in the conversation of a message too long for the model's first price; see [Long context](#long-context). |
+| `longInputCompactionAttempts` | `3` | Attempts of the compaction that brings a request within the first price. |
+| `longInputCompactionRetryDelayMs` | `2000` | Wait before the second of these attempts, doubled before each further one. |
 
 Clients call the service through `ctx.remote.account`. Every value that crosses the Remote namespace is declared in the `/types` entry; passwords, cookies, login tokens, and model keys never appear in them.
 
@@ -126,11 +130,24 @@ When the saved default model is not among the listed models, `preferredModel()` 
 
 `getModelAccess()` reports `signed-out`, `preparing`, `ready`, or `needs-attention` with a reason from `BobModelAccessReason`. When ready it also carries the key's ID and the model IDs of each route (`catalog`). `retryModelAccess()` runs the preparation again: it reads the key and its group from the site, lists the group's models again, and reads the prices again instead of using the cached ones. When the site refuses the key and no longer lists its group, the reason is `group-unavailable` and the stored key and the routes stay; with `key-unusable` they are removed. A network failure is retried after 30 seconds, doubling to 10 minutes. The last model list is cached in the `bob-account/keys` record so the routes exist immediately on the next start.
 
-Each listed model carries the site's price for the key's group, read with the session and kept for 10 minutes. The account model listing (`GET /api/user/self/models`) states each model's US dollar price in every group that serves it; a key in the `auto` group is priced at the model's `auto_group`, a key without a group at the listing's `user_group`, and any other key at its own group. A site that does not answer that listing is read from `GET /api/pricing` instead. There the group is the key's own; a key in the `auto` group is priced at the first group of the site's `auto_groups` that may call the model, and a key without a group at the user's group. Per million tokens, input costs `model_ratio × 2 × group_ratio` US dollars and output the input price times `completion_ratio` (a ratio of 0 counts as 1); a model priced per request costs `model_price × group_ratio`. A site that shows amounts in yuan converts them at its own rate, as for the balance. A model priced by an expression (`billing_mode: 'tiered_expr'`) carries no price. A failed pricing read leaves the prices out and changes nothing else.
+Each listed model carries the site's price for the key's group, read with the session and kept for 10 minutes. The account model listing (`GET /api/user/self/models`) states each model's US dollar price in every group that serves it; a key in the `auto` group is priced at the model's `auto_group`, a key without a group at the listing's `user_group`, and any other key at its own group. A site that does not answer that listing is read from `GET /api/pricing` instead. There the group is the key's own; a key in the `auto` group is priced at the first group of the site's `auto_groups` that may call the model, and a key without a group at the user's group. Per million tokens, input costs `model_ratio × 2 × group_ratio` US dollars and output the input price times `completion_ratio` (a ratio of 0 counts as 1); a model priced per request costs `model_price × group_ratio`. A site that shows amounts in yuan converts them at its own rate, as for the balance. For a model billed by an expression (`billing_mode: 'tiered_expr'`), the listing gives no price, so the service also reads `GET /api/pricing`; an expression with one tier, or with two tiers of the input length `len`, gives the price and, in `longInput`, the second tier's. A model whose expression prices by anything else carries no price. A failed pricing read leaves the prices out and changes nothing else.
 
 The site may list other origins of its model API in `GET /api/status` as `bob_work_api_nodes: [{ id, name, url }]`. `parseSiteNodes()` in `src/nodes.ts` keeps at most 16 nodes whose URL is an HTTPS origin without path, query, fragment, or user info, and leaves out a repeated id and the site's own origin. `listApiNodes()` returns the site itself (id `''`) and these nodes, marking the one in use. `selectApiNode(id)` saves the choice in the `bob-account/api-node` record and registers the routes again with that origin; it refuses an id the site does not list. Model requests, and with them the key, go only to the chosen origin, while sign-in and account requests always go to the site's origin. When the site stops listing the chosen node, model requests return to the site.
 
 A Bob route request that fails with `TRANSPORT`, `TIMEOUT`, or `STREAM_CLOSED` counts as a connection failure. While the site lists other nodes, three failures within 10 minutes set `connectionTrouble` in `getModelAccess()`; choosing a node clears the count. `getModelAccess()` also reports each route's provider id in `providers`.
+
+<a id="long-context"></a>
+## Long context
+
+A model billed in tiers charges a whole request at its second price once the input, cached tokens included, passes the first tier. The service keeps each conversation within the first tier until the person opens long context for it. The limit of a Claude or GPT model comes from its expression in `GET /api/pricing` and is kept in the `bob-account/keys` record; until the site gave one, `knownInputLimit()` in `src/tiers.ts` supplies 272,000 tokens for GPT-5.4 and later and 100,000 for Claude Haiku 5.5. A Claude or GPT model with one price, and every other vendor's model, has no limit.
+
+`LongContext` in `src/long-context.ts` applies the limit in two places. It answers `agent/input-limit`, so automatic compaction starts at 90% of the limit and the context meter measures against it. Before each step it also estimates the request; `src/input-estimate.ts` counts one token for each Chinese, Japanese, Korean, or Thai character, where the token meter assumes a quarter. A request over the limit is brought within it without asking:
+
+1. The conversation is compacted, up to `longInputCompactionAttempts` times when attempts fail.
+2. The text of a new message that is still too long is saved through `ctx.spillStore`. The message keeps the first and last halves of `longMessageKeepTokens`, and says where the full text is, so the agent reads it in parts. This comes first when the new messages alone pass the limit.
+3. When neither helps, the step records its messages and ends without a request: with the model failure of the last compaction attempt, or with `LONG_CONTEXT_REQUIRED`.
+
+`setLongContext(agent, enabled)` opens or closes long context for a conversation and its subagents. It appends `bob-account/long-context` to the conversation's log, so the choice survives a restart; the next request applies it. Closing it over the limit compacts the conversation once, and that request still reads the long conversation at the second price. The `longContext` projection carries the choice and, for the latest 20 turns, the longest request that passed the limit while long context was closed. `getModelAccess()` reports the limit and the prices of each limited model in `tiers`.
 
 <a id="choosing-another-key"></a>
 ## Choosing another key
@@ -210,6 +227,7 @@ Its test accounts and their password are constants at the top of the file. Use a
 | `MOCK_NO_EXPORT=1` | `GET /api/log/self/export` answers 403, as on a site where the administrator turned export off. |
 | `MOCK_NO_DAILY=1` | `GET /api/data/self/daily` answers 404, as on a site without that endpoint. |
 | `MOCK_NO_SELF_MODELS=1` | `GET /api/user/self/models` answers 404, as on a site without the account model listing, so prices come from `GET /api/pricing`. |
+| `MOCK_TIER_LIMIT=<tokens>` | Longest input of `gpt-6-sol` billed at its first tier, 272000 by default. Its answers report an input length of a quarter of the request's characters, so a small value is passed by a short conversation. |
 | `MOCK_SKILLS=off` | `GET /api/skills/catalog` answers 404, as on a site without the skill catalog. |
 
 `PUT /mock/groups` changes how the groups answer while the site runs. `gone` groups refuse their keys with HTTP 403, `without` leaves models out of a group, and `failing` answers the group's model requests with an HTTP status; a field left out is cleared.
@@ -221,11 +239,19 @@ curl -X PUT http://127.0.0.1:8799/mock/groups -d '{"gone":["claude"],"without":{
 <a id="model-experience"></a>
 ## Model Experience
 
-None, as the account session and the key affect HTTP authentication and never enter model prompts, Session logs, or tool results; the package only decides which models are offered and which protocol each request uses.
+### Messages too long for the first price
+
+#### What the model sees
+
+A new user message that would take the request over the model's input limit keeps its start and its end. A Chinese notice in place of the middle gives the number of omitted characters, the locator of the full text, and the storage backend's retrieval guidance. The Session log records the message as the model received it. The account session and the key never enter model prompts, Session logs, or tool results.
+
+#### Token effect
+
+Each shortened text keeps about `longMessageKeepTokens` by this package's estimate, plus the notice.
 
 #### KV Cache effect
 
-No model request prefix changes.
+Shortening changes only messages that no request has carried yet. A compaction before a request over the limit replaces the conversation's prefix, as every compaction does.
 
 ## Known Limitations and Deferred Work
 
@@ -239,8 +265,12 @@ No model request prefix changes.
 - When the site cannot be read after an HTTP 403, or refuses the whole account, the turn keeps the `AUTH` failure, which the conversation shows as an invalid key.
 - Messages that wait in the queue while a turn runs, or that return to it, are cancelled when the application closes.
 - A failure the site reports inside an answer that began with HTTP 200 carries no status and starts no check.
-- Of the service itself, session refresh, the kept account name, and the check after a failed request have unit tests: `tests/session-renewal.spec.ts` runs it against a loopback site with the site's cookie rotation, replay window, and revocation, and `tests/failure-check.spec.ts` runs turns of the real agent loop against a loopback site whose key, groups, and models change. `tests/groups.spec.ts` covers the judgement itself. `tests/remembered-login.spec.ts` covers the kept account name and the password encryption key, `tests/models.spec.ts` covers route selection, `tests/pow.spec.ts` the proof of work, and `tests/expiry-hold.spec.ts` the steps held while the session is expired, `tests/pricing.spec.ts` the price of each model, `tests/nodes.spec.ts` the nodes the site lists, and `tests/http.spec.ts` how site answers, NDJSON lines, `Retry-After`, and bodies capped at a byte limit are read; `tests/bob-skills.e2e.ts` of `bob-skills` exercises the skill requests against the mock site. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site, and the prices through the desktop app against the production site.
+- Of the service itself, session refresh, the kept account name, and the check after a failed request have unit tests: `tests/session-renewal.spec.ts` runs it against a loopback site with the site's cookie rotation, replay window, and revocation, and `tests/failure-check.spec.ts` runs turns of the real agent loop against a loopback site whose key, groups, and models change. `tests/groups.spec.ts` covers the judgement itself. `tests/remembered-login.spec.ts` covers the kept account name and the password encryption key, `tests/models.spec.ts` covers route selection, `tests/pow.spec.ts` the proof of work, and `tests/expiry-hold.spec.ts` the steps held while the session is expired, `tests/pricing.spec.ts` and `tests/tiers.spec.ts` the price of each model, `tests/long-context.spec.ts` the limit with the real agent loop and compaction, `tests/nodes.spec.ts` the nodes the site lists, and `tests/http.spec.ts` how site answers, NDJSON lines, `Retry-After`, and bodies capped at a byte limit are read; `tests/bob-skills.e2e.ts` of `bob-skills` exercises the skill requests against the mock site. The sign-in, refresh, key, and key-choice flows were exercised through the desktop app against the mock site, and the prices through the desktop app against the production site.
 - `listKeys()` stops after 1000 keys and reports `truncated`.
+- The length of a request is an estimate until the provider reports it. A request the estimate puts just under the limit may still pass it and is billed at the second price; the conversation notes this under the turn.
+- The conversation shows a shortened message as shortened. Its full text is a file of the spill storage, which [`spill-local`](../../spill/spill-local/README.md) keeps for 30 days in the system's temporary directory by default.
+- A long message that an earlier failed step already recorded, for example one sent to a model without a limit before the person switched models, is not shortened; compaction cannot remove it before a model answered it, so the step ends with `LONG_CONTEXT_REQUIRED`.
+- Text and images of tool results are bounded by [`spill-policy`](../../spill/spill-policy/README.md), not here.
 
 <a id="dev-note"></a>
 ### Dev Note

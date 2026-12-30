@@ -40,6 +40,7 @@ import {
 } from './http.ts'
 import type { BobResponse } from './http.ts'
 import { ExpiryHold } from './expiry-hold.ts'
+import { LongContext } from './long-context.ts'
 import { groupMayExplain, judgeFailure, judgeKey, parseGroupNames } from './groups.ts'
 import type { KeyEvidence } from './groups.ts'
 import { defaultKey, keyUsable } from './keys.ts'
@@ -52,11 +53,14 @@ import type { BobCatalog, BobListedModel, BobRouteKind } from './models.ts'
 import { proofOfWork } from './pow.ts'
 import { parseSiteNodes } from './nodes.ts'
 import type { BobSiteNode } from './nodes.ts'
-import { listedGroupOf, listedPriceOf, parseModelListing, parsePricing, pricedGroupOf, priceOf } from './pricing.ts'
-import type { BobModelPrice, BobPriceDisplay } from './pricing.ts'
+import {
+  listedGroupOf, listedInputLimit, listedPriceOf, needsPricing, parseModelListing, parsePricing, pricedGroupOf, pricedInputLimit, priceOf,
+} from './pricing.ts'
+import type { BobModelPrice, BobPriceDisplay, BobPricing } from './pricing.ts'
+import { knownInputLimit } from './tiers.ts'
 import type {
   BobCaptchaAnswer, BobCaptchaChallenge, BobCaptchaVerification, BobErrorCode, BobFailure, BobKeyList, BobKeySummary,
-  BobApiNodeList, BobDefaultModel, BobLoginOptions, BobModelAccess, BobModelAccessReason, BobModelChoice, BobSignInResult,
+  BobApiNodeList, BobDefaultModel, BobLoginOptions, BobModelAccess, BobModelAccessReason, BobModelChoice, BobModelTiers, BobSignInResult,
   BobRememberedLogin, BobUsageContext, BobUsagePath, BobUsageRead, BobSkillRead, BobSkillRequest,
 } from './types.ts'
 
@@ -78,6 +82,8 @@ const LOGIN_NAME = credentialKey('bob-account', 'login-name')
 const ACCESS_MARGIN_MS = 60_000
 /** Providers of the account's model routes. */
 const BOB_PROVIDERS: ReadonlySet<string> = new Set(BOB_ROUTE_KINDS.map(kind => BOB_ROUTES[kind].provider))
+/** Models that stay within their first price tier until a conversation opens long context. */
+const LIMITED_MODELS = /^(?:claude|gpt)-/iu
 /** Failure codes of a model request whose connection to the model API broke. */
 const CONNECTION_FAILURE_CODES: ReadonlySet<string> = new Set(['TRANSPORT', 'TIMEOUT', 'STREAM_CLOSED'])
 /** Connection failures within {@link CONNECTION_TROUBLE_WINDOW_MS} after which another node is suggested. */
@@ -147,6 +153,8 @@ const keyBinding = z.object({
   created: z.boolean().optional(),
   /** The models the key listed last time, shown until the next listing arrives. */
   models: z.array(listedModel).optional(),
+  /** Longest input of each model's first price tier as the site gave it last time; null for a model without tiers. */
+  inputLimits: z.record(z.string(), z.number().int().positive().nullable()).optional(),
 })
 type KeyBinding = z.infer<typeof keyBinding>
 const storedKeys = z.object({ version: z.literal(1), keys: z.record(z.string(), keyBinding) })
@@ -190,6 +198,12 @@ export interface Config {
   failureCheckTimeoutMs?: number
   /** How long in milliseconds one check of the key and its group answers further failures before the site is read again. */
   failureCheckReuseMs?: number
+  /** Tokens kept in the conversation of a message too long for the model's first price; its full text goes to a file. */
+  longMessageKeepTokens?: number
+  /** Attempts of the compaction that brings a request within the model's first price. */
+  longInputCompactionAttempts?: number
+  /** Milliseconds before the second of these attempts, doubled before each further one. */
+  longInputCompactionRetryDelayMs?: number
 }
 
 const Config = Schema.object({
@@ -206,6 +220,9 @@ const Config = Schema.object({
   captchaProofMaxBits: Schema.number().min(0).max(32).default(26),
   failureCheckTimeoutMs: Schema.number().min(1).max(60_000).default(10_000),
   failureCheckReuseMs: Schema.number().min(0).max(3_600_000).default(60_000),
+  longMessageKeepTokens: Schema.number().step(1).min(1_000).max(50_000).default(12_500),
+  longInputCompactionAttempts: Schema.number().step(1).min(1).max(10).default(3),
+  longInputCompactionRetryDelayMs: Schema.number().min(0).max(60_000).default(2_000),
 })
 
 /** The login token of the current session; memory only. */
@@ -236,6 +253,8 @@ interface SitePrices {
   readonly price: (model: string, keyGroup: string, display: BobPriceDisplay) => BobModelPrice | undefined
   /** The group that serves the key's requests; undefined when the listing names none. */
   readonly groupOf: (model: string, keyGroup: string) => string | undefined
+  /** Longest input at the model's first price; null for one price at any length, undefined when the site does not tell. */
+  readonly inputLimit: (model: string) => number | null | undefined
 }
 
 /** One reading of the key, its group and its models after a request failed. */
@@ -438,6 +457,9 @@ export class BobAccount extends TypertRemoteService {
   private pricing: SitePrices & { readonly at: number } | undefined
   /** Price of each listed model for the current key. */
   private prices: ReadonlyMap<string, BobModelPrice> = new Map()
+  /** Longest input at each model's first price, as the site gave it last; null for a model without tiers. */
+  private inputLimits: ReadonlyMap<string, number | null> = new Map()
+  private readonly longContext: LongContext
   /** Provider ids of the Bob API model routes, registered or not. */
   readonly routeProviders: ReadonlySet<string> = BOB_PROVIDERS
   private retry: { timer: ReturnType<typeof setTimeout>; delay: number } | undefined
@@ -522,6 +544,12 @@ export class BobAccount extends TypertRemoteService {
       // The step ends with the failure in place of its request, so its messages stay in the conversation.
       return decision.kind === 'reject' ? decision : { ...decision, failure }
     })
+    this.longContext = new LongContext(ctx, {
+      inputLimitOf: (provider, model) => BOB_PROVIDERS.has(provider) ? this.inputLimitOf(model) : undefined,
+      longMessageKeepTokens: resolved.longMessageKeepTokens,
+      compactionAttempts: resolved.longInputCompactionAttempts,
+      compactionRetryDelayMs: resolved.longInputCompactionRetryDelayMs,
+    }, this.log)
     ctx.effect(() => {
       // Renews the session while idle, so an expiry shows, and holds steps, before the next task needs the account.
       const timer = setInterval(() => { void this.checkSession() }, resolved.sessionCheckIntervalMs)
@@ -561,6 +589,7 @@ export class BobAccount extends TypertRemoteService {
       this.listed = binding.models
       this.catalog = catalogOf(binding.models)
     }
+    if (binding?.inputLimits !== undefined) this.inputLimits = new Map(Object.entries(binding.inputLimits))
     this.modelAccess = { status: 'preparing' }
     this.applyRoutes()
     void this.prepareModelAccess(false)
@@ -1040,12 +1069,26 @@ export class BobAccount extends TypertRemoteService {
           models,
           catalog: { claude: [...this.catalog.claude], gpt: [...this.catalog.gpt], chat: [...this.catalog.chat] },
           providers: { claude: BOB_ROUTES.claude.provider, gpt: BOB_ROUTES.gpt.provider, chat: BOB_ROUTES.chat.provider },
+          tiers: this.modelTiers(),
           ...this.defaultModel(),
         }
         : {},
       ...this.connectionTrouble() ? { connectionTrouble: true as const } : {},
       keysUrl: new URL('/keys', this.origin).href,
     }
+  }
+
+  /**
+   * Open or close long context for a conversation. Until it is open, the conversation's requests to a model billed in
+   * tiers stay within the first tier; the choice also covers the subagents of the conversation.
+   * @param agent - the conversation's agent.
+   * @param enabled - whether its requests may be longer.
+   * @param signal - cancellation before the choice is recorded.
+   * @returns fulfillment once the choice is stored; it applies from the next request.
+   */
+  @Remote
+  async setLongContext(agent: Agent, enabled: boolean, signal?: AbortSignal): Promise<void> {
+    await this.longContext.set(agent, enabled, signal)
   }
 
   /**
@@ -2353,6 +2396,7 @@ export class BobAccount extends TypertRemoteService {
       pricing = { at: Date.now(), ...read }
       if (current()) this.pricing = pricing
     }
+    await this.keepInputLimits(pricing, current)
     const display = await this.displaySettings()
     if (display === undefined || !current()) return
     const prices = new Map<string, BobModelPrice>()
@@ -2366,8 +2410,42 @@ export class BobAccount extends TypertRemoteService {
     this.log.info('model access: priced %d of %d listed models in %s', prices.size, this.listed.length, display.currency)
   }
 
+  /** Serve the first-tier limits of the listed models and keep them for the next start. */
+  private async keepInputLimits(pricing: SitePrices, current: () => boolean): Promise<void> {
+    const limits = new Map<string, number | null>()
+    for (const model of this.listed) {
+      const read = pricing.inputLimit(model.id)
+      // A model the site did not tell about this time keeps what it told before.
+      const limit = read === undefined ? this.inputLimits.get(model.id) : read
+      if (limit !== undefined) limits.set(model.id, limit)
+    }
+    const stored = await this.readSession()
+    if (stored === undefined || !current() || JSON.stringify([...limits]) === JSON.stringify([...this.inputLimits])) return
+    this.inputLimits = limits
+    const { keyName: name = '' } = this.modelAccess
+    await this.writeBinding(stored.userId, (existing = { name }) => ({ ...existing, inputLimits: Object.fromEntries(limits) }))
+  }
+
+  /** Longest input a conversation without long context may send to a model; undefined when no limit applies. */
+  private inputLimitOf(model: string): number | undefined {
+    if (!LIMITED_MODELS.test(model)) return undefined
+    const read = this.inputLimits.get(model)
+    return read === undefined ? knownInputLimit(model) : read ?? undefined
+  }
+
+  /** The offered models with an input limit, and their prices. */
+  private modelTiers(): Record<string, BobModelTiers> {
+    return Object.fromEntries(BOB_ROUTE_KINDS.flatMap(kind => this.catalog[kind]).flatMap((model): [string, BobModelTiers][] => {
+      const inputLimit = this.inputLimitOf(model)
+      if (inputLimit === undefined) return []
+      const price = this.prices.get(model)
+      return [[model, price === undefined ? { inputLimit } : { inputLimit, price }]]
+    }))
+  }
+
   /**
    * Read the site's prices: the account's model listing, or the model-square listing on a site that does not answer it.
+   * The first leaves out how a model is billed in tiers, so the second is read beside it when any model is.
    * @param signal - cancellation of the reads.
    * @returns the prices and serving groups, or undefined when the site gave neither listing.
    */
@@ -2376,24 +2454,33 @@ export class BobAccount extends TypertRemoteService {
     const listed = await this.authed('GET', '/api/user/self/models', options)
     const listing = typeof listed === 'string' || !succeeded(listed) ? undefined : parseModelListing(listed.body)
     if (listing !== undefined) {
+      const tiered = needsPricing(listing) ? await this.readPricing(options) : undefined
       return {
-        price: (model, keyGroup, display) => listedPriceOf(listing, model, keyGroup, display),
+        price: (model, keyGroup, display) => listedPriceOf(listing, model, keyGroup, display, tiered),
         groupOf: (model, keyGroup) => listedGroupOf(listing, model, keyGroup),
+        inputLimit: model => listedInputLimit(listing, tiered, model),
       }
     }
-    const response = await this.authed('GET', '/api/pricing', options)
-    const value = typeof response === 'string' || !succeeded(response) ? undefined : parsePricing(response.body)
-    if (value === undefined) {
-      this.log.warn('model access: the site gave no pricing listing%s', typeof response === 'string' ? '' : ` (HTTP ${String(response.status)})`)
-      return undefined
-    }
+    const value = await this.readPricing(options)
+    if (value === undefined) return undefined
     // A key without a group is served in the account's own group.
     const self = this.servingKeyGroup === '' ? await this.self() : undefined
     const userGroup = isRecord(self) && typeof self.group === 'string' ? self.group : ''
     return {
       price: (model, keyGroup, display) => priceOf(value, model, keyGroup, userGroup, display),
       groupOf: (model, keyGroup) => pricedGroupOf(value, model, keyGroup, userGroup),
+      inputLimit: model => pricedInputLimit(value, model),
     }
+  }
+
+  /** Read the model-square listing; undefined when the site did not give one. */
+  private async readPricing(options: { readonly repeatable: boolean; readonly signal?: AbortSignal }): Promise<BobPricing | undefined> {
+    const response = await this.authed('GET', '/api/pricing', options)
+    const value = typeof response === 'string' || !succeeded(response) ? undefined : parsePricing(response.body)
+    if (value === undefined) {
+      this.log.warn('model access: the site gave no pricing listing%s', typeof response === 'string' ? '' : ` (HTTP ${String(response.status)})`)
+    }
+    return value
   }
 
   // ---------------------------------------------------------------------------------------------------------------

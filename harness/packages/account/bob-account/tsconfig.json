@@ -43,6 +43,27 @@
     },
     {
       "path": "../../core/agent"
+    },
+    {
+      "path": "../../compaction/compaction/tsconfig.host.json"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../session/session-projection"
+    },
+    {
+      "path": "../../core/session-store"
+    },
+    {
+      "path": "../../subagent/subagent"
+    },
+    {
+      "path": "../../llm/token-meter"
+    },
+    {
+      "path": "../../spill/spill"
     }
   ]
 }

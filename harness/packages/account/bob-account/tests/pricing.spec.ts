@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { listedGroupOf, listedPriceOf, parseModelListing, parsePricing, pricedGroupOf, priceOf } from '../src/pricing.ts'
+import {
+  listedGroupOf, listedInputLimit, listedPriceOf, needsPricing, parseModelListing, parsePricing, pricedGroupOf, pricedInputLimit, priceOf,
+} from '../src/pricing.ts'
 import type { BobModelListing, BobPricing } from '../src/pricing.ts'
 
 const USD = { currency: 'USD', rate: 1 } as const
@@ -11,7 +13,12 @@ function listing(overrides: Record<string, unknown> = {}): BobPricing {
       { model_name: 'claude-sonnet-4-5', quota_type: 0, model_ratio: 1.5, completion_ratio: 5, enable_groups: ['default', 'vip'] },
       { model_name: 'gpt-image-1', quota_type: 1, model_price: 0.04, enable_groups: ['all'] },
       { model_name: 'deepseek-chat', quota_type: 0, model_ratio: 0.135, completion_ratio: 0, enable_groups: ['cheap'] },
-      { model_name: 'tiered-model', quota_type: 0, model_ratio: 1, billing_mode: 'tiered_expr', enable_groups: ['default'] },
+      {
+        model_name: 'tiered-model', quota_type: 0, model_ratio: 1, billing_mode: 'tiered_expr', enable_groups: ['default', 'vip'],
+        billing_expr: 'len <= 272000 ? tier("standard", p * 2 + c * 10) : tier("long_context", p * 4 + c * 15)',
+      },
+      { model_name: 'flat-model', quota_type: 0, billing_mode: 'tiered_expr', billing_expr: 'tier("base", p * 4 + c * 20)', enable_groups: ['default'] },
+      { model_name: 'image-model', quota_type: 0, billing_mode: 'tiered_expr', billing_expr: 'tier("base", fixed(0.075))', enable_groups: ['default'] },
     ],
     group_ratio: { default: 1, vip: 0.8, cheap: 0.5 },
     auto_groups: ['vip', 'default'],
@@ -74,9 +81,35 @@ describe('priceOf', () => {
       .toEqual({ currency: 'CNY', unit: 'million-tokens', input: 21.9, output: 109.5 })
   })
 
-  it('leaves unlisted and tiered models unpriced', () => {
-    expect(priceOf(listing(), 'tiered-model', 'default', '', USD)).toBeUndefined()
+  it('prices a tiered model at its first tier and names the tier of a longer input', () => {
+    expect(priceOf(listing(), 'tiered-model', 'default', '', USD)).toEqual({
+      currency: 'USD', unit: 'million-tokens', input: 2, output: 10, longInput: { above: 272_000, input: 4, output: 15 },
+    })
+    expect(priceOf(listing(), 'tiered-model', 'vip', '', { currency: 'CNY', rate: 7 })).toEqual({
+      currency: 'CNY', unit: 'million-tokens', input: 11.2, output: 56, longInput: { above: 272_000, input: 22.4, output: 84 },
+    })
+    expect(priceOf(listing(), 'flat-model', 'default', '', USD)).toEqual({ currency: 'USD', unit: 'million-tokens', input: 4, output: 20 })
+  })
+
+  it('leaves unlisted models and expressions it cannot read unpriced', () => {
+    expect(priceOf(listing(), 'image-model', 'default', '', USD)).toBeUndefined()
     expect(priceOf(listing(), 'unknown', 'default', '', USD)).toBeUndefined()
+  })
+})
+
+describe('the input limit of the first price', () => {
+  it('is the tier\'s length, null at one price, and unknown for a model or an expression the site does not explain', () => {
+    expect(['tiered-model', 'flat-model', 'claude-sonnet-4-5', 'image-model', 'unknown'].map(model => pricedInputLimit(listing(), model)))
+      .toEqual([272_000, null, null, undefined, undefined])
+  })
+
+  it('comes from the pricing listing for the models the account listing marks', () => {
+    const account = accountListing()
+    expect(needsPricing(account)).toBe(true)
+    expect(listedInputLimit(account, listing(), 'tiered-model')).toBe(272_000)
+    expect(listedInputLimit(account, undefined, 'tiered-model')).toBeUndefined()
+    expect(listedInputLimit(account, undefined, 'claude-sonnet-4-5')).toBeNull()
+    expect(listedInputLimit(account, listing(), 'unknown')).toBeUndefined()
   })
 })
 
@@ -130,7 +163,7 @@ describe('parseModelListing', () => {
     })
     expect(parsed?.userGroup).toBe('')
     expect([...parsed?.models.keys() ?? []]).toEqual(['odd', 'bare'])
-    expect(parsed?.models.get('odd')).toEqual({ autoGroup: undefined, groupPrices: new Map() })
+    expect(parsed?.models.get('odd')).toEqual({ autoGroup: undefined, groupPrices: new Map(), tiered: false })
   })
 })
 

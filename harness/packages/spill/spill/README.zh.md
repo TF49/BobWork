@@ -92,7 +92,7 @@ const ref = await ctx.spillStore.saveText({
 
 ### 数据模型
 
-`SaveTextSpill` 将存储归属与描述性来源信息分开。`SpillSource` 接受工具来源 `{ kind: "tool", toolName, callId, label }` 或 `{ kind: "session-reference", sessionId, label }`，后者的 id 标识被捕获的源会话。会话引用绝不伪造工具调用 id。来源信息与归属命名空间都不授予读取权限。消费方把返回的定位信息视为不透明值，并与取回指引一同展示。
+`SaveTextSpill` 将存储归属与描述性来源信息分开。`SpillSource` 接受工具来源 `{ kind: "tool", toolName, callId, label }`、`{ kind: "session-reference", sessionId, label }`（其 id 标识被捕获的源会话），或 `{ kind: "message", messageId, label }`（文本对模型请求来说过长的消息）。会话引用绝不伪造工具调用 id。来源信息与归属命名空间都不授予读取权限。消费方把返回的定位信息视为不透明值，并与取回指引一同展示。
 
 ### 生命周期
 

@@ -523,7 +523,7 @@ type ThingKind = keyof ThingMap          // 'a' | 'b'
 type Thing = ThingMap[keyof ThingMap]    // the discriminated union
 
 // A plugin extends it without touching the source package:
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface ThingMap {
     'c': { kind: 'c'; /* … */ }
   }
@@ -624,22 +624,6 @@ Source: [`packages/core/agent-default-model/src/index.ts`](../../packages/core/a
 ### `ctx.agentLoop` — `AgentLoop`
 
 Concrete agent driver service that registers its creation factory on `ctx.agents`.
-
-```ts cordis-catalog
-/**
- * Create an agent and session under one caller-supplied identity, owned by
- * the accessing fiber. Delegates to `ctx.agents.create()`. When a persistence
- * backend is mounted, the session's durable identity is stored
- * before publication.
- * @param id - shared agent/session identity.
- * @param options - concrete loop options.
- * @param meta - optional fresh-session workspace metadata.
- * @returns the published running agent.
- */
-async create(id: SessionId, options: AgentOptions = {}, meta: Pick<SessionHeader, 'cwd'> = {}): Promise<Agent>
-```
-
-Types: [SessionHeader](persistence.md)
 
 Source: [`packages/core/agent-loop/src/index.ts`](../../packages/core/agent-loop/src/index.ts)
 
@@ -1079,6 +1063,34 @@ One message entered the live inbox.
 ```
 
 Types: [Scoped](scope.md) · [UserMessage](session.md)
+
+Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/src/runtime-types.ts)
+
+<a id="agentinput-limit--waterfall"></a>
+
+#### `agent/input-limit` — waterfall
+
+Hold this agent's requests to one model below the model's context window. Automatic compaction starts before a request reaches the limit, and the request context records it for occupancy displays. The limit itself refuses nothing: a listener of `agent/pre-step` that must not exceed it checks the step. Listeners answer synchronously and combine their own limit with the one `next()` yields.
+
+```ts cordis-catalog
+/**
+ * Hold this agent's requests to one model below the model's context
+ * window. Automatic compaction starts before a request reaches the limit,
+ * and the request context records it for occupancy displays. The limit
+ * itself refuses nothing: a listener of `agent/pre-step` that must not
+ * exceed it checks the step. Listeners answer synchronously and combine
+ * their own limit with the one `next()` yields.
+ * @param payload.agent - the agent whose requests are limited.
+ * @param payload.provider - provider route of the requests.
+ * @param payload.model - provider-owned model id of the requests.
+ * @param next - the limit of the remaining listeners; undefined leaves the context window as the only limit.
+ * Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.
+ * @mode waterfall
+ */
+'agent/input-limit'(this: Scoped<Agent>, payload: { agent: Agent; provider: string; model: string }, next: () => number | undefined): number | undefined
+```
+
+Types: [Scoped](scope.md)
 
 Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/src/runtime-types.ts)
 

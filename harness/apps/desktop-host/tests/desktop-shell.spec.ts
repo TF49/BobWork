@@ -4,7 +4,7 @@
  */
 import { EventEmitter } from 'node:events'
 import { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-bob-notify/types'
+import type {} from '@deepseek-ai/dsh-bob-notify'
 import type {} from '@deepseek-ai/dsh-fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DesktopShellHostMessage } from '../src/types.ts'

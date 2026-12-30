@@ -4,6 +4,7 @@
  *
  * @module @deepseek-ai/dsh-bob-account/types
  */
+import type { SessionProjectionSummaryExcluded } from '@deepseek-ai/dsh-session-projection/types'
 
 /** Safe classification of a failed account operation; the message beside it is the site's own text or a fixed one. */
 export type BobErrorCode =
@@ -164,6 +165,47 @@ export interface BobKeyList {
   readonly truncated: boolean
 }
 
+/** The input tiers of one model the account offers. */
+export interface BobModelTiers {
+  /** Longest input in tokens the first tier bills; a longer one needs the conversation's long context. */
+  readonly inputLimit: number
+  /** The model's price, once the site gave it. */
+  readonly price?: BobUsagePrice
+}
+
+/** A turn with a request whose input passed the first tier although long context was closed. */
+export interface BobInputOverrun {
+  readonly turn: number
+  /** Input of the turn's longest such request, cached tokens included. */
+  readonly tokens: number
+  readonly limit: number
+}
+
+/** Long context of one conversation. */
+export interface BobLongContextProjection {
+  /** Whether the person opened long context for the conversation. */
+  readonly enabled: boolean
+  /** The latest turns whose requests passed the limit, oldest first. */
+  readonly overruns: readonly BobInputOverrun[]
+}
+
+declare module '@deepseek-ai/dsh-session/types' {
+  interface SessionEventMap {
+    /**
+     * Log-only choice of the person: whether the conversation's requests, its subagents' included, may be longer
+     * than their model's first price covers. The latest record counts; a conversation without one stays below it.
+     */
+    'bob-account/long-context': { enabled: boolean }
+  }
+}
+
+declare module '@deepseek-ai/dsh-session-projection/types' {
+  interface SessionProjectionMap {
+    /** Long context of the conversation, and the turns that passed the limit without it. */
+    longContext: SessionProjectionSummaryExcluded<BobLongContextProjection>
+  }
+}
+
 /** Whether the signed-in account's models are ready to use. */
 export interface BobModelAccess {
   readonly status: 'signed-out' | 'preparing' | 'ready' | 'needs-attention'
@@ -180,6 +222,8 @@ export interface BobModelAccess {
   readonly catalog?: BobModelCatalog
   /** The provider id model selections name for each route; present with {@link catalog}. */
   readonly providers?: Readonly<Record<keyof BobModelCatalog, string>>
+  /** The models billed at a higher price past an input length, by model id; present with {@link catalog}. */
+  readonly tiers?: Readonly<Record<string, BobModelTiers>>
   /** Several model requests failed to connect lately and the site lists other nodes; another node may connect. */
   readonly connectionTrouble?: true
   /** The model new conversations start with; present with {@link catalog} when the Host serves a default model. */
@@ -264,7 +308,14 @@ export type BobUsageRead =
 
 /** A model's price: per million input and output tokens, or per request. */
 export type BobUsagePrice =
-  | { readonly currency: string; readonly unit: 'million-tokens'; readonly input: number; readonly output: number }
+  | {
+    readonly currency: string
+    readonly unit: 'million-tokens'
+    readonly input: number
+    readonly output: number
+    /** Prices of a whole request whose input, cached tokens included, is longer than `above` tokens. */
+    readonly longInput?: { readonly above: number; readonly input: number; readonly output: number }
+  }
   | { readonly currency: string; readonly unit: 'request'; readonly request: number }
 
 /** What the usage plugin needs to read and price the account's usage; never a credential. */

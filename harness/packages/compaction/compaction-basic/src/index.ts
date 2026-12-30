@@ -13,6 +13,7 @@ import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, errorChain } from '@deepseek-ai/dsh-llm'
 import type { LlmCallConfig } from '@deepseek-ai/dsh-llm'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
+import { agentEvents } from '@deepseek-ai/dsh-agent'
 import type { Agent, ModelSelection, PreStepDecision } from '@deepseek-ai/dsh-agent'
 import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 // Type-only: makes the optional sibling service available to `ctx.get()`.
@@ -378,9 +379,9 @@ export class BasicCompactionEngine extends CompactionEngine {
   /**
    * Step-boundary pressure on the routed model. After `maxPressureFailures`
    * consecutive failures, or one failure because the summary request does not
-   * fit the context window, only the model-free pass runs, until a compaction
-   * commits or the route changes. A failed attempt counts even when its own
-   * compaction committed.
+   * fit the context window, the check is skipped until a compaction commits
+   * or the route changes. A failed attempt counts even when its own compaction
+   * committed.
    */
   private async compactStepPressure(
     agent: Agent,
@@ -391,8 +392,9 @@ export class BasicCompactionEngine extends CompactionEngine {
     const recorded = this.pressureFailures.get(agent)
     const failures = recorded?.target === target ? recorded.count : 0
     const maxFailures = resolveTargetPolicy(this.config, header.config).maxPressureFailures
+    if (failures >= maxFailures) return null
     try {
-      return await this.compactPressure(agent, header, signal, false, failures >= maxFailures)
+      return await this.compactPressure(agent, header, signal, false)
     } catch (error: unknown) {
       if (!(error instanceof TargetPressureConfigError) && !signal.aborted) {
         const tooLarge = isSummarySizeFailure(error)
@@ -413,20 +415,18 @@ export class BasicCompactionEngine extends CompactionEngine {
 
   /**
    * Price the proposed header; switch checks require history below its
-   * threshold, and a paused step stops after the model-free pass.
+   * threshold.
    */
   private async compactPressure(
     agent: Agent,
     header: EpochHeader,
     signal: AbortSignal,
     requireBelowThreshold: boolean,
-    summaryPaused = false,
   ): Promise<CompactionResult | null> {
     const target = header.config
     const policy = resolveTargetPolicy(this.config, target)
     const meter = this.ctx.tokenMeter
     let measurement = meter.measure(agent.session, header)
-    const prune = this.ctx.get('toolResultPruner')
     const info = await this.ctx.llm.resolveModelInfo(target.provider, target.model, signal)
     assertNoActiveCompaction(agent.session, 'automatic pressure compaction')
     const targetKey = `${target.provider}/${target.model}`
@@ -441,17 +441,9 @@ export class BasicCompactionEngine extends CompactionEngine {
       policy,
       info.context.contextWindow,
       reservedCompletionTokens(header, info.defaultMaxTokens),
+      agentEvents(this.ctx, agent).waterfall('agent/input-limit', { provider: target.provider, model: target.model }, () => undefined),
     )
     if (measurement.totalTokens < spec.thresholdTokens) return null
-
-    // Once pressure qualifies, land the model-free pass before choosing a
-    // summary range, then remeasure through the singleton replay fold.
-    if (prune !== undefined) {
-      prune.pruneSession(agent.session)
-      measurement = meter.measure(agent.session, header)
-    }
-    if (measurement.totalTokens < spec.thresholdTokens) return null
-    if (summaryPaused) return null
 
     const range = selectCompactableRange(agent.session, measurement, spec.retainTokens, true)
     if (range === null) {
@@ -602,8 +594,9 @@ export class BasicCompactionEngine extends CompactionEngine {
   > {
     const target = routedTarget(session)
     const policy = target === undefined ? this.config : resolveTargetPolicy(this.config, target)
+    const context = session.requestContext()
     return {
-      quoteTokens: resolveQuoteTokens(policy, session.requestContext()?.contextWindow),
+      quoteTokens: resolveQuoteTokens(policy, context?.inputLimit ?? context?.contextWindow),
       quoteBeforeSummary: policy.quoteBeforeSummary,
       includeFailedToolCalls: policy.includeFailedToolCalls,
       maxSummaryOmissions: policy.maxSummaryOmissions,

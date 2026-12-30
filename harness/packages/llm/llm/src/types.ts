@@ -5,7 +5,7 @@
  */
 
 import type { Branded } from '@deepseek-ai/dsh-brand'
-import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
+import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment/types'
 import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import type { MessageId, ToolCallId, ProviderRequestId, ProviderTraceId, ReasoningEffortId } from './brand.ts'
 import type { Message, UserMessage } from './message.ts'
@@ -35,14 +35,18 @@ export type {
   AssistantMessage,
   DeveloperMessage,
   AssistantProviderMetadata,
+  ContextFormed,
   Message,
   MessageSource,
   MessageSourceMap,
   ModelMessageSource,
+  SystemMessage,
   ToolMessageSource,
   ToolResultMessage,
   UserMessage,
 } from './message.ts'
+export type { AssistantStreamRecord } from './assistant-stream.ts'
+export type { LlmCallConfig, LlmCallConfigAdapterDefaults } from './call-config.ts'
 
 /** The model group a gateway serves a key's requests in. */
 export interface LlmModelGroup {
@@ -399,6 +403,15 @@ export type LlmModelPrice =
     input: number
     /** Price of one million output tokens. */
     output: number
+    /** Prices of a request with a long input, when the provider bills the whole request at them. */
+    longInput?: {
+      /** Longest input in tokens, cached tokens included, billed at the prices above. */
+      above: number
+      /** Price of one million input tokens of a longer request. */
+      input: number
+      /** Price of one million output tokens of a longer request. */
+      output: number
+    }
   }
   | {
     /** ISO 4217 code of the currency the provider shows prices in. */

@@ -206,7 +206,7 @@ Current event acceptance requires canonical `request/header.header`: any `system
 
 ### The route capacity event: `request/context`
 
-Route context metadata is separate logged state, appended beside `request/header` in the same step only when provider, model, capacity, or `systemPromptUpdate` changes. These fields describe the prepared route and remain outside `EpochHeader`; they do not select system admission or become LLM messages. `session.requestContext()` returns the latest record, the state of `requestContextStateDefinition`. An absent `contextWindow` or `systemPromptUpdate` clears the previous route’s corresponding value.
+Route context metadata is separate logged state, appended beside `request/header` in the same step only when provider, model, capacity, input limit, or `systemPromptUpdate` changes. These fields describe the prepared route and remain outside `EpochHeader`; they do not select system admission or become LLM messages. `session.requestContext()` returns the latest record, the state of `requestContextStateDefinition`. An absent `contextWindow`, `inputLimit`, or `systemPromptUpdate` clears the previous route’s corresponding value.
 
 ```ts type-equiv
 /** Registration-bound metadata for one resolved model route. */
@@ -217,6 +217,8 @@ interface RequestContext {
   model: string
   /** Maximum combined request and response context in tokens, when advertised. */
   contextWindow?: number
+  /** Largest input in tokens this conversation may send to the route, when it is held below the capacity. */
+  inputLimit?: number
   /** `'in-history'` when the route reads the latest `system` message at any position as the effective system prompt. */
   systemPromptUpdate?: SystemPromptUpdate
 }
@@ -892,6 +894,11 @@ type ForkPlanner = (source: SessionObservation) => ForkPlan | Promise<ForkPlan>
 
 Both hooks run inside the child's setup, before its Agent is published, and receive the child Agent, whose Session already holds the inherited prefix. `beforePresetMount` runs before model selection is installed and the Agent preset mounts; `afterPresetMount` runs after the preset has mounted its projection units. A hook that throws fails the fork: the child stays a complete stored Session and is not published.
 
+<a id="session-deletion-set"></a>
+## Session deletion set
+
+Permanently deleting a Session ([Workspace subsystem](workspace.md#session-deletion)) also deletes the Sessions that exist only as parts of it. Starting at the requested Session, the deletion set follows `SessionHeader.parentSession` from each member to its children whose `origin` is `subagent` or `side`, transitively. Ordinary forks, including historical ones that still name a source in `parentSession`, and `rewind` children are not members: they are Sessions of their own, and a fork keeps its own copy of the inherited history. A `subagent` Session cannot be the requested Session; it is deleted only with its creator.
+
 <a id="session-data"></a>
 
 ## Session data
@@ -1285,14 +1292,14 @@ resolveAgent(sessionId: SessionId): Promise<ApiSessionAgentResult>
 @Remote('list') async list(_request: SessionListRequest, signal: AbortSignal): Promise<SessionListValue>
 
 /**
- * Search visible Session content without resuming an Agent. A non-owner
- * receives only the hits whose Session `allows()` admits; `hasMore`
- * describes the bounded result before that filtering.
- * @param request - literal message-content query.
- * @param signal - cancellation for list and search reads.
- * @returns authorized bounded Session search results.
+ * Stream ranked Session search hits as the index finds them, without resuming an Agent. A
+ * non-owner receives only the hits whose Session `allows()` admits; `hasMore` describes the
+ * bounded result before that filtering.
+ * @param request - search text, archived-Session choice, and follow-up `expanded`, `seen`, and `continuation` options.
+ * @param signal - cancellation owned by the Remote stream carrier.
+ * @returns authorized `matches` batches followed by one `done` frame.
  */
-@Remote('search') async search(request: SessionSearchRequest, signal: AbortSignal): Promise<SessionSearchValue>
+@Remote({ mode: 'stream' }) async *searchStream(request: SessionSearchStreamRequest, signal: AbortSignal): AsyncIterable<SessionSearchFrame>
 
 /**
  * Create one ordinary Session for a new conversation, reusing the named blank Session while it is reusable.
@@ -1448,7 +1455,7 @@ forkSession(sessionId: SessionId, plan: ForkPlanner): Promise<SessionForkValue>
 @Remote({ mode: 'stream' }) async *control(signal: AbortSignal): AsyncIterable<SessionControlFrame>
 ```
 
-Types: [SessionId](core.md) · [SessionSearchRequest](session-query.md)
+Types: [SessionId](core.md)
 
 Source: [`packages/api/session-controller/src/index.ts`](../../packages/api/session-controller/src/index.ts)
 

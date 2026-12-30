@@ -28,7 +28,7 @@ vi.mock('../scripts/native-package-builds.mjs', () => ({
 }))
 
 const buildHelper = (arch: string) => `--dir packages/computer-use/cua-windows run build:native:${arch}`
-const buildCaptureHelper = (arch: string) => `--dir packages/computer-use/app-cast run build:native --arch ${arch}`
+const buildCaptureHelper = (arch: string) => `--dir packages/computer-use/app-cast run build:native --arch ${arch} --output-directory ../cua-windows/native/bin/win-${arch}`
 
 // Keep the real orchestration and manifest reads; this suite owns no release directories or subprocesses.
 vi.mock('node:fs', async importOriginal => ({
@@ -57,7 +57,7 @@ it.each([false, true])('smokes the local Linux payload after packaging with dir=
   const { run, stages } = supervisor()
   const invocation = parseDesktopPackageInvocation(directory ? ['--dir', '--unsigned'] : ['--unsigned'], 'linux', 'x64')
   await packageTarget(invocation, {}, run)
-  expect(stages[0]).toBe('run build --scope artifacts --profile local')
+  expect(stages[0]).toBe('run build --profile local')
   expect(stages.slice(-5)).toEqual([
     'run prepare:runtime', 'run prepare:packages', 'run prepare:dsh',
     `exec electron-builder --config electron-builder.config.mjs --linux --x64 --publish never${directory ? ' --dir' : ''}`,
@@ -69,7 +69,7 @@ it.each([false, true])('smokes the local Linux payload after packaging with dir=
 it('builds the official Linux AppImage and records its selected feed after smoke', async () => {
   const { run, stages } = supervisor()
   await packageTarget(parseDesktopPackageInvocation([], 'linux', 'x64'), { ...environment, DSH_DESKTOP_UPDATE_CHANNEL: 'develop' }, run)
-  expect(stages[0]).toBe('run build:official --scope artifacts')
+  expect(stages[0]).toBe('run build:official')
   expect(stages.at(-1)).toBe('exec tsx scripts/smoke-packaged-runtime.ts')
   expect(writeFileSync).toHaveBeenCalledWith(expect.stringContaining('linux-x64-release.json.tmp'),
     expect.stringContaining('feeds/linux-x64/'))
@@ -84,9 +84,10 @@ it.each([
     const invocation = parseDesktopPackageInvocation([target, ...(mode === undefined ? [] : [mode])], platform, host)
     await packageTarget(invocation, environment, run)
     const native = `run build:native --arch ${arch}`
-    expect(stages.filter(stage => stage.startsWith('run build'))).toEqual([
-      mode === '--unsigned' ? 'run build --scope artifacts --profile local' : 'run build:official --scope artifacts', native,
-    ])
+    const workspace = mode === '--unsigned' ? 'run build --profile local' : 'run build:official'
+    expect(stages.filter(stage => stage.startsWith('run build'))).toEqual([workspace, native])
+    expect(run.run.mock.calls.filter(([, , , options]) => options.env.DSH_SKIP_CUA_HELPER_BUILD === '1')
+      .map(([stage]) => stage)).toEqual([workspace])
     const pack = mode === '--unsigned' ? 'exec tsx apps/desktop/scripts/pack-local-packages.ts' : 'run release:pack'
     const packIndex = stages.findIndex(stage => stage.startsWith(pack))
     expect(stages.indexOf(native)).toBeLessThan(packIndex)
@@ -215,7 +216,7 @@ it.each([undefined, '2'])('uses bounded Windows packing while retaining signing 
 it('requires one signing preflight before building, then records only the complete release', async () => {
   const { run, stages } = supervisor()
   await packageTarget(parseDesktopPackageInvocation(['win-x64'], 'win32', 'x64'), environment, run)
-  expect(stages.slice(0, 2)).toEqual(['preflight:windows-signing', 'run build:official --scope artifacts'])
+  expect(stages.slice(0, 2)).toEqual(['preflight:windows-signing', 'run build:official'])
   expect(stages.filter(stage => stage === 'preflight:windows-signing')).toHaveLength(1)
   expect(vi.mocked(withWindowsSigningStage).mock.calls.map(([options]) => options.stage))
     .toEqual(['preflight', 'artifacts'])
@@ -247,7 +248,7 @@ it('initializes shared storage only after acquiring the preflight stage lock', a
   await packageTarget(parseDesktopPackageInvocation(['win-x64'], 'win32', 'x64'), environment, run)
 })
 
-it.each(['preflight:windows-signing', 'run build:official --scope artifacts', 'run build:native --arch x64', buildHelper('x64'), buildCaptureHelper('x64'), 'run sign:primary-runtime', 'run prepare:dsh --defer-runtime-smoke', 'run sign:primary-runtime --dsh',
+it.each(['preflight:windows-signing', 'run build:official', 'run build:native --arch x64', buildHelper('x64'), buildCaptureHelper('x64'), 'run sign:primary-runtime', 'run prepare:dsh --defer-runtime-smoke', 'run sign:primary-runtime --dsh',
   'exec tsx scripts/smoke-packaged-runtime.ts',
   'exec electron-builder --config electron-builder.config.mjs --win --x64 --publish never'])
 ('never continues or records a release after %s fails', async (failure) => {
@@ -261,7 +262,7 @@ it.each(['preflight:windows-signing', 'run build:official --scope artifacts', 'r
 it.each(['--unsigned', '--prepare-only'])('keeps %s hardware-free and creates no release record', async (mode) => {
   const { run, stages } = supervisor()
   await packageTarget(parseDesktopPackageInvocation(['win-x64', mode], 'win32', 'x64'), environment, run)
-  expect(stages[0]).toBe(mode === '--unsigned' ? 'run build --scope artifacts --profile local' : 'run build:official --scope artifacts')
+  expect(stages[0]).toBe(mode === '--unsigned' ? 'run build --profile local' : 'run build:official')
   expect(stages).not.toContain('preflight:windows-signing')
   expect(stages).not.toContain('run sign:primary-runtime')
   expect(stages).not.toContain('run sign:primary-runtime --dsh')
@@ -288,15 +289,15 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('selects branding from the
       DSH_CLIENT_TITLE: 'Inherited title',
     }, run)
     const build = stages.find(stage => stage.startsWith('run build'))
-    expect(build).toBe(unsigned ? 'run build --scope artifacts --profile local' : 'run build:official --scope artifacts')
+    expect(build).toBe(unsigned ? 'run build --profile local' : 'run build:official')
     expect(stages.some(stage => stage.startsWith('exec tsx apps/desktop/scripts/pack-local-packages.ts'))).toBe(unsigned)
     expect(stages.some(stage => stage.startsWith('run release:pack --family dsh'))).toBe(!unsigned)
   }
 })
 
 it.each([
-  ['mac-arm64', 'run build --scope artifacts --profile local'],
-  ['win-x64', 'run build --scope artifacts --profile local'],
+  ['mac-arm64', 'run build --profile local'],
+  ['win-x64', 'run build --profile local'],
   ['mac-arm64', 'run build:native --arch arm64'],
   ['win-x64', 'run build:native --arch x64'],
   ['mac-arm64', 'exec tsx apps/desktop/scripts/pack-local-packages.ts'],

@@ -55,6 +55,12 @@
       "path": "../../account/bob-account"
     },
     {
+      "path": "../../core/agent"
+    },
+    {
+      "path": "../../llm/token-meter"
+    },
+    {
       "path": "../../../vendor/schemastery"
     },
     {

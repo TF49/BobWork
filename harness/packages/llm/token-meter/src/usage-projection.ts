@@ -68,10 +68,12 @@ const pressureSchema: z.ZodType<ContextPressureProjection> = z.object({
   pressureTokens: z.number().int().nonnegative().optional(),
   projectedTokens: z.number().int().nonnegative().optional(),
   contextWindow: z.number().int().positive().optional(),
-}).strict().transform(({ pressureTokens, projectedTokens, contextWindow }) => ({
+  inputLimit: z.number().int().positive().optional(),
+}).strict().transform(({ pressureTokens, projectedTokens, contextWindow, inputLimit }) => ({
   ...pressureTokens === undefined ? {} : { pressureTokens },
   ...projectedTokens === undefined ? {} : { projectedTokens },
   ...contextWindow === undefined ? {} : { contextWindow },
+  ...inputLimit === undefined ? {} : { inputLimit },
 }))
 
 /** Prompt-side pressure of one request: input plus cache traffic, no output. */
@@ -88,6 +90,7 @@ function usageOf(event: SessionEvent): TokenUsage | undefined {
 /** The context-pressure state schema and source of its inferred type. */
 const contextPressureStateSchema = z.object({
   contextWindow: z.number().int().positive().optional(),
+  inputLimit: z.number().int().positive().optional(),
   pressureTokens: z.number().int().nonnegative().optional(),
   surfaceTokens: z.number().int().nonnegative(),
   sampledSurfaceTokens: z.number().int().nonnegative().optional(),
@@ -151,7 +154,7 @@ export const tokenUsageProjectionDefinition = {
  * Token-meter's context-occupancy projection unit.
  *
  * Independent last-wins slots: the newest usage sample supplies the provider
- * numerator, the newest `request/context` record the denominator. Both are
+ * numerator, the newest `request/context` record the denominators. Both are
  * whole values, so replay order alone decides the result and no cross-field
  * consistency is claimed — the pair is explicitly not one atomic request
  * observation (see {@link ContextPressureProjection}).
@@ -170,7 +173,7 @@ export const tokenUsageProjectionDefinition = {
  */
 export const contextPressureProjectionDefinition = {
   key: 'contextPressure',
-  stateVersion: 6,
+  stateVersion: 7,
   stateSchema: contextPressureStateSchema,
   init: () => ({ surfaceTokens: 0 }),
   apply: (state, event) => {
@@ -184,6 +187,15 @@ export const contextPressureProjectionDefinition = {
         } else {
           const { contextWindow: _removed, ...withoutContextWindow } = next
           next = withoutContextWindow
+        }
+      }
+      const inputLimit = event.data.inputLimit
+      if (inputLimit !== state.inputLimit) {
+        if (inputLimit !== undefined) {
+          next = { ...next, inputLimit }
+        } else {
+          const { inputLimit: _lifted, ...withoutInputLimit } = next
+          next = withoutInputLimit
         }
       }
     }
@@ -205,8 +217,9 @@ export const contextPressureProjectionDefinition = {
   },
   wire: {
     viewSchema: pressureSchema,
-    view: ({ contextWindow, pressureTokens, surfaceTokens, sampledSurfaceTokens }) => ({
+    view: ({ contextWindow, inputLimit, pressureTokens, surfaceTokens, sampledSurfaceTokens }) => ({
       ...contextWindow === undefined ? {} : { contextWindow },
+      ...inputLimit === undefined ? {} : { inputLimit },
       ...pressureTokens === undefined ? {} : { pressureTokens },
       ...pressureTokens === undefined || sampledSurfaceTokens === undefined
         ? {}

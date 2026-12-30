@@ -137,7 +137,7 @@ export function ContextMeter({ useProjection, t, Portal }: ContextMeterProps) {
             {/* `~`: usedTokens prefers projectedTokens, whose surface delta is
                 heuristically repriced on top of the provider-anchored sample. */}
             <span className={css.figures}>
-              {`~${formatTokens(context.usedTokens, t)} / ${formatTokens(context.contextWindow, t)}`}
+              {`~${formatTokens(context.usedTokens, t)} / ${formatTokens(context.capacity, t)}`}
             </span>
           </div>
           <div className={css.bar}>

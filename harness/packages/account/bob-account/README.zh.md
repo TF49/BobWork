@@ -19,6 +19,7 @@ kind: "package-reference"
 - [登录](#sign-in)
 - [会话](#session)
 - [模型 Key 与模型路由](#model-key-and-model-routes)
+- [长上下文](#long-context)
 - [选择其他 Key](#choosing-another-key)
 - [失败的请求](#failed-requests)
 - [本地日志](#local-log)
@@ -54,6 +55,9 @@ base bundle 以 `bob-account` 挂载本服务，并读取两个环境变量：
 | `sessionCheckIntervalMs` | `300000` | 后台会话检查的间隔。检查时续期到期的会话，这样没有任务运行时也能发现会话过期。范围 10 秒到 1 小时。 |
 | `failureCheckTimeoutMs` | `10000` | 一次失败的模型请求最多等待 Key 与分组检查多久。最大 1 分钟。 |
 | `failureCheckReuseMs` | `60000` | 一次这样的检查在多久内用于后续失败，之后才重新读取站点。最大 1 小时。 |
+| `longMessageKeepTokens` | `12500` | 对模型第一档价格来说过长的消息，在对话中保留的 token 数；见[长上下文](#long-context)。 |
+| `longInputCompactionAttempts` | `3` | 把请求降到第一档以内的压缩最多尝试几次。 |
+| `longInputCompactionRetryDelayMs` | `2000` | 第二次尝试之前的等待时间，之后每次翻倍。 |
 
 客户端通过 `ctx.remote.account` 调用本服务。跨越 Remote 命名空间的每个值都在 `/types` 入口中声明；密码、cookie、登录 token 和模型 Key 不会出现在其中。
 
@@ -126,11 +130,24 @@ Host 插件通过 `ctx.bobAccount` 使用本服务。`listedModelIds()` 返回�
 
 `getModelAccess()` 报告 `signed-out`、`preparing`、`ready`，或带有 `BobModelAccessReason` 原因的 `needs-attention`。就绪时还带有 Key 的 ID 和每个路由的模型 ID（`catalog`）。`retryModelAccess()` 重新执行准备：从站点读取 Key 及其分组，重新列出该分组的模型，并重新读取价格而不使用缓存。站点拒绝 Key 且不再列出它的分组时，原因是 `group-unavailable`，保存的 Key 和路由保留；原因是 `key-unusable` 时两者都会移除。网络失败在 30 秒后重试，间隔翻倍直到 10 分钟。最近一次的模型列表缓存在 `bob-account/keys` 记录中，下次启动时路由立即可用。
 
-每个列出的模型带有站点对该 Key 分组的价格：用会话读取，缓存 10 分钟。账号模型列表（`GET /api/user/self/models`）给出每个模型在每个可用分组里的美元价格；`auto` 分组的 Key 按模型的 `auto_group` 计价，没有分组的 Key 按列表的 `user_group` 计价，其他 Key 按自己的分组计价。站点不提供这个列表时改读 `GET /api/pricing`。此时分组取 Key 自己的分组；`auto` 分组的 Key 按站点 `auto_groups` 中第一个可调用该模型的分组计价，没有分组的 Key 按用户自己的分组计价。每百万 token 的输入价为 `model_ratio × 2 × group_ratio` 美元，输出价为输入价乘以 `completion_ratio`（为 0 时按 1 计）；按次计费的模型每次请求为 `model_price × group_ratio`。站点以人民币显示金额时，按站点自己的汇率换算，与余额相同。按表达式计费（`billing_mode: 'tiered_expr'`）的模型不带价格。价格读取失败时不带价格，其他不受影响。
+每个列出的模型带有站点对该 Key 分组的价格：用会话读取，缓存 10 分钟。账号模型列表（`GET /api/user/self/models`）给出每个模型在每个可用分组里的美元价格；`auto` 分组的 Key 按模型的 `auto_group` 计价，没有分组的 Key 按列表的 `user_group` 计价，其他 Key 按自己的分组计价。站点不提供这个列表时改读 `GET /api/pricing`。此时分组取 Key 自己的分组；`auto` 分组的 Key 按站点 `auto_groups` 中第一个可调用该模型的分组计价，没有分组的 Key 按用户自己的分组计价。每百万 token 的输入价为 `model_ratio × 2 × group_ratio` 美元，输出价为输入价乘以 `completion_ratio`（为 0 时按 1 计）；按次计费的模型每次请求为 `model_price × group_ratio`。站点以人民币显示金额时，按站点自己的汇率换算，与余额相同。对按表达式计费（`billing_mode: 'tiered_expr'`）的模型，该列表不给出价格，因此服务还会读取 `GET /api/pricing`；只有一档，或按输入长度 `len` 分两档的表达式，给出价格，并在 `longInput` 中给出第二档的价格。表达式按其他条件计价的模型不带价格。价格读取失败时不带价格，其他不受影响。
 
 站点可以在 `GET /api/status` 的 `bob_work_api_nodes: [{ id, name, url }]` 中列出模型 API 的其他源。`src/nodes.ts` 的 `parseSiteNodes()` 最多保留 16 个节点，URL 必须是不含路径、查询、片段和用户信息的 HTTPS 源；重复的 id 和站点自己的源不保留。`listApiNodes()` 返回站点本身（id 为 `''`）和这些节点，并标出正在使用的一个。`selectApiNode(id)` 把选择保存到 `bob-account/api-node` 记录，并用该源重新注册路由；站点未列出的 id 会被拒绝。模型请求以及随之发送的 Key 只发往所选的源，登录和账号请求始终发往站点自己的源。站点不再列出所选节点时，模型请求回到站点。
 
 Bob 路由的请求以 `TRANSPORT`、`TIMEOUT` 或 `STREAM_CLOSED` 失败时计为一次连接失败。站点列出其他节点时，10 分钟内失败 3 次会在 `getModelAccess()` 中设置 `connectionTrouble`；选择节点会清零计数。`getModelAccess()` 还在 `providers` 中报告每个路由的提供方 id。
+
+<a id="long-context"></a>
+## 长上下文
+
+分段计费的模型在输入（含缓存的 token）超过第一档后，整次请求按第二档价格计费。在用户为某个对话开启长上下文之前，服务让这个对话保持在第一档以内。Claude 和 GPT 模型的上限取自 `GET /api/pricing` 中的计费表达式，并保存在 `bob-account/keys` 记录中；站点尚未给出时，由 `src/tiers.ts` 的 `knownInputLimit()` 提供：GPT-5.4 及之后为 272,000 token，Claude Haiku 5.5 为 100,000 token。只有一个价格的 Claude 或 GPT 模型，以及其他厂商的模型，没有上限。
+
+`src/long-context.ts` 的 `LongContext` 在两处应用上限。它应答 `agent/input-limit`，因此自动压缩在上限的 90% 开始，上下文圆环也按上限计算。每个步骤之前它还会估算请求长度；`src/input-estimate.ts` 把每个中文、日文、韩文或泰文字符计为一个 token，而 token meter 按四分之一个计。超过上限的请求会自动降到上限以内，不询问用户：
+
+1. 压缩对话；失败时重试，最多 `longInputCompactionAttempts` 次。
+2. 新消息的文本仍然过长时，通过 `ctx.spillStore` 保存全文。消息保留共 `longMessageKeepTokens` 的开头和结尾各一半，并写明全文的位置，由智能体分段读取。新消息本身就超过上限时，先执行这一步。
+3. 两者都不够时，该步骤记录消息后不发送请求并结束：以最后一次压缩的模型失败结束，或以 `LONG_CONTEXT_REQUIRED` 结束。
+
+`setLongContext(agent, enabled)` 为一个对话及其子智能体开启或关闭长上下文。它在对话的日志中追加 `bob-account/long-context`，因此重启后仍然有效；从下一次请求开始生效。在超过上限时关闭，会先压缩一次对话，这次请求仍以第二档价格读取长对话。`longContext` 投影携带这一选择，以及最近 20 轮中长上下文关闭时超过上限的最长请求。`getModelAccess()` 在 `tiers` 中报告每个有上限的模型的上限和价格。
 
 <a id="choosing-another-key"></a>
 ## 选择其他 Key
@@ -210,6 +227,7 @@ BOB_WORK_SITE_ORIGIN=http://127.0.0.1:8799 BOB_WORK_ALLOW_LOOPBACK_HTTP=1 pnpm r
 | `MOCK_NO_EXPORT=1` | `GET /api/log/self/export` 返回 403，与管理员关闭导出的站点一致。 |
 | `MOCK_NO_DAILY=1` | `GET /api/data/self/daily` 返回 404，与没有该接口的站点一致。 |
 | `MOCK_NO_SELF_MODELS=1` | `GET /api/user/self/models` 返回 404，与没有账号模型列表的站点一致，价格改从 `GET /api/pricing` 计算。 |
+| `MOCK_TIER_LIMIT=<tokens>` | `gpt-6-sol` 按第一档计费的最长输入，默认 272000。它的回答把请求字符数的四分之一报告为输入长度，因此设成较小的值后，很短的对话就能超过。 |
 | `MOCK_SKILLS=off` | `GET /api/skills/catalog` 返回 404，模拟没有技能库的站点。 |
 
 `PUT /mock/groups` 在站点运行时改变分组的应答。`gone` 中的分组以 HTTP 403 拒绝它的 Key，`without` 从分组中去掉模型，`failing` 让该分组的模型请求返回指定的 HTTP 状态；省略的字段会被清空。
@@ -221,11 +239,19 @@ curl -X PUT http://127.0.0.1:8799/mock/groups -d '{"gone":["claude"],"without":{
 <a id="model-experience"></a>
 ## 模型体验
 
-无，因为账号会话和 Key 只影响 HTTP 认证，不进入模型提示、Session 日志或工具结果；本包只决定提供哪些模型，以及每个请求使用哪种协议。
+### 对第一档价格来说过长的消息
 
-#### KV Cache effect
+#### 模型看到什么
 
-不改变模型请求前缀。
+会使请求超过模型输入上限的新用户消息，只保留开头和结尾。中间部分换成一段中文说明，给出省略的字符数、全文的位置，以及存储后端给出的读取方法。Session 日志按模型收到的样子记录这条消息。账号会话和 Key 不进入模型提示、Session 日志或工具结果。
+
+#### Token 影响
+
+每段缩短的文本按本包的估算保留约 `longMessageKeepTokens`，另加说明文字。
+
+#### KV Cache 影响
+
+缩短只改变尚未被任何请求携带的消息。超过上限的请求之前的压缩会替换对话的前缀，与其他压缩相同。
 
 ## 已知限制与后续工作
 
@@ -239,8 +265,12 @@ curl -X PUT http://127.0.0.1:8799/mock/groups -d '{"gone":["claude"],"without":{
 - HTTP 403 之后读不到站点，或站点拒绝整个账号时，这一轮保留 `AUTH` 失败，对话中显示为 Key 无效。
 - 轮次运行期间在队列中等待的消息，以及被放回队列的消息，会在关闭应用时取消。
 - 站点在已经以 HTTP 200 开始的应答中报告的失败没有状态，不会触发检查。
-- 针对服务本身，会话续期、保存的账号名和请求失败后的检查有单元测试：`tests/session-renewal.spec.ts` 用一个具备站点 cookie 轮换、重放窗口和吊销规则的本地站点验证续期，`tests/failure-check.spec.ts` 用真实的 agent 循环对接一个 Key、分组和模型会变化的本地站点运行轮次。`tests/groups.spec.ts` 覆盖判断本身。`tests/remembered-login.spec.ts` 覆盖保存的账号名和加密密码所用的公钥，`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明，`tests/expiry-hold.spec.ts` 覆盖会话过期期间暂停的步骤，`tests/pricing.spec.ts` 覆盖每个模型的价格，`tests/nodes.spec.ts` 覆盖站点列出的节点，`tests/http.spec.ts` 覆盖站点应答、NDJSON 行、`Retry-After` 和有字节上限的正文的读取；`bob-skills` 的 `tests/bob-skills.e2e.ts` 对接模拟站点验证技能请求。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过，价格通过桌面应用对接正式站点验证过。
+- 针对服务本身，会话续期、保存的账号名和请求失败后的检查有单元测试：`tests/session-renewal.spec.ts` 用一个具备站点 cookie 轮换、重放窗口和吊销规则的本地站点验证续期，`tests/failure-check.spec.ts` 用真实的 agent 循环对接一个 Key、分组和模型会变化的本地站点运行轮次。`tests/groups.spec.ts` 覆盖判断本身。`tests/remembered-login.spec.ts` 覆盖保存的账号名和加密密码所用的公钥，`tests/models.spec.ts` 覆盖路由选择，`tests/pow.spec.ts` 覆盖工作量证明，`tests/expiry-hold.spec.ts` 覆盖会话过期期间暂停的步骤，`tests/pricing.spec.ts` 和 `tests/tiers.spec.ts` 覆盖每个模型的价格，`tests/long-context.spec.ts` 用真实的 agent 循环和压缩覆盖上限，`tests/nodes.spec.ts` 覆盖站点列出的节点，`tests/http.spec.ts` 覆盖站点应答、NDJSON 行、`Retry-After` 和有字节上限的正文的读取；`bob-skills` 的 `tests/bob-skills.e2e.ts` 对接模拟站点验证技能请求。登录、续期、Key 和 Key 选择流程通过桌面应用对接模拟站点验证过，价格通过桌面应用对接正式站点验证过。
 - `listKeys()` 读到 1000 个 Key 后停止，并报告 `truncated`。
+- 在提供方报告之前，请求长度是估算值。估算刚好低于上限的请求仍可能超过它，并按第二档价格计费；对话会在这一轮下方注明。
+- 对话中显示的是缩短后的消息。全文是 spill 存储中的一个文件，[`spill-local`](../../spill/spill-local/README.zh.md) 默认在系统临时目录中保留 30 天。
+- 之前失败的步骤已经记录的长消息不会缩短，例如切换模型之前发给无上限模型的消息；在模型回答它之前，压缩也无法移除它，因此该步骤以 `LONG_CONTEXT_REQUIRED` 结束。
+- 工具结果的文本和图片由 [`spill-policy`](../../spill/spill-policy/README.zh.md) 限制，不在这里处理。
 
 <a id="dev-note"></a>
 ### 开发备注
